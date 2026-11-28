@@ -1,0 +1,135 @@
+package com.trueoneabove;
+
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvent;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.projectile.ProjectileUtil;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.EntityHitResult;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.network.PacketDistributor;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+/** Server side of the Right Shift "tear a hole in reality" punch. */
+public final class Reality {
+    private static final int LIFE = 100;
+    private static final int MAX_HOLES = 6;
+    private static final double RANGE = 14.0D;
+
+    private static final class Hole {
+        final ServerLevel level;
+        final Vec3 pos;
+        int age;
+
+        Hole(ServerLevel level, Vec3 pos) { this.level = level; this.pos = pos; }
+    }
+
+    private static final List<Hole> HOLES = new ArrayList<>();
+    private static final Map<UUID, Long> COOLDOWN = new HashMap<>();
+
+    private Reality() {}
+
+    private static void sound(ServerLevel level, Vec3 p, SoundEvent e, float vol, float pitch) {
+        level.playSound(null, p.x, p.y, p.z, e, SoundSource.PLAYERS, vol, pitch);
+    }
+
+    public static void punch(ServerPlayer player) {
+        ServerLevel level = player.serverLevel();
+        long now = level.getGameTime();
+        Long last = COOLDOWN.get(player.getUUID());
+        if (last != null && now - last < 20) return;
+        COOLDOWN.put(player.getUUID(), now);
+
+        Vec3 eye = player.getEyePosition();
+        Vec3 look = player.getLookAngle();
+        Vec3 end = eye.add(look.scale(RANGE));
+
+        BlockHitResult blockHit = level.clip(new ClipContext(eye, end,
+                ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player));
+        double blockDist = blockHit.getType() == HitResult.Type.MISS ? RANGE : eye.distanceTo(blockHit.getLocation());
+
+        AABB box = player.getBoundingBox().expandTowards(look.scale(RANGE)).inflate(1.0D);
+        EntityHitResult entityHit = ProjectileUtil.getEntityHitResult(player, eye, end, box,
+                e -> !e.isSpectator() && e.isPickable() && e != player, RANGE * RANGE);
+
+        Vec3 center;
+        if (entityHit != null && eye.distanceTo(entityHit.getLocation()) <= blockDist) {
+            center = entityHit.getEntity().getBoundingBox().getCenter();
+        } else if (blockHit.getType() != HitResult.Type.MISS) {
+            center = blockHit.getLocation().subtract(look.scale(1.6D));
+        } else {
+            center = eye.add(look.scale(6.0D));
+        }
+
+        player.swing(InteractionHand.MAIN_HAND, true);
+
+        HOLES.add(new Hole(level, center));
+        if (HOLES.size() > MAX_HOLES) HOLES.remove(0);
+
+        // Initial shockwave: everything alive nearby that isn't a player dies.
+        AABB blast = new AABB(center, center).inflate(6.0D);
+        for (Entity e : level.getEntitiesOfClass(Entity.class, blast, e -> e != player && !(e instanceof Player))) {
+            if (e instanceof LivingEntity le) {
+                le.hurt(level.damageSources().genericKill(), 10000.0F);
+            }
+        }
+
+        TrueOneAboveMod.PACKET_HANDLER.send(
+                PacketDistributor.NEAR.with(() -> new PacketDistributor.TargetPoint(
+                        center.x, center.y, center.z, 192.0D, level.dimension())),
+                new Packets.RealityBreak(center.x, center.y, center.z));
+
+        sound(level, center, SoundEvents.GLASS_BREAK, 4.0F, 0.6F);
+        sound(level, center, SoundEvents.WARDEN_SONIC_BOOM, 3.0F, 0.8F);
+        sound(level, center, SoundEvents.LIGHTNING_BOLT_THUNDER, 3.0F, 0.7F);
+        sound(level, center, SoundEvents.END_PORTAL_SPAWN, 2.0F, 1.8F);
+    }
+
+    /** Called every server tick; cheap when there are no holes. */
+    public static void tick() {
+        if (HOLES.isEmpty()) return;
+        Iterator<Hole> it = HOLES.iterator();
+        while (it.hasNext()) {
+            Hole h = it.next();
+            h.age++;
+
+            if (h.age % 20 == 1) sound(h.level, h.pos, SoundEvents.PORTAL_AMBIENT, 2.0F, 0.6F);
+
+            if (h.age < 86) {
+                AABB box = new AABB(h.pos, h.pos).inflate(12.0D);
+                for (Entity e : h.level.getEntitiesOfClass(Entity.class, box, e -> !(e instanceof Player))) {
+                    Vec3 to = h.pos.subtract(e.position().add(0, e.getBbHeight() * 0.5D, 0));
+                    double dist = to.length();
+                    if (dist < 3.2D && e instanceof LivingEntity le) {
+                        le.hurt(h.level.damageSources().genericKill(), 10000.0F);
+                    } else if (dist > 0.05D) {
+                        Vec3 pull = to.scale(1.0D / dist).scale(0.14D * (1.0D - dist / 12.0D));
+                        e.setDeltaMovement(e.getDeltaMovement().add(pull));
+                        e.hurtMarked = true;
+                    }
+                }
+            }
+
+            if (h.age >= LIFE) {
+                sound(h.level, h.pos, SoundEvents.GENERIC_EXPLODE, 2.0F, 0.7F);
+                sound(h.level, h.pos, SoundEvents.END_GATEWAY_SPAWN, 2.0F, 0.9F);
+                it.remove();
+            }
+        }
+    }
+}
