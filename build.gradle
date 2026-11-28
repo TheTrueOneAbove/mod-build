@@ -5,8 +5,8 @@ plugins {
 }
 
 version = '1.0.0'
-group = 'com.thetrueoneabove'
-archivesBaseName = 'thetrueoneabove'
+group = 'com.trueoneabove'
+archivesBaseName = 'TheTrueOneAbove-1.20.1'
 
 java.toolchain.languageVersion = JavaLanguageVersion.of(17)
 
@@ -16,8 +16,7 @@ minecraft {
     runs {
         configureEach {
             workingDirectory project.file('run')
-            property 'forge.logging.console.level', 'debug'
-            mods { thetrueoneabove { source sourceSets.main } }
+            mods { trueoneabove { source sourceSets.main } }
         }
         client {}
         server { args '--nogui' }
@@ -25,13 +24,18 @@ minecraft {
 }
 
 repositories { mavenCentral() }
+
 dependencies {
-    minecraft 'net.minecraftforge:forge:1.20.1-47.2.0'
+    minecraft 'net.minecraftforge:forge:1.20.1-47.2.20'
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
 }
 
 jar {
     manifest { attributes([
-        'Specification-Title': 'thetrueoneabove',
+        'Specification-Title': 'trueoneabove',
         'Specification-Vendor': 'TheTrueOneAbove',
         'Specification-Version': '1',
         'Implementation-Title': project.name,
