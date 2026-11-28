@@ -284,8 +284,8 @@ public class ClientEvents {
             float bodyRot = Mth.rotLerp(pt, player.yBodyRotO, player.yBodyRot);
             float headRot = Mth.rotLerp(pt, player.yHeadRotO, player.yHeadRot);
             float headPitch = Mth.lerp(pt, player.xRotO, player.getXRot());
-            float limbSwingAmount = Mth.lerp(pt, player.animationSpeedOld, player.animationSpeed);
-            float limbSwing = player.animationPosition - player.animationSpeed * (1.0F - pt);
+            float limbSwingAmount = player.walkAnimation.speed(pt);
+            float limbSwing = player.walkAnimation.position(pt);
             float ageInTicks = player.tickCount + pt;
 
             ps.pushPose();
