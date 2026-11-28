@@ -1,0 +1,84 @@
+package com.trueoneabove;
+
+import com.trueoneabove.client.ClientHooks;
+import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.fml.DistExecutor;
+import net.minecraftforge.network.NetworkDirection;
+import net.minecraftforge.network.NetworkEvent;
+import net.minecraftforge.network.simple.SimpleChannel;
+
+import java.util.Optional;
+import java.util.UUID;
+import java.util.function.Supplier;
+
+public final class Packets {
+    private Packets() {}
+
+    public static void register(SimpleChannel ch) {
+        ch.registerMessage(0, RealityPunch.class, RealityPunch::encode, RealityPunch::decode,
+                RealityPunch::handle, Optional.of(NetworkDirection.PLAY_TO_SERVER));
+        ch.registerMessage(1, Ascend.class, Ascend::encode, Ascend::decode,
+                Ascend::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT));
+        ch.registerMessage(2, RealityBreak.class, RealityBreak::encode, RealityBreak::decode,
+                RealityBreak::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT));
+    }
+
+    /** Client -> server: Right Shift pressed. */
+    public static class RealityPunch {
+        public static void encode(RealityPunch m, FriendlyByteBuf b) {}
+
+        public static RealityPunch decode(FriendlyByteBuf b) { return new RealityPunch(); }
+
+        public static void handle(RealityPunch m, Supplier<NetworkEvent.Context> ctx) {
+            ctx.get().enqueueWork(() -> {
+                ServerPlayer p = ctx.get().getSender();
+                if (p != null) Reality.punch(p);
+            });
+            ctx.get().setPacketHandled(true);
+        }
+    }
+
+    /** Server -> clients: this player is ascending. */
+    public static class Ascend {
+        public final UUID id;
+        public final int duration;
+
+        public Ascend(UUID id, int duration) { this.id = id; this.duration = duration; }
+
+        public static void encode(Ascend m, FriendlyByteBuf b) { b.writeUUID(m.id); b.writeVarInt(m.duration); }
+
+        public static Ascend decode(FriendlyByteBuf b) { return new Ascend(b.readUUID(), b.readVarInt()); }
+
+        public static void handle(Ascend m, Supplier<NetworkEvent.Context> ctx) {
+            final UUID id = m.id;
+            final int duration = m.duration;
+            ctx.get().enqueueWork(() ->
+                    DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> ClientHooks.onAscend(id, duration)));
+            ctx.get().setPacketHandled(true);
+        }
+    }
+
+    /** Server -> clients: reality tore open at this position. */
+    public static class RealityBreak {
+        public final double x, y, z;
+
+        public RealityBreak(double x, double y, double z) { this.x = x; this.y = y; this.z = z; }
+
+        public static void encode(RealityBreak m, FriendlyByteBuf b) {
+            b.writeDouble(m.x); b.writeDouble(m.y); b.writeDouble(m.z);
+        }
+
+        public static RealityBreak decode(FriendlyByteBuf b) {
+            return new RealityBreak(b.readDouble(), b.readDouble(), b.readDouble());
+        }
+
+        public static void handle(RealityBreak m, Supplier<NetworkEvent.Context> ctx) {
+            final double x = m.x, y = m.y, z = m.z;
+            ctx.get().enqueueWork(() ->
+                    DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> ClientHooks.onRealityBreak(x, y, z)));
+            ctx.get().setPacketHandled(true);
+        }
+    }
+}

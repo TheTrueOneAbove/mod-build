@@ -19,12 +19,16 @@ import net.minecraftforge.event.entity.living.LivingAttackEvent;
 import net.minecraftforge.event.entity.living.LivingEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.network.PacketDistributor;
 
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 
 public class ServerEvents {
+    /** Length of "Let there be light": ascension, time stop and creative mode all share it. */
+    public static final int LIGHT_TICKS = 200;
+
     private static final Component NAME = Component.literal("§f§lTheTrueOneAbove§r");
 
     private static int freezeTicks = 0;
@@ -62,9 +66,17 @@ public class ServerEvents {
         UUID uuid = player.getUUID();
         Integer left = creativeTimers.get(uuid);
         if (left != null) {
+            if (left == 30) {
+                player.serverLevel().playSound(null, player.blockPosition(),
+                        SoundEvents.LIGHTNING_BOLT_THUNDER, SoundSource.MASTER, 4.0F, 0.6F);
+                player.serverLevel().playSound(null, player.blockPosition(),
+                        SoundEvents.BEACON_POWER_SELECT, SoundSource.MASTER, 3.0F, 0.8F);
+            }
             if (left <= 1) {
                 creativeTimers.remove(uuid);
                 player.setGameMode(GameType.SURVIVAL);
+                player.fallDistance = 0.0F;
+                player.addEffect(new MobEffectInstance(MobEffects.SLOW_FALLING, 600, 0, false, false));
                 player.sendSystemMessage(Component.literal("§7§oThe light fades..."));
             } else {
                 creativeTimers.put(uuid, left - 1);
@@ -82,21 +94,30 @@ public class ServerEvents {
     @SubscribeEvent
     public void onChat(ServerChatEvent event) {
         String message = event.getRawText().trim();
-        if (message.equalsIgnoreCase("Let there be light")) {
-            ServerPlayer player = event.getPlayer();
-            freezeTicks = 200;
-            creativeTimers.put(player.getUUID(), 200);
+        if (!message.equalsIgnoreCase("Let there be light")) return;
 
-            player.setGameMode(GameType.CREATIVE);
-            player.serverLevel().playSound(null, player.blockPosition(),
-                    SoundEvents.END_PORTAL_SPAWN, SoundSource.MASTER, 2.0F, 1.5F);
-            event.setMessage(Component.literal("§f§lLet there be light."));
-        }
+        ServerPlayer player = event.getPlayer();
+        freezeTicks = LIGHT_TICKS;
+        creativeTimers.put(player.getUUID(), LIGHT_TICKS);
+        player.setGameMode(GameType.CREATIVE);
+        player.fallDistance = 0.0F;
+
+        player.serverLevel().playSound(null, player.blockPosition(),
+                SoundEvents.END_PORTAL_SPAWN, SoundSource.MASTER, 2.0F, 1.5F);
+        player.serverLevel().playSound(null, player.blockPosition(),
+                SoundEvents.BEACON_ACTIVATE, SoundSource.MASTER, 3.0F, 0.7F);
+
+        TrueOneAboveMod.PACKET_HANDLER.send(PacketDistributor.ALL.noArg(),
+                new Packets.Ascend(player.getUUID(), LIGHT_TICKS));
+
+        event.setMessage(Component.literal("§f§lLet there be light."));
     }
 
     @SubscribeEvent
     public void onServerTick(TickEvent.ServerTickEvent event) {
-        if (event.phase != TickEvent.Phase.END || freezeTicks <= 0) return;
+        if (event.phase != TickEvent.Phase.END) return;
+        Reality.tick();
+        if (freezeTicks <= 0) return;
         freezeTicks--;
         for (ServerLevel level : event.getServer().getAllLevels()) {
             for (Entity entity : level.getAllEntities()) {
