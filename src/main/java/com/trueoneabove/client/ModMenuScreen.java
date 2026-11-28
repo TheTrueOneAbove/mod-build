@@ -253,13 +253,6 @@ public class ModMenuScreen extends Screen {
         g.drawString(font, clip("ID: " + info.getModId() + "   v" + info.getVersion(), w), x, y, col(C_ACCENT, e), false);
         y += 14;
         try {
-            String authors = info.getConfigElement("authors").map(Object::toString).orElse("");
-            if (!authors.isBlank()) {
-                g.drawString(font, clip("By " + authors, w), x, y, col(C_SUB, e), false);
-                y += 12;
-            }
-        } catch (RuntimeException ignored) { }
-        try {
             String file = info.getOwningFile().getFile().getFileName();
             g.drawString(font, clip(file, w), x, y, col(C_SUB, e), false);
             y += 14;
