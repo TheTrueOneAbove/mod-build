@@ -129,16 +129,19 @@ public final class Fx {
                                  float ax, float ay, float az, float bx, float by, float bz,
                                  float r0, float r1, int seg, float spin,
                                  float[] c0, float a0, float[] c1, float a1) {
+        float step = Mth.TWO_PI / seg;
+        float co0 = Mth.cos(spin), si0 = Mth.sin(spin);
+        float x0 = ax * co0 + bx * si0, y0 = ay * co0 + by * si0, z0 = az * co0 + bz * si0;
         for (int i = 0; i < seg; i++) {
-            float t0 = spin + i * Mth.TWO_PI / seg, t1 = spin + (i + 1) * Mth.TWO_PI / seg;
-            float co0 = Mth.cos(t0), si0 = Mth.sin(t0), co1 = Mth.cos(t1), si1 = Mth.sin(t1);
-            float x0 = ax * co0 + bx * si0, y0 = ay * co0 + by * si0, z0 = az * co0 + bz * si0;
+            float t1 = spin + (i + 1) * step;
+            float co1 = Mth.cos(t1), si1 = Mth.sin(t1);
             float x1 = ax * co1 + bx * si1, y1 = ay * co1 + by * si1, z1 = az * co1 + bz * si1;
             set(0, cx + x0 * r0, cy + y0 * r0, cz + z0 * r0, c0, a0);
             set(1, cx + x0 * r1, cy + y0 * r1, cz + z0 * r1, c1, a1);
             set(2, cx + x1 * r1, cy + y1 * r1, cz + z1 * r1, c1, a1);
             set(3, cx + x1 * r0, cy + y1 * r0, cz + z1 * r0, c0, a0);
             flushPC(vc, m);
+            x0 = x1; y0 = y1; z0 = z1;
         }
     }
 
@@ -339,7 +342,8 @@ public final class Fx {
     // ---------------------------------------------------------------- "Let there be light"
 
     public static void drawAscension(PoseStack ps, MultiBufferSource.BufferSource buf, Camera cam,
-                                     double px, double py, double pz, double groundY, float age, int duration) {
+                                     double px, double py, double pz, double groundY, float age, int duration,
+                                     float bodyYaw) {
         float fadeIn = smooth(age / 10f);
         float fadeOut = 1f - smooth((age - (duration - 14f)) / 14f);
         float alpha = fadeIn * fadeOut;
@@ -396,6 +400,37 @@ public final class Fx {
                     ribbon(vc, m, ppx, ppy, ppz, x, y, z, 0.07f, 0.07f, GOLD, ta, WHITE, ta);
                 }
                 ppx = x; ppy = y; ppz = z;
+            }
+        }
+
+        // --- wings of light unfurling from the shoulders
+        if (age > 14f && ql > 0) {
+            float unfurl = easeOutBack((age - 14f) / 26f);
+            float wa = alpha * clamp01((age - 14f) / 10f);
+            float yr = bodyYaw * Mth.DEG_TO_RAD;
+            float rgx = -Mth.cos(yr), rgz = -Mth.sin(yr);
+            float bkx = Mth.sin(yr), bkz = -Mth.cos(yr);
+            int feathers = ql == 1 ? 6 : 9;
+            float sy2 = yp + 1.3f;
+            for (int side = -1; side <= 1; side += 2) {
+                float sx0 = side * rgx * 0.22f, sz0 = side * rgz * 0.22f;
+                for (int k = 0; k < feathers; k++) {
+                    float f = k / (float) (feathers - 1);
+                    float flap = 0.12f * Mth.sin(age * 0.09f + f * 0.6f);
+                    float phi = (Mth.lerp(f, -0.15f, 1.25f) + flap) * unfurl;
+                    float cp = Mth.cos(phi), sp = Mth.sin(phi);
+                    float dxw = side * rgx * cp + bkx * 0.45f, dyw = sp, dzw = side * rgz * cp + bkz * 0.45f;
+                    float dl = Mth.sqrt(dxw * dxw + dyw * dyw + dzw * dzw) + 1e-4f;
+                    dxw /= dl; dyw /= dl; dzw /= dl;
+                    float L = (1.4f + 2.0f * Math.max(0f, 1f - Math.abs(f - 0.45f) * 1.2f)) * unfurl;
+                    float mx = sx0 + dxw * L * 0.6f, my = sy2 + dyw * L * 0.6f, mz = sz0 + dzw * L * 0.6f;
+                    float ex = sx0 + dxw * L, ey = sy2 + dyw * L, ez = sz0 + dzw * L;
+                    ribbon(vc, m, sx0, sy2, sz0, mx, my, mz, 0.05f, 0.17f, WHITE, wa * 0.9f, WHITE, wa * 0.85f);
+                    ribbon(vc, m, mx, my, mz, ex, ey, ez, 0.17f, 0f, WHITE, wa * 0.85f, GOLD, wa * 0.3f);
+                    if (ql > 1) {
+                        ribbon(vc, m, sx0, sy2, sz0, ex, ey, ez, 0.34f, 0.04f, GOLD, wa * 0.18f, GOLD, 0f);
+                    }
+                }
             }
         }
 
@@ -584,22 +619,26 @@ public final class Fx {
         }
 
         // 7. shards of reality flying outward
-        int shards = ql == 0 ? 12 : (ql == 1 ? 26 : 44);
+        int shards = ql == 0 ? 12 : (ql == 1 ? 26 : SHARD_MAX);
         if (age < 70f) {
             float st = clamp01(age / 55f);
             float sf = (1f - smooth((age - 30f) / 40f)) * intro;
+            float travel = easeOutCubic(st);
             for (int i = 0; i < shards; i++) {
-                float dx = hash(i * 3 + 11), dy = hash(i * 3 + 12), dz = hash(i * 3 + 13);
-                float l = Mth.sqrt(dx * dx + dy * dy + dz * dz) + 1e-4f;
-                dx /= l; dy /= l; dz /= l;
-                float sp = 0.55f + 0.45f * Math.abs(hash(i * 7 + 3));
-                float d = R * 1.3f + (3f + 13f * sp) * easeOutCubic(st);
+                float dx = SD[i * 3], dy = SD[i * 3 + 1], dz = SD[i * 3 + 2];
+                float d = R * 1.3f + (3f + 13f * SD_SP[i]) * travel;
                 float ang = age * 0.15f + i;
                 float co = Mth.cos(ang), si = Mth.sin(ang);
-                float size = 0.25f + 0.3f * Math.abs(hash(i * 5 + 9));
                 kite(add, m, dx * d, dy * d, dz * d,
-                        dx * co + ux * si, dy * co + uy * si, dz * co + uz * si, size, 0.9f * sf);
+                        dx * co + ux * si, dy * co + uy * si, dz * co + uz * si, SD_SZ[i], 0.9f * sf);
             }
+        }
+
+        // 7b. impact starburst at the moment of the punch
+        if (ql > 0 && age < 10f) {
+            float t = age / 10f;
+            sunburst(add, m, 0f, 0f, 0f, ql == 1 ? 12 : 20, R * 0.8f + 0.5f, 3f + 7f * easeOutCubic(t),
+                    age * 0.25f, WHITE, (1f - t) * 0.65f);
         }
 
         // 8. orbiting embers spiralling into the horizon
@@ -667,6 +706,8 @@ public final class Fx {
     private static final float[][] SKY_DIR = new float[3][];
     private static final float[] SKY_COL = new float[21 * 37 * 3];
     private static final float[] SH_A = new float[21 * 37];
+    private static int skyLod = -1;
+    private static float skyT = -1000f;
 
     static {
         for (int l = 0; l < 3; l++) {
@@ -727,7 +768,12 @@ public final class Fx {
         int l = qi(), st = SKY_ST[l], sl = SKY_SL[l];
         float[] dir = SKY_DIR[l];
         int n = (st + 1) * (sl + 1);
-        for (int i = 0; i < n; i++) skyColor(dir[i * 3], dir[i * 3 + 1], dir[i * 3 + 2], t, SKY_COL, i * 3);
+        // The clouds drift slowly, so recomputing every other tick is invisible and halves the cost.
+        if (skyLod != l || Math.abs(t - skyT) >= 2f) {
+            skyLod = l;
+            skyT = t;
+            for (int i = 0; i < n; i++) skyColor(dir[i * 3], dir[i * 3 + 1], dir[i * 3 + 2], t, SKY_COL, i * 3);
+        }
         for (int i = 0; i < st; i++) {
             for (int j = 0; j < sl; j++) {
                 int a = i * (sl + 1) + j, d = a + sl + 1;
@@ -789,21 +835,61 @@ public final class Fx {
         }
     }
 
-    /** Drifting sparkles of light on a camera-centred sphere; one quad per mote. */
+    private static final int MOTE_MAX = 380;
+    private static final float[] MD = new float[MOTE_MAX * 3];
+    private static final float[] M_SZ = new float[MOTE_MAX], M_CG = new float[MOTE_MAX], M_CB = new float[MOTE_MAX],
+            M_TW = new float[MOTE_MAX];
+
+    private static final int RAY_MAX = 130;
+    private static final float[] R_X = new float[RAY_MAX], R_Z = new float[RAY_MAX], R_SP = new float[RAY_MAX],
+            R_PH = new float[RAY_MAX], R_LEN = new float[RAY_MAX], R_W = new float[RAY_MAX];
+
+    private static final int SHARD_MAX = 44;
+    private static final float[] SD = new float[SHARD_MAX * 3];
+    private static final float[] SD_SP = new float[SHARD_MAX], SD_SZ = new float[SHARD_MAX];
+
+    static {
+        for (int i = 0; i < MOTE_MAX; i++) {
+            float dx = hash(i * 3 + 1), dy = hash(i * 3 + 2), dz = hash(i * 3 + 3);
+            float l = Mth.sqrt(dx * dx + dy * dy + dz * dz) + 1e-4f;
+            MD[i * 3] = dx / l; MD[i * 3 + 1] = dy / l; MD[i * 3 + 2] = dz / l;
+            M_SZ[i] = 0.07f + 0.2f * Math.abs(hash(i * 11 + 2)) * Math.abs(hash(i * 5 + 9));
+            float cm = hash(i * 13 + 7) * 0.5f + 0.5f;
+            M_CG[i] = 0.85f + 0.15f * cm;
+            M_CB[i] = 0.45f + 0.45f * cm;
+            M_TW[i] = 0.07f * (0.5f + Math.abs(hash(i * 7 + 5)));
+        }
+        for (int i = 0; i < RAY_MAX; i++) {
+            float a = hash(i * 5 + 1) * Mth.PI;
+            float rad = 2.5f + 13f * Math.abs(hash(i * 7 + 2));
+            R_X[i] = Mth.cos(a) * rad;
+            R_Z[i] = Mth.sin(a) * rad;
+            R_SP[i] = 0.5f + 1.2f * Math.abs(hash(i * 3 + 3));
+            R_PH[i] = (hash(i * 11 + 4) * 0.5f + 0.5f) * 60f;
+            R_LEN[i] = 3f + 7f * Math.abs(hash(i * 13 + 6));
+            R_W[i] = 0.03f + 0.04f * Math.abs(hash(i * 17 + 8));
+        }
+        for (int i = 0; i < SHARD_MAX; i++) {
+            float dx = hash(i * 3 + 11), dy = hash(i * 3 + 12), dz = hash(i * 3 + 13);
+            float l = Mth.sqrt(dx * dx + dy * dy + dz * dz) + 1e-4f;
+            SD[i * 3] = dx / l; SD[i * 3 + 1] = dy / l; SD[i * 3 + 2] = dz / l;
+            SD_SP[i] = 0.55f + 0.45f * Math.abs(hash(i * 7 + 3));
+            SD_SZ[i] = 0.25f + 0.3f * Math.abs(hash(i * 5 + 9));
+        }
+    }
+
+    /** Drifting sparkles of light on a camera-centred sphere; one quad per mote (tables are precomputed). */
     private static void motes(VertexConsumer vc, Matrix4f m, float r, float t, float alpha) {
         int ql = qi();
-        int n = ql == 0 ? 90 : (ql == 1 ? 200 : 380);
+        int n = ql == 0 ? 90 : (ql == 1 ? 200 : MOTE_MAX);
         int glowN = ql == 0 ? 0 : (ql == 1 ? 10 : 22);
         float ang = t * 0.0035f, ca = Mth.cos(ang), sa = Mth.sin(ang);
         for (int i = 0; i < n; i++) {
-            float dx = hash(i * 3 + 1), dy = hash(i * 3 + 2), dz = hash(i * 3 + 3);
-            float l = Mth.sqrt(dx * dx + dy * dy + dz * dz) + 1e-4f;
-            dx /= l; dy /= l; dz /= l;
+            float dx = MD[i * 3], dy = MD[i * 3 + 1], dz = MD[i * 3 + 2];
             float x = (dx * ca - dz * sa) * r, y = dy * r, z = (dx * sa + dz * ca) * r;
-            float tw = 0.5f + 0.5f * Mth.sin(t * 0.07f * (0.5f + Math.abs(hash(i * 7 + 5))) + i);
-            float sz = 0.07f + 0.2f * Math.abs(hash(i * 11 + 2)) * Math.abs(hash(i * 5 + 9));
-            float cm = hash(i * 13 + 7) * 0.5f + 0.5f;
-            float cg = 0.85f + 0.15f * cm, cb = 0.45f + 0.45f * cm;
+            float tw = 0.5f + 0.5f * Mth.sin(t * M_TW[i] + i);
+            float sz = M_SZ[i];
+            float cg = M_CG[i], cb = M_CB[i];
             float a = alpha * tw;
             float sx = rx * sz, sy = ry * sz, sz2 = rz * sz, tx = ux * sz, ty = uy * sz, tz = uz * sz;
             set(0, x - sx - tx, y - sy - ty, z - sz2 - tz, 1f, cg, cb, a);
@@ -821,18 +907,13 @@ public final class Fx {
     /** Beams of light rising around the viewer. */
     private static void risingLight(VertexConsumer vc, Matrix4f m, float t, float alpha) {
         int ql = qi();
-        int n = ql == 0 ? 30 : (ql == 1 ? 70 : 130);
+        int n = ql == 0 ? 30 : (ql == 1 ? 70 : RAY_MAX);
         for (int i = 0; i < n; i++) {
-            float a = hash(i * 5 + 1) * Mth.PI;
-            float rad = 2.5f + 13f * Math.abs(hash(i * 7 + 2));
-            float sp = 0.5f + 1.2f * Math.abs(hash(i * 3 + 3));
-            float y = (((hash(i * 11 + 4) * 0.5f + 0.5f) * 60f + t * sp) % 60f) - 30f;
-            float len = 3f + 7f * Math.abs(hash(i * 13 + 6));
+            float y = ((R_PH[i] + t * R_SP[i]) % 60f) - 30f;
             float fade = 1f - Math.abs(y) / 30f;
             fade *= fade;
-            float x = Mth.cos(a) * rad, z = Mth.sin(a) * rad;
             float[] col = (i % 3 == 0) ? WHITE : GOLD;
-            ribbon(vc, m, x, y, z, x, y + len, z, 0.03f + 0.04f * Math.abs(hash(i * 17 + 8)), 0f,
+            ribbon(vc, m, R_X[i], y, R_Z[i], R_X[i], y + R_LEN[i], R_Z[i], R_W[i], 0f,
                     col, alpha * fade * 0.7f, col, 0f);
         }
     }
