@@ -23,6 +23,28 @@ public final class Packets {
                 Ascend::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT));
         ch.registerMessage(2, RealityBreak.class, RealityBreak::encode, RealityBreak::decode,
                 RealityBreak::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT));
+        ch.registerMessage(3, SetDestination.class, SetDestination::encode, SetDestination::decode,
+                SetDestination::handle, Optional.of(NetworkDirection.PLAY_TO_SERVER));
+    }
+
+    /** Client -> server: which dimension the chosen player's rifts lead to ("" = automatic). */
+    public static class SetDestination {
+        public final String dim;
+
+        public SetDestination(String dim) { this.dim = dim == null ? "" : dim; }
+
+        public static void encode(SetDestination m, FriendlyByteBuf b) { b.writeUtf(m.dim, 128); }
+
+        public static SetDestination decode(FriendlyByteBuf b) { return new SetDestination(b.readUtf(128)); }
+
+        public static void handle(SetDestination m, Supplier<NetworkEvent.Context> ctx) {
+            final String dim = m.dim;
+            ctx.get().enqueueWork(() -> {
+                ServerPlayer p = ctx.get().getSender();
+                if (p != null && TrueOneAboveMod.isChosen(p)) Wonderland.choose(p.getUUID(), dim);
+            });
+            ctx.get().setPacketHandled(true);
+        }
     }
 
     /** Client -> server: Right Shift pressed. */

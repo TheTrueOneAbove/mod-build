@@ -15,7 +15,10 @@ import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.common.util.ITeleporter;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 import java.util.Random;
 import java.util.function.Function;
 
@@ -48,13 +51,30 @@ public final class Wonderland {
         return byName;
     }
 
-    /** The configured dimension, otherwise a random wonderland.jar one, otherwise null. */
-    public static ServerLevel pick(MinecraftServer server) {
-        String cfg;
-        try {
-            cfg = TOAServerConfig.WONDERLAND_DIM.get().trim();
-        } catch (RuntimeException e) {
-            cfg = "";
+    private static final Map<UUID, String> CHOICE = new HashMap<>();
+
+    /** Remembers which dimension this player picked in the menu ("" clears it). */
+    public static void choose(UUID id, String dim) {
+        if (dim == null || dim.isBlank()) CHOICE.remove(id); else CHOICE.put(id, dim.trim());
+    }
+
+    public static void forget(UUID id) { CHOICE.remove(id); }
+
+    public static void reset() { CHOICE.clear(); }
+
+    /** The player's menu choice, else the configured dimension, else a random wonderland.jar one, else null. */
+    public static ServerLevel pick(MinecraftServer server, UUID who) {
+        String cfg = who == null ? null : CHOICE.get(who);
+        if (cfg != null && ResourceLocation.tryParse(cfg) != null
+                && server.getLevel(ResourceKey.create(Registries.DIMENSION, ResourceLocation.tryParse(cfg))) == null) {
+            cfg = null;
+        }
+        if (cfg == null || cfg.isEmpty()) {
+            try {
+                cfg = TOAServerConfig.WONDERLAND_DIM.get().trim();
+            } catch (RuntimeException e) {
+                cfg = "";
+            }
         }
         if (!cfg.isEmpty()) {
             ResourceLocation id = ResourceLocation.tryParse(cfg);
@@ -72,9 +92,9 @@ public final class Wonderland {
     }
 
     /** Where a hole opened in {@code level} leads: out of wonderland back to the overworld, otherwise into it. */
-    public static ServerLevel destinationFor(ServerLevel level) {
+    public static ServerLevel destinationFor(ServerLevel level, UUID who) {
         if (isWonderland(level)) return level.getServer().overworld();
-        return pick(level.getServer());
+        return pick(level.getServer(), who);
     }
 
     /** Moves the entity to {@code dest}. Returns true if it actually went. */

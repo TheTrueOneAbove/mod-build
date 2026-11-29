@@ -8,6 +8,7 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.decoration.HangingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.ProjectileUtil;
 import net.minecraft.world.level.ClipContext;
@@ -30,6 +31,7 @@ public final class Reality {
     private static final int LIFE = 100;
     private static final int MAX_HOLES = 4;
     private static final double RANGE = 14.0D;
+    private static final double PULL_RANGE = 16.0D;
 
     private static final class Hole {
         final ServerLevel level;
@@ -38,10 +40,10 @@ public final class Reality {
         /** Where victims go; null if wonderland.jar isn't installed. */
         ServerLevel dest;
 
-        Hole(ServerLevel level, Vec3 pos) {
+        Hole(ServerLevel level, Vec3 pos, UUID who) {
             this.level = level;
             this.pos = pos;
-            this.dest = Wonderland.destinationFor(level);
+            this.dest = Wonderland.destinationFor(level, who);
         }
     }
 
@@ -86,7 +88,7 @@ public final class Reality {
 
         player.swing(InteractionHand.MAIN_HAND, true);
 
-        HOLES.add(new Hole(level, center));
+        HOLES.add(new Hole(level, center, player.getUUID()));
         if (HOLES.size() > MAX_HOLES) HOLES.remove(0);
 
         // Initial shockwave: nobody is hurt, everything nearby is thrown outward before the hole drags it in.
@@ -130,9 +132,9 @@ public final class Reality {
             if (h.age % 20 == 1) sound(h.level, h.pos, SoundEvents.PORTAL_AMBIENT, 2.0F, 0.6F);
 
             if (h.age < 86 && (h.age & 1) == 0) {
-                AABB box = new AABB(h.pos, h.pos).inflate(12.0D);
+                AABB box = new AABB(h.pos, h.pos).inflate(PULL_RANGE);
                 for (Entity e : h.level.getEntitiesOfClass(Entity.class, box,
-                        e -> !e.isSpectator())) {
+                        e -> !e.isSpectator() && !(e instanceof HangingEntity))) {
                     Vec3 to = h.pos.subtract(e.position().add(0, e.getBbHeight() * 0.5D, 0));
                     double dist = to.length();
                     // The chosen one is never pulled or hurt, but may step into the rift on purpose.
@@ -140,14 +142,19 @@ public final class Reality {
                         if (dist < 2.2D && h.age > 8) Wonderland.send(e, h.dest);
                         continue;
                     }
-                    if (dist < 3.2D && e instanceof LivingEntity le) {
-                        // Swallowed: sent to wonderland.jar's dimension. Only if that mod is missing do mobs die.
-                        if (!Wonderland.send(e, h.dest) && h.dest == null && !(e instanceof Player)) {
+                    if (dist < 3.2D) {
+                        // Swallowed: everything (mobs, items, players, projectiles) is sent through. Only if
+                        // wonderland.jar is missing do living mobs die instead.
+                        if (!Wonderland.send(e, h.dest) && h.dest == null && e instanceof LivingEntity le
+                                && !(e instanceof Player)) {
                             le.hurt(h.level.damageSources().genericKill(), 10000.0F);
                         }
-                    } else if (dist > 0.05D && dist < 11.0D) {
-                        Vec3 pull = to.scale(1.0D / dist).scale(0.28D * (1.0D - dist / 12.0D));
-                        e.setDeltaMovement(e.getDeltaMovement().add(pull));
+                    } else if (dist < PULL_RANGE) {
+                        double k = 1.0D - dist / PULL_RANGE;
+                        Vec3 pull = to.scale(1.0D / dist).scale(0.10D + 0.45D * k);
+                        Vec3 v = e.getDeltaMovement().scale(0.8D).add(pull);
+                        e.setDeltaMovement(v);
+                        e.fallDistance = 0.0F;
                         e.hurtMarked = true;
                     }
                 }
