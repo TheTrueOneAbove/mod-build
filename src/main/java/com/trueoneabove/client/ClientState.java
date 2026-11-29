@@ -25,10 +25,7 @@ public final class ClientState {
     public static float flashR = 1f, flashG = 1f, flashB = 1f;
 
     public static int impactStart = -1000;
-    public static int shatterStart = -1000;
-    public static float shatterPower;
-    /** angle, length (fraction of screen diagonal), thickness, origin offset (fraction), origin angle */
-    public static float[][] shatter = new float[0][];
+    public static boolean destSent;
 
     /** 0 = Low, 1 = Medium, 2 = High; refreshed every client tick from the config. */
     public static int quality = 2;
@@ -52,76 +49,23 @@ public final class ClientState {
         public final double x, y, z;
         public final int start;
         public final UUID puncher;
-        /** u0, v0, u1, v1, dist0, dist1, width */
-        public final float[][] cracks;
+        /** Ground cracks, relative to the hole: x0,y0,z0,x1,y1,z1, dist0, dist1, width. Null if no ground nearby. */
+        public float[][] gcracks;
 
         Hole(double x, double y, double z, int start, UUID puncher) {
             this.x = x; this.y = y; this.z = z; this.start = start; this.puncher = puncher;
-            this.cracks = makeCracks(new Random(Double.hashCode(x) * 31L + Double.hashCode(z) * 17L + start));
         }
-    }
-
-    private static float[][] makeCracks(Random rnd) {
-        List<float[]> out = new ArrayList<>();
-        int mainCount = 12;
-        for (int i = 0; i < mainCount; i++) {
-            float a = (i + rnd.nextFloat() * 0.6f) * (float) (Math.PI * 2) / mainCount;
-            float r0 = 0.5f;
-            float u = r0 * (float) Math.cos(a), v = r0 * (float) Math.sin(a);
-            int steps = 6 + rnd.nextInt(3);
-            for (int s = 0; s < steps; s++) {
-                float len = 0.9f + rnd.nextFloat() * 1.6f;
-                a += (rnd.nextFloat() - 0.5f) * 0.7f;
-                float nu = u + len * (float) Math.cos(a), nv = v + len * (float) Math.sin(a);
-                float w = 0.09f * (1f - 0.6f * s / steps);
-                out.add(seg(u, v, nu, nv, w));
-                if (rnd.nextFloat() < 0.35f) {
-                    float ba = a + (rnd.nextBoolean() ? 1f : -1f) * (0.5f + rnd.nextFloat() * 0.7f);
-                    float bu = u, bv = v;
-                    for (int k = 0; k < 3; k++) {
-                        float bl = 0.6f + rnd.nextFloat() * 0.7f;
-                        ba += (rnd.nextFloat() - 0.5f) * 0.8f;
-                        float nbu = bu + bl * (float) Math.cos(ba), nbv = bv + bl * (float) Math.sin(ba);
-                        out.add(seg(bu, bv, nbu, nbv, w * 0.55f));
-                        bu = nbu; bv = nbv;
-                    }
-                }
-                u = nu; v = nv;
-            }
-        }
-        return out.toArray(new float[0][]);
-    }
-
-    private static float[] seg(float u0, float v0, float u1, float v1, float w) {
-        return new float[]{u0, v0, u1, v1, (float) Math.hypot(u0, v0), (float) Math.hypot(u1, v1), w};
     }
 
     public static void startAscension(UUID id, int duration) {
         ASCENSIONS.put(id, new Ascension(tick, duration));
     }
 
-    public static void addHole(double x, double y, double z, UUID puncher) {
-        HOLES.add(new Hole(x, y, z, tick, puncher));
+    public static Hole addHole(double x, double y, double z, UUID puncher) {
+        Hole h = new Hole(x, y, z, tick, puncher);
+        HOLES.add(h);
         if (HOLES.size() > 4) HOLES.remove(0);
-    }
-
-    public static void makeShatter(long seed) {
-        Random rnd = new Random(seed);
-        List<float[]> lines = new ArrayList<>();
-        int n = 14;
-        for (int i = 0; i < n; i++) {
-            float a = (i + rnd.nextFloat() * 0.8f) * (float) (Math.PI * 2) / n;
-            float len = 0.35f + rnd.nextFloat() * 0.85f;
-            lines.add(new float[]{a, len, 1.5f, 0f, 0f});
-            int branches = 1 + rnd.nextInt(2);
-            for (int b = 0; b < branches; b++) {
-                float off = len * (0.25f + rnd.nextFloat() * 0.55f);
-                float ba = a + (rnd.nextBoolean() ? 1f : -1f) * (0.45f + rnd.nextFloat() * 0.6f);
-                lines.add(new float[]{ba, len * (0.2f + rnd.nextFloat() * 0.3f), 1f, off, a});
-            }
-        }
-        shatter = lines.toArray(new float[0][]);
-        shatterStart = tick;
+        return h;
     }
 
     public static void addShake(float amount) { shake = Math.min(2.5f, shake + amount); }
@@ -148,7 +92,8 @@ public final class ClientState {
         ASCENSIONS.clear();
         HOLES.clear();
         shake = prevShake = fovKick = prevFovKick = flashA = prevFlashA = 0f;
-        impactStart = shatterStart = -1000;
+        impactStart = -1000;
+        destSent = false;
         prevCamera = null;
         punchCooldown = 0;
     }

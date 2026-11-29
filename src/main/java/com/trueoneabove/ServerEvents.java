@@ -132,7 +132,7 @@ public class ServerEvents {
                         sb.append(l.dimension().location());
                     }
                     String found = sb.length() == 0 ? "none (is wonderland.jar installed?)" : sb.toString();
-                    ServerLevel picked = Wonderland.pick(server);
+                    ServerLevel picked = Wonderland.pick(server, null);
                     ctx.getSource().sendSuccess(() -> Component.literal("Wonderland dimensions: " + found
                             + (picked == null ? "" : "\nCurrently sending victims to: " + picked.dimension().location())), false);
                     StringBuilder all = new StringBuilder();
@@ -157,6 +157,7 @@ public class ServerEvents {
     public void onLogout(PlayerEvent.PlayerLoggedOutEvent event) {
         creativeTimers.remove(event.getEntity().getUUID());
         Reality.forget(event.getEntity().getUUID());
+        Wonderland.forget(event.getEntity().getUUID());
     }
 
     /** Static fields outlive a world in singleplayer, so clear them whenever a world starts or stops. */
@@ -164,6 +165,7 @@ public class ServerEvents {
         freezeTicks = 0;
         creativeTimers.clear();
         Reality.reset();
+        Wonderland.reset();
     }
 
     @SubscribeEvent
