@@ -19,6 +19,13 @@ public class TrueOneAboveMod {
             PROTOCOL_VERSION::equals
     );
 
+    /** Only this account can use the abilities. */
+    public static final String CHOSEN_NAME = "TheTrueOneAbove";
+
+    public static boolean isChosen(net.minecraft.world.entity.player.Player p) {
+        return p != null && CHOSEN_NAME.equalsIgnoreCase(p.getGameProfile().getName());
+    }
+
     public TrueOneAboveMod() {
         MinecraftForge.EVENT_BUS.register(new ServerEvents());
         Packets.register(PACKET_HANDLER);

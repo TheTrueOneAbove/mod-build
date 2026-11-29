@@ -49,10 +49,12 @@ public final class Reality {
     }
 
     public static void punch(ServerPlayer player) {
+        if (!TrueOneAboveMod.isChosen(player)) return;
         ServerLevel level = player.serverLevel();
-        long now = level.getGameTime();
+        // Per-server tick counter: unlike level.getGameTime() it can't carry over from another world.
+        long now = level.getServer().getTickCount();
         Long last = COOLDOWN.get(player.getUUID());
-        if (last != null && now - last < 20) return;
+        if (last != null && now >= last && now - last < 20) return;
         COOLDOWN.put(player.getUUID(), now);
 
         Vec3 eye = player.getEyePosition();
@@ -100,6 +102,14 @@ public final class Reality {
         sound(level, center, SoundEvents.END_PORTAL_SPAWN, 2.0F, 1.8F);
     }
 
+    /** Wipes all static state. Called when a server starts or stops so nothing leaks between worlds. */
+    public static void reset() {
+        HOLES.clear();
+        COOLDOWN.clear();
+    }
+
+    public static void forget(UUID id) { COOLDOWN.remove(id); }
+
     /** Called every server tick; cheap when there are no holes. */
     public static void tick() {
         if (HOLES.isEmpty()) return;
@@ -110,15 +120,15 @@ public final class Reality {
 
             if (h.age % 20 == 1) sound(h.level, h.pos, SoundEvents.PORTAL_AMBIENT, 2.0F, 0.6F);
 
-            if (h.age < 86) {
+            if (h.age < 86 && (h.age & 1) == 0) {
                 AABB box = new AABB(h.pos, h.pos).inflate(12.0D);
                 for (Entity e : h.level.getEntitiesOfClass(Entity.class, box, e -> !(e instanceof Player))) {
                     Vec3 to = h.pos.subtract(e.position().add(0, e.getBbHeight() * 0.5D, 0));
                     double dist = to.length();
                     if (dist < 3.2D && e instanceof LivingEntity le) {
                         le.hurt(h.level.damageSources().genericKill(), 10000.0F);
-                    } else if (dist > 0.05D) {
-                        Vec3 pull = to.scale(1.0D / dist).scale(0.14D * (1.0D - dist / 12.0D));
+                    } else if (dist > 0.05D && dist < 11.0D) {
+                        Vec3 pull = to.scale(1.0D / dist).scale(0.28D * (1.0D - dist / 12.0D));
                         e.setDeltaMovement(e.getDeltaMovement().add(pull));
                         e.hurtMarked = true;
                     }
