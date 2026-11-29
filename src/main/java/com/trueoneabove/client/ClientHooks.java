@@ -30,10 +30,10 @@ public final class ClientHooks {
         }
     }
 
-    public static void onRealityBreak(double x, double y, double z) {
+    public static void onRealityBreak(double x, double y, double z, UUID puncher) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null || mc.player == null) return;
-        ClientState.addHole(x, y, z);
+        ClientState.addHole(x, y, z, puncher);
 
         double dist = mc.player.position().distanceTo(new Vec3(x, y, z));
         float near = Mth.clamp(1f - (float) (dist / 48.0), 0f, 1f);
@@ -45,7 +45,7 @@ public final class ClientHooks {
             ClientState.makeShatter(ClientState.tick * 31L + (long) x);
         }
 
-        double density = TOAConfig.PARTICLES.get();
+        double density = TOAConfig.PARTICLES.get() * ClientState.particleScale();
         RandomSource rnd = mc.level.random;
         int burst = (int) (36 * density);
         for (int i = 0; i < burst; i++) {

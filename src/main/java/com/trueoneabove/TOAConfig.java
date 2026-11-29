@@ -10,6 +10,13 @@ public final class TOAConfig {
     public static final ForgeConfigSpec.BooleanValue FLASH_EFFECTS;
     public static final ForgeConfigSpec.DoubleValue SHAKE;
     public static final ForgeConfigSpec.DoubleValue PARTICLES;
+    public static final ForgeConfigSpec.IntValue QUALITY;
+
+    /** Phones and other ARM devices default to Medium effects. */
+    private static boolean isMobile() {
+        String arch = System.getProperty("os.arch", "").toLowerCase(java.util.Locale.ROOT);
+        return arch.contains("aarch64") || arch.startsWith("arm");
+    }
 
     static {
         ForgeConfigSpec.Builder b = new ForgeConfigSpec.Builder();
@@ -23,6 +30,8 @@ public final class TOAConfig {
                 .defineInRange("screenShake", 1.0D, 0.0D, 1.0D);
         PARTICLES = b.comment("Particle density for the effects (0 = off, 1 = full).")
                 .defineInRange("particleDensity", 1.0D, 0.0D, 1.0D);
+        QUALITY = b.comment("Effects quality: 0 = Low, 1 = Medium, 2 = High. Defaults to Medium on phones/ARM, High elsewhere.")
+                .defineInRange("effectsQuality", isMobile() ? 1 : 2, 0, 2);
         SPEC = b.build();
     }
 
