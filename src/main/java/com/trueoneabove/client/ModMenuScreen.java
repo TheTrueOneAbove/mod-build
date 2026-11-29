@@ -1,9 +1,12 @@
 package com.trueoneabove.client;
 
+import com.mojang.blaze3d.systems.RenderSystem;
 import com.trueoneabove.Packets;
 import com.trueoneabove.TOAConfig;
 import com.trueoneabove.TrueOneAboveMod;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.PostChain;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.EditBox;
@@ -28,11 +31,10 @@ import java.util.Locale;
 public class ModMenuScreen extends Screen {
     private static final int ROW_H = 30;
     private static final int CFG_H = 38;
-    private static final int C_PANEL = 0x131722;
-    private static final int C_CARD = 0x1B2030;
-    private static final int C_ACCENT = 0xFFC83C;
-    private static final int C_TEXT = 0xF2F4FA;
-    private static final int C_SUB = 0x8B93A8;
+    private static final int C_PANEL = 0x0B1426;
+    private static final int C_ACCENT = 0x8FD0FF;
+    private static final int C_TEXT = 0xF8FAFF;
+    private static final int C_SUB = 0xB4C0D8;
     private static final Component TITLE_BOLD = Component.literal("TheTrueOneAbove").withStyle(ChatFormatting.BOLD);
 
     private enum Tab { MODS, CONFIG }
@@ -80,6 +82,15 @@ public class ModMenuScreen extends Screen {
     private boolean cCam, cHalo, cFlash, dirty;
     private float cShake, cPart;
     private int cQual;
+    private boolean cBlur;
+    private PostChain blur;
+    /** Frost speckles: x fraction, y fraction, alpha (precomputed once). */
+    private static final float[][] FROST = new float[56][3];
+
+    static {
+        java.util.Random r = new java.util.Random(7);
+        for (float[] f : FROST) { f[0] = r.nextFloat(); f[1] = r.nextFloat(); f[2] = 0.05f + r.nextFloat() * 0.12f; }
+    }
     private final List<String> dims = new ArrayList<>();
     private int cDest;
     private float cfgScroll = 0f;
@@ -98,6 +109,7 @@ public class ModMenuScreen extends Screen {
         cShake = TOAConfig.SHAKE.get().floatValue();
         cPart = TOAConfig.PARTICLES.get().floatValue();
         cQual = Mth.clamp(TOAConfig.QUALITY.get(), 0, 2);
+        cBlur = TOAConfig.MENU_BLUR.get();
         dims.add("");
         var conn = Minecraft.getInstance().getConnection();
         if (conn != null) {
@@ -146,6 +158,29 @@ public class ModMenuScreen extends Screen {
         addRenderableWidget(search);
 
         select(selected);
+        makeBlur();
+    }
+
+    /** Real background blur via vanilla's own blur post-effect. Owned by this screen and closed in removed(). */
+    private void makeBlur() {
+        closeBlur();
+        if (!cBlur) return;
+        Minecraft mc = Minecraft.getInstance();
+        try {
+            PostChain chain = new PostChain(mc.getTextureManager(), mc.getResourceManager(),
+                    mc.getMainRenderTarget(), new ResourceLocation("shaders/post/blur.json"));
+            chain.resize(mc.getWindow().getWidth(), mc.getWindow().getHeight());
+            blur = chain;
+        } catch (Exception ex) {
+            blur = null;
+        }
+    }
+
+    private void closeBlur() {
+        if (blur != null) {
+            try { blur.close(); } catch (RuntimeException ignored) { }
+            blur = null;
+        }
     }
 
     private void refilter() {
@@ -238,6 +273,19 @@ public class ModMenuScreen extends Screen {
             toggleAnim[i] = approach(toggleAnim[i], v ? 1f : 0f, dt, 16f);
         }
 
+        if (blur != null) {
+            try {
+                RenderSystem.disableBlend();
+                RenderSystem.disableDepthTest();
+                RenderSystem.resetTextureMatrix();
+                blur.process(partialTick);
+                Minecraft.getInstance().getMainRenderTarget().bindWrite(true);
+                RenderSystem.enableBlend();
+            } catch (RuntimeException ex) {
+                closeBlur();
+            }
+        }
+
         final float ee = e;
         g.drawManaged(() -> {
             g.pose().pushPose();
@@ -247,10 +295,21 @@ public class ModMenuScreen extends Screen {
             g.pose().translate(-width / 2f, -height / 2f, 0f);
 
             // ---- pass 1: every rectangle ----
-            g.fill(0, 0, width, height, col(0x05070C, 0.66f * ee));
-            rr(g, px - 2, py - 2, pw + 4, ph + 4, col(C_ACCENT, 0.10f * ee));
-            rr(g, px, py, pw, ph, col(C_PANEL, 0.97f * ee));
-            g.fill(px + 12, py + 66, px + pw - 12, py + 67, col(0xFFFFFF, 0.06f * ee));
+            g.fill(0, 0, width, height, col(0x050A16, (blur != null ? 0.28f : 0.58f) * ee));
+            // soft drop shadow
+            frame(g, px - 1, py - 1, pw + 2, ph + 2, col(0xFFFFFF, 0.30f * ee));
+            frame(g, px - 3, py - 3, pw + 6, ph + 6, col(0x000000, 0.10f * ee));
+            frame(g, px - 5, py - 5, pw + 10, ph + 10, col(0x000000, 0.06f * ee));
+            frame(g, px - 7, py - 7, pw + 14, ph + 14, col(0x000000, 0.03f * ee));
+            // frosted glass body: tinted base, gloss falling off from the top, speckled frost, bright rim
+            rr(g, px, py, pw, ph, col(C_PANEL, 0.58f * ee));
+            g.fillGradient(px + 1, py + 1, px + pw - 1, py + ph / 2, col(0xFFFFFF, 0.14f * ee), 0x00FFFFFF);
+            g.fill(px + 10, py + 1, px + pw - 10, py + 2, col(0xFFFFFF, 0.40f * ee));
+            for (float[] f : FROST) {
+                int fx = px + 3 + (int) (f[0] * (pw - 6)), fy = py + 3 + (int) (f[1] * (ph - 6));
+                g.fill(fx, fy, fx + 1, fy + 1, col(0xFFFFFF, f[2] * ee));
+            }
+            g.fill(px + 12, py + 66, px + pw - 12, py + 67, col(0xFFFFFF, 0.14f * ee));
             g.fill((int) tabX, py + 62, (int) tabX + 56, py + 64, col(C_ACCENT, ee));
             if (tab == Tab.MODS) modsFills(g, ee); else configFills(g, mouseX, mouseY, ee);
 
@@ -271,16 +330,24 @@ public class ModMenuScreen extends Screen {
         });
     }
 
+    /** One-pixel outline just outside the given rectangle (four fills, no overlap). */
+    private static void frame(GuiGraphics g, int x, int y, int w, int h, int c) {
+        g.fill(x + 1, y, x + w - 1, y + 1, c);
+        g.fill(x + 1, y + h - 1, x + w - 1, y + h, c);
+        g.fill(x, y + 1, x + 1, y + h - 1, c);
+        g.fill(x + w - 1, y + 1, x + w, y + h - 1, c);
+    }
+
     private void tabLabel(GuiGraphics g, String label, int x, Tab t, int mx, int my, float e) {
         boolean hov = mx >= x && mx < x + 56 && my >= py + 42 && my < py + 66;
-        int c = tab == t ? C_TEXT : (hov ? 0xC8CDDC : C_SUB);
+        int c = tab == t ? C_TEXT : (hov ? 0xE6EEFF : C_SUB);
         g.drawString(font, label, x + (56 - font.width(label)) / 2, py + 48, col(c, e), false);
     }
 
     // ---- mods tab
 
     private void modsFills(GuiGraphics g, float e) {
-        rr(g, listX, py + 74, listW, 22, col(C_CARD, e));
+        rr(g, listX, py + 74, listW, 22, col(0xFFFFFF, 0.10f * e));
 
         int y0 = listY, y1 = listY + listH, off = Math.round(scroll);
         g.enableScissor(listX, y0, listX + listW, y1);
@@ -290,7 +357,7 @@ public class ModMenuScreen extends Screen {
             int ry = listY + i * ROW_H - off;
             boolean sel = i == selected;
             rr(g, listX, ry + 1, listW - 8, ROW_H - 3,
-                    sel ? col(C_ACCENT, 0.16f * e) : col(C_CARD, (0.35f + 0.65f * r.hover) * e));
+                    sel ? col(C_ACCENT, 0.24f * e) : col(0xFFFFFF, (0.05f + 0.11f * r.hover) * e));
             if (sel) g.fill(listX, ry + 7, listX + 2, ry + ROW_H - 9, col(C_ACCENT, e));
         }
         g.disableScissor();
@@ -300,12 +367,12 @@ public class ModMenuScreen extends Screen {
             int barH = Math.max(24, (int) (listH * (listH / contentHeight())));
             int barY = listY + (int) ((listH - barH) * (scroll / maxScroll()));
             g.fill(trackX, listY, trackX + 3, listY + listH, col(0xFFFFFF, 0.05f * e));
-            g.fill(trackX, barY, trackX + 3, barY + barH, col(draggingScrollbar ? C_ACCENT : 0x6B7388, e));
+            g.fill(trackX, barY, trackX + 3, barY + barH, col(draggingScrollbar ? C_ACCENT : 0xB9C6E0, 0.7f * e));
         }
-        rr(g, detX, py + 74, detW, ph - 74 - 14, col(C_CARD, e));
+        rr(g, detX, py + 74, detW, ph - 74 - 14, col(0xFFFFFF, 0.07f * e));
         if (detail != null) {
             int ly = py + 88 + 14 + 14 + (detail.fileLine.isEmpty() ? 0 : 14) + 2;
-            g.fill(detX + 14, ly, detX + detW - 14, ly + 1, col(0xFFFFFF, 0.06f * e));
+            g.fill(detX + 14, ly, detX + detW - 14, ly + 1, col(0xFFFFFF, 0.14f * e));
         }
     }
 
@@ -344,7 +411,7 @@ public class ModMenuScreen extends Screen {
         int maxY = py + ph - 24;
         for (FormattedCharSequence line : detail.lines) {
             if (y + 9 > maxY) break;
-            g.drawString(font, line, x, y, col(0xC9CEDB, e), false);
+            g.drawString(font, line, x, y, col(0xDCE4F5, e), false);
             y += 11;
         }
     }
@@ -361,7 +428,7 @@ public class ModMenuScreen extends Screen {
     private int cfgY(int i) { return py + 78 + i * (CFG_H + 4) - Math.round(cfgScroll); }
     private int cfgTop() { return py + 72; }
     private int cfgBottom() { return py + ph - 8; }
-    private float maxCfgScroll() { return Math.max(0f, 7 * (CFG_H + 4) - (cfgBottom() - (py + 78))); }
+    private float maxCfgScroll() { return Math.max(0f, 8 * (CFG_H + 4) - (cfgBottom() - (py + 78))); }
     private int sliderX() { return cfgX() + cfgW() - 14 - 150; }
 
     private static int lerpColor(int a, int b, float t) {
@@ -373,24 +440,24 @@ public class ModMenuScreen extends Screen {
 
     private void configFills(GuiGraphics g, int mx, int my, float e) {
         g.enableScissor(px, cfgTop(), px + pw, cfgBottom());
-        for (int i = 0; i < 7; i++) {
+        for (int i = 0; i < 8; i++) {
             int y = cfgY(i);
             if (y + CFG_H < cfgTop() || y > cfgBottom()) continue;
             boolean hov = my >= cfgTop() && my < cfgBottom() && mx >= cfgX() && mx < cfgX() + cfgW() && my >= y && my < y + CFG_H;
-            rr(g, cfgX(), y, cfgW(), CFG_H, col(C_CARD, ((hov || draggingSlider == i) ? 1f : 0.8f) * e));
+            rr(g, cfgX(), y, cfgW(), CFG_H, col(0xFFFFFF, ((hov || draggingSlider == i) ? 0.14f : 0.075f) * e));
             if (i < 3) {
                 int tx = cfgX() + cfgW() - 14 - 34, ty = y + (CFG_H - 16) / 2;
                 float t = toggleAnim[i];
-                rr(g, tx, ty, 34, 16, col(lerpColor(0x3A4156, C_ACCENT, t), e));
+                rr(g, tx, ty, 34, 16, col(lerpColor(0x6B7A99, C_ACCENT, t), e));
                 rr(g, tx + 2 + Math.round(t * 18f), ty + 2, 12, 12, col(0xFFFFFF, e));
             } else if (i >= 5) {
-                int bw = i == 5 ? 84 : 150;
+                int bw = i == 6 ? 150 : 84;
                 int bx = cfgX() + cfgW() - 14 - bw, by = y + (CFG_H - 18) / 2;
-                rr(g, bx, by, bw, 18, col(C_ACCENT, e));
+                rr(g, bx, by, bw, 18, col(C_ACCENT, (i == 7 && !cBlur ? 0.12f : 0.34f) * e));
             } else {
                 float v = i == 3 ? cShake : cPart;
                 int sx = sliderX(), sy = y + CFG_H / 2 - 2;
-                g.fill(sx, sy, sx + 150, sy + 4, col(0x3A4156, e));
+                g.fill(sx, sy, sx + 150, sy + 4, col(0xFFFFFF, 0.22f * e));
                 g.fill(sx, sy, sx + Math.max(4, (int) (150 * v)), sy + 4, col(C_ACCENT, e));
                 rr(g, sx + (int) (150 * v) - 5, sy - 4, 10, 12, col(0xFFFFFF, e));
             }
@@ -407,9 +474,17 @@ public class ModMenuScreen extends Screen {
 
     private void configText(GuiGraphics g, float e) {
         g.enableScissor(px, cfgTop(), px + pw, cfgBottom());
-        for (int i = 0; i < 7; i++) {
+        for (int i = 0; i < 8; i++) {
             int y = cfgY(i);
             if (y + CFG_H < cfgTop() || y > cfgBottom()) continue;
+            if (i == 7) {
+                g.drawString(font, "Frosted glass blur", cfgX() + 14, y + 8, col(C_TEXT, e), false);
+                g.drawString(font, "Blurs the game behind this menu. Costs a little GPU time.", cfgX() + 14, y + 21, col(C_SUB, e), false);
+                String bn = cBlur ? "On" : "Off";
+                int bx = cfgX() + cfgW() - 14 - 84, by = y + (CFG_H - 18) / 2;
+                g.drawString(font, bn, bx + (84 - font.width(bn)) / 2, by + 5, col(0xFFFFFF, e), false);
+                continue;
+            }
             if (i == 6) {
                 g.drawString(font, "Rift destination", cfgX() + 14, y + 8, col(C_TEXT, e), false);
                 g.drawString(font, dims.size() > 1 ? "Click to cycle the Wonderland dimension." : "No Wonderland dimensions found.",
@@ -466,6 +541,7 @@ public class ModMenuScreen extends Screen {
 
     @Override
     public void removed() {
+        closeBlur();
         flush();
         super.removed();
     }
@@ -500,13 +576,19 @@ public class ModMenuScreen extends Screen {
                     return true;
                 }
             } else {
-                for (int i = 0; i < 7; i++) {
+                for (int i = 0; i < 8; i++) {
                     int y = cfgY(i);
                     if (my < cfgTop() || my >= cfgBottom()) break;
                     if (mx >= cfgX() && mx < cfgX() + cfgW() && my >= y && my < y + CFG_H) {
                         if (i == 0) { cCam = !cCam; save(TOAConfig.CINEMATIC_CAMERA, cCam); flush(); }
                         else if (i == 1) { cHalo = !cHalo; save(TOAConfig.SHOW_HALO, cHalo); flush(); }
                         else if (i == 2) { cFlash = !cFlash; save(TOAConfig.FLASH_EFFECTS, cFlash); flush(); }
+                        else if (i == 7) {
+                            cBlur = !cBlur;
+                            save(TOAConfig.MENU_BLUR, cBlur);
+                            flush();
+                            makeBlur();
+                        }
                         else if (i == 6) {
                             if (dims.size() > 1) {
                                 cDest = (cDest + 1) % dims.size();

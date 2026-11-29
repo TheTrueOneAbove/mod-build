@@ -11,6 +11,7 @@ public final class TOAConfig {
     public static final ForgeConfigSpec.DoubleValue SHAKE;
     public static final ForgeConfigSpec.DoubleValue PARTICLES;
     public static final ForgeConfigSpec.IntValue QUALITY;
+    public static final ForgeConfigSpec.BooleanValue MENU_BLUR;
     public static final ForgeConfigSpec.ConfigValue<String> DESTINATION;
 
     /** Phones and other ARM devices default to Medium effects. */
@@ -33,6 +34,8 @@ public final class TOAConfig {
                 .defineInRange("particleDensity", 1.0D, 0.0D, 1.0D);
         QUALITY = b.comment("Effects quality: 0 = Low, 1 = Medium, 2 = High. Defaults to Medium on phones/ARM, High elsewhere.")
                 .defineInRange("effectsQuality", isMobile() ? 1 : 2, 0, 2);
+        MENU_BLUR = b.comment("Real background blur behind the Alt menu (frosted glass). Off by default on phones/ARM.")
+                .define("menuBlur", !isMobile());
         DESTINATION = b.comment("Dimension the reality break sends you to, e.g. the_wonderland:winter_wonderland. Empty = automatic.")
                 .define("wonderlandDestination", "");
         SPEC = b.build();
