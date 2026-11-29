@@ -337,18 +337,31 @@ public final class Will {
     }
 
     private static void verifySmoke(Job j) {
-        int bad = 0, checked = 0;
+        int bad = 0, checked = 0, reacted = 0;
+        StringBuilder examples = new StringBuilder();
         BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos();
         for (int x = 0; x < 32; x += 3) {
             for (int y = j.minY; y <= j.maxY; y += 7) {
                 for (int z = 0; z < 16; z += 3) {
                     p.set(x, y, z);
                     checked++;
-                    if (j.src.getBlockState(p) != j.dst.getBlockState(p)) bad++;
+                    BlockState want = j.src.getBlockState(p), have = j.dst.getBlockState(p);
+                    if (want == have) continue;
+                    // the world is allowed to react after the copy: lava/water flow, fire, falling blocks
+                    if (!want.getFluidState().isEmpty() || !have.getFluidState().isEmpty()
+                            || want.getBlock() instanceof net.minecraft.world.level.block.BaseFireBlock
+                            || have.getBlock() instanceof net.minecraft.world.level.block.BaseFireBlock
+                            || want.getBlock() instanceof net.minecraft.world.level.block.FallingBlock
+                            || have.isAir() && want.getBlock() instanceof net.minecraft.world.level.block.FallingBlock) {
+                        reacted++;
+                        continue;
+                    }
+                    bad++;
+                    if (examples.length() < 300) examples.append(p.toShortString()).append(' ').append(want).append(" -> ").append(have).append("; ");
                 }
             }
         }
-        smokeReport = "changed=" + j.changed + " checked=" + checked + " mismatched=" + bad;
+        smokeReport = "changed=" + j.changed + " checked=" + checked + " reacted=" + reacted + " mismatched=" + bad + " " + examples;
         smokeState = bad == 0 && j.changed > 0 ? 2 : 3;
     }
 
