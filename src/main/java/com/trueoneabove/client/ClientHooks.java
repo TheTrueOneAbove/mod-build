@@ -8,15 +8,7 @@ import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.phys.Vec3;
 
-import net.minecraft.world.level.ClipContext;
-import net.minecraft.world.level.Level;
-import net.minecraft.world.entity.Entity;
-import net.minecraft.world.phys.BlockHitResult;
-import net.minecraft.world.phys.HitResult;
 
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Random;
 import java.util.UUID;
 
 /** Entry points for server -> client packets. Only ever loaded on the client. */
@@ -73,14 +65,23 @@ public final class ClientHooks {
         ClientState.startDomain(caster, x, y, z, duration);
     }
 
-    public static void onRealityBreak(double x, double y, double z, UUID puncher) {
+    public static void onSpaghetti(int entityId, double x, double y, double z, int ticks) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null || mc.player == null) return;
-        ClientState.Hole hole = ClientState.addHole(x, y, z, puncher);
-        hole.gcracks = makeGroundCracks(mc.level, hole, mc.player);
+        ClientState.SPAG.put(entityId, new ClientState.Spag(x, y, z, ClientState.tick, ticks));
+        if (mc.player.getId() == entityId) {
+            ClientState.addShake(0.8f);
+            ClientState.flash(0.35f, 0.55f, 0.15f, 0.95f);
+        }
+    }
+
+    public static void onRealityBreak(double x, double y, double z, UUID puncher, boolean lesser) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.level == null || mc.player == null) return;
+        ClientState.addHole(x, y, z, puncher, lesser);
 
         double dist = mc.player.position().distanceTo(new Vec3(x, y, z));
-        float near = Mth.clamp(1f - (float) (dist / 48.0), 0f, 1f);
+        float near = Mth.clamp(1f - (float) (dist / 48.0), 0f, 1f) * (lesser ? 0.55f : 1f);
         ClientState.addShake(1.5f * near);
         ClientState.fovKick += 22f * near;
         ClientState.flash(1.0f * near, 1f, 1f, 1f);
@@ -100,58 +101,5 @@ public final class ClientHooks {
         if (density > 0) {
             mc.level.addParticle(ParticleTypes.FLASH, x, y, z, 0, 0, 0);
         }
-    }
-
-    // ---------------------------------------------------------------- ground cracks
-
-    private static float groundAt(Level lv, double x, double z, double gy, Entity ctx) {
-        BlockHitResult r = lv.clip(new ClipContext(new Vec3(x, gy + 2.5, z), new Vec3(x, gy - 2.5, z),
-                ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, ctx));
-        return r.getType() == HitResult.Type.BLOCK ? (float) r.getLocation().y : (float) gy;
-    }
-
-    /** Branching cracks radiating over the terrain below the rift (built once per hole). */
-    private static float[][] makeGroundCracks(Level lv, ClientState.Hole h, Entity ctx) {
-        BlockHitResult hit = lv.clip(new ClipContext(new Vec3(h.x, h.y, h.z), new Vec3(h.x, h.y - 20.0, h.z),
-                ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, ctx));
-        if (hit.getType() != HitResult.Type.BLOCK) return null;
-        double gy = hit.getLocation().y;
-        int ql = ClientState.quality;
-        int mains = ql == 0 ? 8 : (ql == 1 ? 12 : 16);
-        Random rnd = new Random(Double.hashCode(h.x) * 31L + Double.hashCode(h.z) * 17L + h.start);
-        List<float[]> out = new ArrayList<>();
-        for (int i = 0; i < mains; i++) {
-            float a = (i + rnd.nextFloat() * 0.6f) * (float) (Math.PI * 2) / mains;
-            float u = 1.1f * (float) Math.cos(a), v = 1.1f * (float) Math.sin(a);
-            float uy = groundAt(lv, h.x + u, h.z + v, gy, ctx);
-            int steps = 6 + rnd.nextInt(3);
-            for (int s = 0; s < steps; s++) {
-                float len = 0.9f + rnd.nextFloat() * 1.5f;
-                a += (rnd.nextFloat() - 0.5f) * 0.7f;
-                float nu = u + len * (float) Math.cos(a), nv = v + len * (float) Math.sin(a);
-                float ny = groundAt(lv, h.x + nu, h.z + nv, gy, ctx);
-                float w = 0.13f * (1f - 0.6f * s / steps);
-                out.add(seg(h, u, uy, v, nu, ny, nv, w));
-                if (ql > 0 && rnd.nextFloat() < 0.35f) {
-                    float ba = a + (rnd.nextBoolean() ? 1f : -1f) * (0.5f + rnd.nextFloat() * 0.7f);
-                    float bu = u, bv = v, by = uy;
-                    for (int k = 0; k < 3; k++) {
-                        float bl = 0.6f + rnd.nextFloat() * 0.7f;
-                        ba += (rnd.nextFloat() - 0.5f) * 0.8f;
-                        float nbu = bu + bl * (float) Math.cos(ba), nbv = bv + bl * (float) Math.sin(ba);
-                        float nby = groundAt(lv, h.x + nbu, h.z + nbv, gy, ctx);
-                        out.add(seg(h, bu, by, bv, nbu, nby, nbv, w * 0.55f));
-                        bu = nbu; bv = nbv; by = nby;
-                    }
-                }
-                u = nu; v = nv; uy = ny;
-            }
-        }
-        return out.toArray(new float[0][]);
-    }
-
-    private static float[] seg(ClientState.Hole h, float u0, float y0, float v0, float u1, float y1, float v1, float w) {
-        return new float[]{u0, (float) (y0 - h.y), v0, u1, (float) (y1 - h.y), v1,
-                (float) Math.hypot(u0, v0), (float) Math.hypot(u1, v1), w};
     }
 }

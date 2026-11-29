@@ -41,7 +41,14 @@ import net.minecraftforge.client.event.RenderLevelStageEvent;
 import net.minecraftforge.client.event.RenderPlayerEvent;
 import net.minecraftforge.client.event.ViewportEvent;
 import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.client.event.RenderLivingEvent;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import org.joml.Matrix4f;
 import net.minecraftforge.fml.common.Mod;
 import org.lwjgl.glfw.GLFW;
 
@@ -93,7 +100,7 @@ public class ClientEvents {
         public void render(PoseStack poseStack, MultiBufferSource buffer, int packedLight,
                            AbstractClientPlayer player, float limbSwing, float limbSwingAmount,
                            float partialTick, float ageInTicks, float netHeadYaw, float headPitch) {
-            if (player.isInvisible() || !TrueOneAboveMod.isChosen(player)) return;
+            if (player.isInvisible() || !TrueOneAboveMod.isTheOne(player)) return;
             getParentModel().renderToBuffer(poseStack, buffer.getBuffer(RenderType.eyes(getWhiteTexture())),
                     Fx.FULL_BRIGHT, OverlayTexture.NO_OVERLAY, 1.0F, 1.0F, 1.0F, 1.0F);
         }
@@ -135,14 +142,14 @@ public class ClientEvents {
             }
             while (PUNCH_KEY.consumeClick()) {
                 if (!TrueOneAboveMod.isChosen(mc.player)) continue;
-                if (mc.player.isShiftKeyDown()) {
+                if (mc.player.isShiftKeyDown() && TrueOneAboveMod.isTheOne(mc.player)) {
                     if (ClientState.domainOf(mc.player.getUUID()) == null) {
                         TrueOneAboveMod.PACKET_HANDLER.sendToServer(new Packets.DomainCast());
                     }
                     continue;
                 }
                 if (ClientState.punchCooldown <= 0) {
-                    ClientState.punchCooldown = 20;
+                    ClientState.punchCooldown = TrueOneAboveMod.isTheOne(mc.player) ? 20 : 60;
                     mc.player.swing(InteractionHand.MAIN_HAND);
                     TrueOneAboveMod.PACKET_HANDLER.sendToServer(new Packets.RealityPunch());
                 }
@@ -191,6 +198,15 @@ public class ClientEvents {
                 var id = dim.location();
                 if (id.equals(com.trueoneabove.ModContent.JAYRSKY_ID)) {
                     ClientState.arrivalName = "JayRSky"; ClientState.arrivalKind = 1; ClientState.arrivalStart = ClientState.tick;
+                    boolean sovereign = TrueOneAboveMod.isTheOne(mc.player);
+                    ClientState.arrivalSovereign = sovereign;
+                    if (sovereign) {
+                        mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, 0.8f, 0.9f));
+                        ClientState.flash(0.6f, 1f, 0.9f, 0.6f);
+                    } else {
+                        mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.ELDER_GUARDIAN_CURSE, 0.7f, 0.8f));
+                        ClientState.addShake(1.2f);
+                    }
                 } else if (id.getNamespace().equals(com.trueoneabove.Wonderland.NAMESPACE)) {
                     StringBuilder nb = new StringBuilder();
                     for (String part : id.getPath().split("_")) {
@@ -202,6 +218,22 @@ public class ClientEvents {
                 }
             }
             ClientState.lastDim = dim;
+            if (ClientState.arrivalKind == 1 && !ClientState.arrivalSovereign && ClientState.tick - ClientState.arrivalStart == 50) {
+                ClientState.addShake(1.1f);
+                mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.BEACON_DEACTIVATE, 0.5f, 1.0f));
+            }
+
+            // spaghettification bookkeeping
+            if (!ClientState.SPAG.isEmpty()) {
+                Iterator<Map.Entry<Integer, ClientState.Spag>> si = ClientState.SPAG.entrySet().iterator();
+                while (si.hasNext()) {
+                    Map.Entry<Integer, ClientState.Spag> se = si.next();
+                    int st = ClientState.tick - se.getValue().start;
+                    Entity sEnt = mc.level.getEntity(se.getKey());
+                    if (st > se.getValue().ticks + 20 || (sEnt == null && st > 2)) { si.remove(); continue; }
+                    if (sEnt == mc.player) ClientState.addShake(0.06f);
+                }
+            }
 
             // empowerment bursts and auras
             ClientState.EMPOWERS.removeIf(em -> ClientState.tick - em.start > Fx.EMPOWER_TICKS);
@@ -225,18 +257,9 @@ public class ClientEvents {
             while (hi.hasNext()) {
                 ClientState.Hole h = hi.next();
                 int age = ClientState.tick - h.start;
-                if (age > 102) { hi.remove(); continue; }
-                if (age < 86 && density > 0 && h.gcracks != null && h.gcracks.length > 0 && (age & 3) == 0) {
-                    int cn = (int) Math.round(3 * density);
-                    for (int i = 0; i < cn; i++) {
-                        float[] sg = h.gcracks[mc.level.random.nextInt(h.gcracks.length)];
-                        if (sg[6] > Math.min(13f, age * 0.9f)) continue;
-                        mc.level.addParticle(ParticleTypes.REVERSE_PORTAL, h.x + sg[3], h.y + sg[4] + 0.1, h.z + sg[5],
-                                0, 0.05 + mc.level.random.nextDouble() * 0.08, 0);
-                    }
-                }
-                if (age < 86 && density > 0) {
-                    int n = (age & 1) == 0 ? (int) Math.round(4 * density) : 0;
+                if (age > h.life + 2) { hi.remove(); continue; }
+                if (age < h.life - 14 && density > 0) {
+                    int n = (age & 1) == 0 ? (int) Math.round((h.lesser ? 2 : 4) * density) : 0;
                     for (int i = 0; i < n; i++) {
                         double ax = mc.level.random.nextGaussian(), ay = mc.level.random.nextGaussian(), az = mc.level.random.nextGaussian();
                         double len = Math.sqrt(ax * ax + ay * ay + az * az) + 1e-6;
@@ -440,13 +463,13 @@ public class ClientEvents {
             Font font = Minecraft.getInstance().font;
             Integer kind = ClientState.AURA_KIND.get(Minecraft.getInstance().player.getUUID());
             int k = kind == null ? -1 : kind;
-            int accent = k == 0 ? 0xFFFF9A3C : k == 1 ? 0xFF5CD8FF : 0xFFFFD54A;
+            int accent = k == 0 ? 0xFFFF4545 : k == 1 ? 0xFF7480FF : 0xFF4FC9E0;
             float frac = Mth.clamp(ticks / (float) com.trueoneabove.Powers.DURATION, 0f, 1f);
             boolean low = ticks < 200;
             float blink = low ? 0.6f + 0.4f * Mth.sin((ClientState.tick + pt) * 0.5f) : 1f;
             int bw = 150, bx = (w - bw) / 2, by = 22;
             int secs = (ticks + 19) / 20;
-            String label = "DIVINE AUTHORITY  " + (secs / 60) + ":" + String.format("%02d", secs % 60);
+            String label = "POWER OF JAYRSKY  " + (secs / 60) + ":" + String.format("%02d", secs % 60);
             g.fill(bx - 4, by - 14, bx + bw + 4, by + 7, 0x66000000);
             g.fill(bx - 4, by - 14, bx + bw + 4, by - 13, 0x40FFFFFF);
             g.drawCenteredString(font, label, w / 2, by - 11, (low ? 0xFFFF6A6A : 0xFFFFFFFF));
@@ -456,12 +479,104 @@ public class ClientEvents {
             g.fill(bx, by, bx + fill, by + 3, col);
         }
 
-        /** Cinematic name card on entering JayRSky or a Wonderland dimension. */
+        /**
+         * Entering JayRSky. Everyone but TheTrueOneAbove watches their authority drain to zero, glitch, and their
+         * head bow; TheTrueOneAbove's meter overflows to infinity instead.
+         */
+        private static void jayrskyArrival(GuiGraphics g, int w, int h, float t, boolean sovereign) {
+            Font font = Minecraft.getInstance().font;
+            float out = 1f - Fx.smooth((t - 112f) / 28f);
+            float k = Fx.smooth(t / 6f) * out;
+            if (k < 0.02f) return;
+
+            if (sovereign) {
+                g.fillGradient(0, 0, w, h / 3, argb(0.35f * k, 1f, 0.85f, 0.4f), 0x00000000);
+                g.fillGradient(0, h - h / 3, w, h, 0x00000000, argb(0.35f * k, 1f, 0.85f, 0.4f));
+            } else {
+                g.fill(0, 0, w, h, argb(0.5f * k, 0.02f, 0.01f, 0.04f));
+                int edge = h / 3;
+                g.fillGradient(0, 0, w, edge, argb(0.6f * k, 0.35f, 0.02f, 0.06f), 0x00000000);
+                g.fillGradient(0, h - edge, w, h, 0x00000000, argb(0.6f * k, 0.35f, 0.02f, 0.06f));
+            }
+            int bar = (int) (h * 0.1f * Fx.easeOutCubic(t / 10f) * out);
+            if (bar > 0) {
+                g.fill(0, 0, w, bar, 0xFF000000);
+                g.fill(0, h - bar, w, h, 0xFF000000);
+            }
+
+            float cy = h * 0.40f;
+            int jit = (!sovereign && t > 46f && t < 70f) ? (int) (((ClientState.tick * 37) % 5) - 2) : 0;
+
+            // glitch bars while the authority shatters
+            if (!sovereign && Fx.q > 0 && t > 40f && t < 72f) {
+                for (int i = 0; i < 7; i++) {
+                    int seed = ClientState.tick * 13 + i * 71;
+                    int gy = Math.floorMod(seed * 2654435, h);
+                    int gh = 1 + Math.floorMod(seed, 5);
+                    int gx = Math.floorMod(seed * 7919, w / 2);
+                    g.fill(gx, gy, gx + w / 3 + Math.floorMod(seed, w / 3 + 1), gy + gh,
+                            (i & 1) == 0 ? argb(0.22f * k, 1f, 0.1f, 0.2f) : argb(0.18f * k, 0.2f, 0.9f, 1f));
+                }
+            }
+
+            g.pose().pushPose();
+            g.pose().translate(w / 2f + jit, cy - 30f, 0f);
+            g.pose().scale(1.5f, 1.5f, 1f);
+            g.drawCenteredString(font, "A U T H O R I T Y", 0, 0, sovereign ? argb(k, 1f, 0.88f, 0.45f) : argb(k, 0.9f, 0.9f, 0.95f));
+            g.pose().popPose();
+
+            int bw = Math.min(220, w * 2 / 3), bx = (w - bw) / 2 + jit, by = (int) (cy - 8f);
+            float u = Fx.clamp01((t - 12f) / 38f);
+            float level = sovereign ? 1f + 0.4f * Fx.easeOutCubic((t - 12f) / 40f) : 1f - u * u * u;
+            g.fill(bx - 1, by - 1, bx + bw + 1, by + 7, argb(0.6f * k, 1f, 1f, 1f));
+            g.fill(bx, by, bx + bw, by + 6, argb(0.75f * k, 0f, 0f, 0f));
+            int fw = (int) (bw * Math.min(1f, level));
+            float fr = 1f, fg = sovereign ? 0.85f : 0.85f * level, fb = sovereign ? 0.35f : 0.3f * level;
+            if (fw > 0) g.fill(bx, by, bx + fw, by + 6, argb(k, fr, fg, fb));
+            if (sovereign && level > 1f) {
+                int over = (int) ((level - 1f) * bw);
+                float fl = 0.6f + 0.4f * Mth.sin(t * 0.8f);
+                g.fill(bx + bw, by - 2, Math.min(w, bx + bw + over), by + 8, argb(0.7f * k * fl, 1f, 0.95f, 0.6f));
+            }
+
+            String num = sovereign
+                    ? (t < 52f ? String.valueOf(100 + Math.max(0, (int) ((t - 12f) / 40f * 900f))) : "\u221E")
+                    : String.valueOf(Math.max(0, Math.round(100f * level)));
+            boolean zero = !sovereign && level <= 0.001f;
+            g.pose().pushPose();
+            g.pose().translate(w / 2f + jit, cy + 8f, 0f);
+            g.pose().scale(3f, 3f, 1f);
+            if (zero && Fx.q > 0 && k > 0.05f) {
+                int o = (ClientState.tick & 2) == 0 ? 1 : -1;
+                g.drawCenteredString(font, num, o, 0, argb(0.6f * k, 0.2f, 0.9f, 1f));
+                g.drawCenteredString(font, num, -o, 0, argb(0.6f * k, 1f, 0.1f, 0.2f));
+            }
+            g.drawCenteredString(font, num, 0, 0, zero ? argb(k, 1f, 0.2f, 0.25f)
+                    : sovereign ? argb(k, 1f, 0.92f, 0.6f) : argb(k, 1f, 1f, 1f));
+            g.pose().popPose();
+
+            float l1 = k * Fx.smooth((t - 56f) / 10f), l2 = k * Fx.smooth((t - 70f) / 10f);
+            int ty = (int) (cy + 44f);
+            if (l1 > 0.05f) {
+                g.pose().pushPose();
+                g.pose().translate(w / 2f, ty, 0f);
+                g.pose().scale(1.4f, 1.4f, 1f);
+                g.drawCenteredString(font, sovereign ? "JayRSky bows to TheTrueOneAbove." : "You hold no authority in JayRSky.", 0, 0,
+                        sovereign ? argb(l1, 1f, 0.88f, 0.45f) : argb(l1, 1f, 0.35f, 0.38f));
+                g.pose().popPose();
+            }
+            if (l2 > 0.05f) {
+                g.drawCenteredString(font, sovereign ? "Your authority here is absolute." : "Only TheTrueOneAbove commands this sky.",
+                        w / 2, ty + 18, argb(l2 * 0.85f, 0.8f, 0.82f, 0.9f));
+            }
+        }
+
+        /** Cinematic name card on entering a Wonderland dimension. */
         private static void arrivalCard(GuiGraphics g, int w, int h, float t) {
             Font font = Minecraft.getInstance().font;
             float in = Fx.smooth(t / 14f), out = 1f - Fx.smooth((t - 80f) / 28f);
             float k = in * out;
-            if (k < 0.01f) return;
+            if (k < 0.02f) return;
             boolean sky = ClientState.arrivalKind == 1;
             float cr = sky ? 0.45f : 0.75f, cg = sky ? 0.85f : 0.55f, cb = 1f;
             int bar = (int) (h * 0.09f * Fx.easeOutCubic(t / 12f) * out);
@@ -480,9 +595,11 @@ public class ClientEvents {
             g.pose().scale(s, s, 1f);
             String part = name.substring(0, shown);
             int glow = argb(0.3f * k, cr, cg, cb);
-            g.drawString(font, part, -tw / 2 - 1, 0, glow, false);
-            g.drawString(font, part, -tw / 2 + 1, 0, glow, false);
-            g.drawString(font, part, -tw / 2, 1, glow, false);
+            if (k > 0.06f) {
+                g.drawString(font, part, -tw / 2 - 1, 0, glow, false);
+                g.drawString(font, part, -tw / 2 + 1, 0, glow, false);
+                g.drawString(font, part, -tw / 2, 1, glow, false);
+            }
             g.drawString(font, part, -tw / 2, 0, argb(k, 1f, 1f, 1f), false);
             g.pose().popPose();
             float line = Fx.easeOutCubic((t - 10f) / 25f);
@@ -523,6 +640,14 @@ public class ClientEvents {
         @SubscribeEvent
         public static void onCameraAngles(ViewportEvent.ComputeCameraAngles event) {
             float pt = (float) event.getPartialTick();
+            // entering JayRSky without authority: the head bows
+            if (ClientState.arrivalKind == 1 && !ClientState.arrivalSovereign) {
+                float at = ClientState.tick - ClientState.arrivalStart + pt;
+                if (at >= 0f && at < 120f) {
+                    float bow = Fx.smooth((at - 50f) / 8f) * (1f - Fx.smooth((at - 96f) / 20f));
+                    event.setPitch(event.getPitch() + 18f * bow);
+                }
+            }
             float s = Mth.lerp(pt, ClientState.prevShake, ClientState.shake) * TOAConfig.SHAKE.get().floatValue();
             if (s < 0.001f) return;
             float t = ClientState.tick + pt;
@@ -571,6 +696,24 @@ public class ClientEvents {
                         float pk = 1f - (ct - 48f) / 18f;
                         kick += 20f * pk * pk;
                     }
+                }
+            }
+            if (ClientState.arrivalKind == 1) {
+                float at = ClientState.tick - ClientState.arrivalStart + pt;
+                if (at >= 0f && at < 120f) {
+                    if (ClientState.arrivalSovereign) {
+                        float pop = Fx.smooth((at - 48f) / 4f) * (1f - Fx.smooth((at - 56f) / 24f));
+                        kick += 12f * pop;
+                    } else {
+                        kick -= 12f * Fx.smooth((at - 46f) / 8f) * (1f - Fx.smooth((at - 96f) / 20f));
+                    }
+                }
+            }
+            if (mc.player != null && !ClientState.SPAG.isEmpty()) {
+                ClientState.Spag me = ClientState.SPAG.get(mc.player.getId());
+                if (me != null) {
+                    float sk = Fx.clamp01((ClientState.tick - me.start + pt) / me.ticks);
+                    kick += 50f * sk * sk;
                 }
             }
             if (Math.abs(kick) > 0.01f) event.setFOV(event.getFOV() + kick);
@@ -716,13 +859,53 @@ public class ClientEvents {
             ps.popPose();
         }
 
+        // ------------------------------------------------------------ spaghettification (model stretch)
+
+        private static final java.util.Set<Integer> STRETCHED = new java.util.HashSet<>();
+
+        /** Runs last so nothing can cancel the render after we push the pose; Post always pops it. */
+        @SubscribeEvent(priority = EventPriority.LOWEST)
+        public static void onRenderLivingPre(RenderLivingEvent.Pre<?, ?> event) {
+            if (ClientState.SPAG.isEmpty()) return;
+            LivingEntity le = event.getEntity();
+            ClientState.Spag sp = ClientState.SPAG.get(le.getId());
+            if (sp == null) return;
+            float pt = event.getPartialTick();
+            float k = Fx.clamp01((ClientState.tick - sp.start + pt) / sp.ticks);
+            Vec3 pos = le.getPosition(pt);
+            float half = le.getBbHeight() * 0.5f;
+            double dx = sp.x - pos.x, dy = sp.y - (pos.y + half), dz = sp.z - pos.z;
+            double len = Math.sqrt(dx * dx + dy * dy + dz * dz);
+            float ux = 0f, uy = 1f, uz = 0f;
+            if (len > 1e-3) { ux = (float) (dx / len); uy = (float) (dy / len); uz = (float) (dz / len); }
+            float S = 1f + 5.5f * k * k;
+            float P = (1f / Mth.sqrt(S)) * (1f - 0.65f * k);
+            float pull = (float) len * k * k * 0.85f;
+            float d = S - P;
+            PoseStack ps = event.getPoseStack();
+            ps.pushPose();
+            ps.translate(ux * pull, half + uy * pull, uz * pull);
+            ps.last().pose().mul(new Matrix4f(
+                    P + d * ux * ux, d * ux * uy, d * ux * uz, 0f,
+                    d * uy * ux, P + d * uy * uy, d * uy * uz, 0f,
+                    d * uz * ux, d * uz * uy, P + d * uz * uz, 0f,
+                    0f, 0f, 0f, 1f));
+            ps.translate(0f, -half, 0f);
+            STRETCHED.add(le.getId());
+        }
+
+        @SubscribeEvent(priority = EventPriority.LOWEST)
+        public static void onRenderLivingPost(RenderLivingEvent.Post<?, ?> event) {
+            if (!STRETCHED.isEmpty() && STRETCHED.remove(event.getEntity().getId())) event.getPoseStack().popPose();
+        }
+
         // ------------------------------------------------------------ world-space effects
 
         @SubscribeEvent
         public static void onRenderLevel(RenderLevelStageEvent event) {
             if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_PARTICLES) return;
             if (ClientState.HOLES.isEmpty() && ClientState.ASCENSIONS.isEmpty() && ClientState.DOMAINS.isEmpty()
-                    && ClientState.EMPOWERS.isEmpty() && ClientState.auraCount == 0) return;
+                    && ClientState.EMPOWERS.isEmpty() && ClientState.auraCount == 0 && ClientState.SPAG.isEmpty()) return;
             Minecraft mc = Minecraft.getInstance();
             if (mc.level == null) return;
 
@@ -757,6 +940,15 @@ public class ClientEvents {
                 if (ep == null) continue;
                 Vec3 epos = ep.getPosition(pt);
                 Fx.drawEmpower(ps, buf, cam, epos.x, epos.y, epos.z, ClientState.tick - em.start + pt, em.kind);
+            }
+            for (Map.Entry<Integer, ClientState.Spag> se : ClientState.SPAG.entrySet()) {
+                Entity sEnt = mc.level.getEntity(se.getKey());
+                if (sEnt == null || (sEnt == mc.player && mc.options.getCameraType().isFirstPerson())) continue;
+                ClientState.Spag sp = se.getValue();
+                float sk = Fx.clamp01((ClientState.tick - sp.start + pt) / sp.ticks);
+                Vec3 sp0 = sEnt.getPosition(pt);
+                float size = Math.max(0.5f, sEnt.getBbWidth() + sEnt.getBbHeight() * 0.5f);
+                Fx.drawSpaghetti(ps, buf, cam, sp0.x, sp0.y + sEnt.getBbHeight() * 0.5, sp0.z, sp.x, sp.y, sp.z, sk, size);
             }
             if (ClientState.auraCount > 0) {
                 for (Player ap : mc.level.players()) {
@@ -802,7 +994,11 @@ public class ClientEvents {
 
             // dimension title card
             float at = ClientState.tick - ClientState.arrivalStart + pt;
-            if (at >= 0f && at < 110f) arrivalCard(g, w, h, at);
+            if (ClientState.arrivalKind == 1) {
+                if (at >= 0f && at < 140f) jayrskyArrival(g, w, h, at, ClientState.arrivalSovereign);
+            } else if (at >= 0f && at < 110f) {
+                arrivalCard(g, w, h, at);
+            }
 
             // caster's cutscene
             Minecraft mcs = Minecraft.getInstance();

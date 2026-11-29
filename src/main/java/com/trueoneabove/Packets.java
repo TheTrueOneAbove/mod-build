@@ -29,8 +29,36 @@ public final class Packets {
                 DomainCast::handle, Optional.of(NetworkDirection.PLAY_TO_SERVER));
         ch.registerMessage(5, DomainStart.class, DomainStart::encode, DomainStart::decode,
                 DomainStart::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT));
+        ch.registerMessage(7, Spaghetti.class, Spaghetti::encode, Spaghetti::decode,
+                Spaghetti::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT));
         ch.registerMessage(6, Empower.class, Empower::encode, Empower::decode,
                 Empower::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT));
+    }
+
+    /** Server -> clients: this entity is being spaghettified into the rift at x/y/z. */
+    public static class Spaghetti {
+        public final int id, ticks;
+        public final double x, y, z;
+
+        public Spaghetti(int id, double x, double y, double z, int ticks) {
+            this.id = id; this.x = x; this.y = y; this.z = z; this.ticks = ticks;
+        }
+
+        public static void encode(Spaghetti m, FriendlyByteBuf b) {
+            b.writeVarInt(m.id); b.writeDouble(m.x); b.writeDouble(m.y); b.writeDouble(m.z); b.writeVarInt(m.ticks);
+        }
+
+        public static Spaghetti decode(FriendlyByteBuf b) {
+            return new Spaghetti(b.readVarInt(), b.readDouble(), b.readDouble(), b.readDouble(), b.readVarInt());
+        }
+
+        public static void handle(Spaghetti m, Supplier<NetworkEvent.Context> ctx) {
+            final int id = m.id, ticks = m.ticks;
+            final double x = m.x, y = m.y, z = m.z;
+            ctx.get().enqueueWork(() ->
+                    DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> ClientHooks.onSpaghetti(id, x, y, z, ticks)));
+            ctx.get().setPacketHandled(true);
+        }
     }
 
     /** Server -> clients: this player gained (ticks > 0) or lost (ticks = 0) borrowed authority. kind -1 = no burst. */
@@ -155,24 +183,26 @@ public final class Packets {
     public static class RealityBreak {
         public final double x, y, z;
         public final UUID puncher;
+        public final boolean lesser;
 
-        public RealityBreak(double x, double y, double z, UUID puncher) {
-            this.x = x; this.y = y; this.z = z; this.puncher = puncher;
+        public RealityBreak(double x, double y, double z, UUID puncher, boolean lesser) {
+            this.x = x; this.y = y; this.z = z; this.puncher = puncher; this.lesser = lesser;
         }
 
         public static void encode(RealityBreak m, FriendlyByteBuf b) {
-            b.writeDouble(m.x); b.writeDouble(m.y); b.writeDouble(m.z); b.writeUUID(m.puncher);
+            b.writeDouble(m.x); b.writeDouble(m.y); b.writeDouble(m.z); b.writeUUID(m.puncher); b.writeBoolean(m.lesser);
         }
 
         public static RealityBreak decode(FriendlyByteBuf b) {
-            return new RealityBreak(b.readDouble(), b.readDouble(), b.readDouble(), b.readUUID());
+            return new RealityBreak(b.readDouble(), b.readDouble(), b.readDouble(), b.readUUID(), b.readBoolean());
         }
 
         public static void handle(RealityBreak m, Supplier<NetworkEvent.Context> ctx) {
             final double x = m.x, y = m.y, z = m.z;
             final UUID who = m.puncher;
+            final boolean lesser = m.lesser;
             ctx.get().enqueueWork(() ->
-                    DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> ClientHooks.onRealityBreak(x, y, z, who)));
+                    DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> ClientHooks.onRealityBreak(x, y, z, who, lesser)));
             ctx.get().setPacketHandled(true);
         }
     }

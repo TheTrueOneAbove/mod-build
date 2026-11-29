@@ -56,7 +56,7 @@ public final class Domain {
     public static boolean isActive(UUID caster) { return ACTIVE.containsKey(caster); }
 
     public static void start(ServerPlayer p) {
-        if (!TrueOneAboveMod.isChosen(p) || ACTIVE.containsKey(p.getUUID())) return;
+        if (!TrueOneAboveMod.isTheOne(p) || ACTIVE.containsKey(p.getUUID())) return;
         long now = p.serverLevel().getServer().getTickCount();
         Long last = COOLDOWN.get(p.getUUID());
         if (last != null && now >= last && now - last < 100) return;
@@ -111,7 +111,7 @@ public final class Domain {
         double edge = Math.max(0.0D, RADIUS - 7.5D);
         AABB box = new AABB(a.center, a.center).inflate(RADIUS + 8.0D);
         for (Entity e : a.level.getEntitiesOfClass(Entity.class, box,
-                e -> e != caster && !e.isSpectator() && !(e instanceof Player cp && TrueOneAboveMod.isChosen(cp)))) {
+                e -> e != caster && !e.isSpectator() && !(e instanceof Player cp && TrueOneAboveMod.isTheOne(cp)))) {
             double d2 = e.position().distanceToSqr(a.center);
             if (d2 > wave2) continue;
             if (a.age <= 50 || d2 < edge * edge) {
@@ -157,7 +157,7 @@ public final class Domain {
         boolean refresh = a.age % 10 == 0;
         AABB box = new AABB(a.center, a.center).inflate(wave);
         for (LivingEntity e : a.level.getEntitiesOfClass(LivingEntity.class, box,
-                e -> e != caster && !e.isSpectator() && !(e instanceof Player cp && TrueOneAboveMod.isChosen(cp)))) {
+                e -> e != caster && !e.isSpectator() && !(e instanceof Player cp && TrueOneAboveMod.isTheOne(cp)))) {
             if (e.position().distanceToSqr(a.center) > wave2) continue;
             if (e instanceof Mob mob) {
                 mob.setTarget(null);
