@@ -142,6 +142,11 @@ public class ClientEvents {
             }
             while (PUNCH_KEY.consumeClick()) {
                 if (!TrueOneAboveMod.isChosen(mc.player)) continue;
+                if (mc.options.keyJump.isDown()) {
+                    // The Will of JayRSky: Jump + Right Shift
+                    TrueOneAboveMod.PACKET_HANDLER.sendToServer(new Packets.WillCast());
+                    continue;
+                }
                 if (mc.player.isShiftKeyDown() && TrueOneAboveMod.isTheOne(mc.player)) {
                     if (ClientState.domainOf(mc.player.getUUID()) == null) {
                         TrueOneAboveMod.PACKET_HANDLER.sendToServer(new Packets.DomainCast());
@@ -221,6 +226,16 @@ public class ClientEvents {
             if (ClientState.arrivalKind == 1 && !ClientState.arrivalSovereign && ClientState.tick - ClientState.arrivalStart == 50) {
                 ClientState.addShake(1.1f);
                 mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.BEACON_DEACTIVATE, 0.5f, 1.0f));
+            }
+
+            // white holes and reshaped chunks
+            if (!ClientState.WHITE_HOLES.isEmpty()) {
+                ClientState.WHITE_HOLES.values().removeIf(wh ->
+                        (wh.end >= 0 && ClientState.tick - wh.end > 24) || ClientState.tick - wh.start > 2600);
+            }
+            if (!ClientState.WILL_CHUNKS.isEmpty()) {
+                ClientState.WILL_CHUNKS.values().removeIf(wc ->
+                        (wc.done >= 0 && ClientState.tick - wc.done > 40) || ClientState.tick - wc.start > 2400);
             }
 
             // spaghettification bookkeeping
@@ -905,7 +920,8 @@ public class ClientEvents {
         public static void onRenderLevel(RenderLevelStageEvent event) {
             if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_PARTICLES) return;
             if (ClientState.HOLES.isEmpty() && ClientState.ASCENSIONS.isEmpty() && ClientState.DOMAINS.isEmpty()
-                    && ClientState.EMPOWERS.isEmpty() && ClientState.auraCount == 0 && ClientState.SPAG.isEmpty()) return;
+                    && ClientState.EMPOWERS.isEmpty() && ClientState.auraCount == 0 && ClientState.SPAG.isEmpty()
+                    && ClientState.WHITE_HOLES.isEmpty() && ClientState.WILL_CHUNKS.isEmpty()) return;
             Minecraft mc = Minecraft.getInstance();
             if (mc.level == null) return;
 
@@ -940,6 +956,19 @@ public class ClientEvents {
                 if (ep == null) continue;
                 Vec3 epos = ep.getPosition(pt);
                 Fx.drawEmpower(ps, buf, cam, epos.x, epos.y, epos.z, ClientState.tick - em.start + pt, em.kind);
+            }
+            for (ClientState.WhiteHole wh : ClientState.WHITE_HOLES.values()) {
+                float age = ClientState.tick - wh.start + pt;
+                float closing = wh.end < 0 ? 0f : Fx.clamp01((ClientState.tick - wh.end + pt) / 20f);
+                Fx.drawWhiteHole(ps, buf, cam, wh.x, wh.y, wh.z, age, closing, wh.lesser);
+            }
+            if (!ClientState.WILL_CHUNKS.isEmpty() && mc.player != null) {
+                double baseY = mc.player.getY();
+                for (ClientState.WillChunk wc : ClientState.WILL_CHUNKS.values()) {
+                    float age = ClientState.tick - wc.start + pt;
+                    float doneAge = wc.done < 0 ? -1f : ClientState.tick - wc.done + pt;
+                    Fx.drawWillChunk(ps, buf, cam, wc.cx, wc.cz, baseY, age, doneAge);
+                }
             }
             for (Map.Entry<Integer, ClientState.Spag> se : ClientState.SPAG.entrySet()) {
                 Entity sEnt = mc.level.getEntity(se.getKey());

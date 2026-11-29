@@ -65,6 +65,46 @@ public final class ClientHooks {
         ClientState.startDomain(caster, x, y, z, duration);
     }
 
+    public static void onWillMenu(boolean full, java.util.List<String> dims) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player == null) return;
+        mc.setScreen(new WillScreen(full, dims));
+    }
+
+    public static void onWhiteHole(UUID owner, double x, double y, double z, boolean lesser, boolean active) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.level == null || mc.player == null) return;
+        if (active) {
+            ClientState.WHITE_HOLES.put(owner, new ClientState.WhiteHole(x, y, z, ClientState.tick, lesser));
+            double dist = mc.player.position().distanceTo(new Vec3(x, y, z));
+            float near = Mth.clamp(1f - (float) (dist / 40.0), 0f, 1f);
+            ClientState.addShake(0.6f * near);
+            ClientState.flash(0.7f * near, 1f, 1f, 0.95f);
+            ClientState.fovKick += 10f * near;
+        } else {
+            ClientState.WhiteHole wh = ClientState.WHITE_HOLES.get(owner);
+            if (wh != null && wh.end < 0) wh.end = ClientState.tick;
+        }
+    }
+
+    public static void onWillChunk(int cx, int cz, int state) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.level == null || mc.player == null) return;
+        long key = net.minecraft.world.level.ChunkPos.asLong(cx, cz);
+        ClientState.WillChunk wc = ClientState.WILL_CHUNKS.get(key);
+        if (wc == null) {
+            wc = new ClientState.WillChunk(cx, cz, ClientState.tick);
+            ClientState.WILL_CHUNKS.put(key, wc);
+        }
+        if (state == 1) {
+            wc.done = ClientState.tick;
+            if (mc.player.chunkPosition().x == cx && mc.player.chunkPosition().z == cz) {
+                ClientState.addShake(0.5f);
+                ClientState.flash(0.45f, 1f, 1f, 1f);
+            }
+        }
+    }
+
     public static void onSpaghetti(int entityId, double x, double y, double z, int ticks) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null || mc.player == null) return;

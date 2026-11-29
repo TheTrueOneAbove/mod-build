@@ -9,6 +9,8 @@ import net.minecraftforge.network.NetworkDirection;
 import net.minecraftforge.network.NetworkEvent;
 import net.minecraftforge.network.simple.SimpleChannel;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Supplier;
@@ -31,8 +33,132 @@ public final class Packets {
                 DomainStart::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT));
         ch.registerMessage(7, Spaghetti.class, Spaghetti::encode, Spaghetti::decode,
                 Spaghetti::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT));
+        ch.registerMessage(8, WillCast.class, (m, b) -> {}, b -> new WillCast(), WillCast::handle,
+                Optional.of(NetworkDirection.PLAY_TO_SERVER));
+        ch.registerMessage(9, WillMenu.class, WillMenu::encode, WillMenu::decode, WillMenu::handle,
+                Optional.of(NetworkDirection.PLAY_TO_CLIENT));
+        ch.registerMessage(10, WillBring.class, WillBring::encode, WillBring::decode, WillBring::handle,
+                Optional.of(NetworkDirection.PLAY_TO_SERVER));
+        ch.registerMessage(11, WillClose.class, (m, b) -> {}, b -> new WillClose(), WillClose::handle,
+                Optional.of(NetworkDirection.PLAY_TO_SERVER));
+        ch.registerMessage(12, WhiteHole.class, WhiteHole::encode, WhiteHole::decode, WhiteHole::handle,
+                Optional.of(NetworkDirection.PLAY_TO_CLIENT));
+        ch.registerMessage(13, WillChunk.class, WillChunk::encode, WillChunk::decode, WillChunk::handle,
+                Optional.of(NetworkDirection.PLAY_TO_CLIENT));
         ch.registerMessage(6, Empower.class, Empower::encode, Empower::decode,
                 Empower::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT));
+    }
+
+    // ------------------------------------------------------------ The Will of JayRSky
+
+    /** Client -> server: Jump + Right Shift. */
+    public static class WillCast {
+        public static void handle(WillCast m, Supplier<NetworkEvent.Context> ctx) {
+            ctx.get().enqueueWork(() -> { ServerPlayer p = ctx.get().getSender(); if (p != null) Will.cast(p); });
+            ctx.get().setPacketHandled(true);
+        }
+    }
+
+    /** Client -> server: the Will menu was closed without choosing. */
+    public static class WillClose {
+        public static void handle(WillClose m, Supplier<NetworkEvent.Context> ctx) {
+            ctx.get().enqueueWork(() -> { ServerPlayer p = ctx.get().getSender(); if (p != null) Will.close(p); });
+            ctx.get().setPacketHandled(true);
+        }
+    }
+
+    /** Server -> caster: open the Will menu with these dimensions. */
+    public static class WillMenu {
+        public final boolean full;
+        public final List<String> dims;
+
+        public WillMenu(boolean full, List<String> dims) { this.full = full; this.dims = dims; }
+
+        public static void encode(WillMenu m, FriendlyByteBuf b) {
+            b.writeBoolean(m.full);
+            b.writeVarInt(m.dims.size());
+            for (String s : m.dims) b.writeUtf(s, 256);
+        }
+
+        public static WillMenu decode(FriendlyByteBuf b) {
+            boolean full = b.readBoolean();
+            int n = Math.min(b.readVarInt(), 512);
+            List<String> d = new ArrayList<>(n);
+            for (int i = 0; i < n; i++) d.add(b.readUtf(256));
+            return new WillMenu(full, d);
+        }
+
+        public static void handle(WillMenu m, Supplier<NetworkEvent.Context> ctx) {
+            final boolean full = m.full;
+            final List<String> dims = m.dims;
+            ctx.get().enqueueWork(() ->
+                    DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> ClientHooks.onWillMenu(full, dims)));
+            ctx.get().setPacketHandled(true);
+        }
+    }
+
+    /** Client -> server: bring this dimension's land here. */
+    public static class WillBring {
+        public final String dim;
+        public final int radius;
+        public final boolean spawn;
+
+        public WillBring(String dim, int radius, boolean spawn) { this.dim = dim; this.radius = radius; this.spawn = spawn; }
+
+        public static void encode(WillBring m, FriendlyByteBuf b) { b.writeUtf(m.dim, 256); b.writeVarInt(m.radius); b.writeBoolean(m.spawn); }
+
+        public static WillBring decode(FriendlyByteBuf b) { return new WillBring(b.readUtf(256), b.readVarInt(), b.readBoolean()); }
+
+        public static void handle(WillBring m, Supplier<NetworkEvent.Context> ctx) {
+            ctx.get().enqueueWork(() -> {
+                ServerPlayer p = ctx.get().getSender();
+                if (p != null) Will.bring(p, m.dim, m.radius, m.spawn);
+            });
+            ctx.get().setPacketHandled(true);
+        }
+    }
+
+    /** Server -> clients: a white hole opened (active) or closed. */
+    public static class WhiteHole {
+        public final UUID owner;
+        public final double x, y, z;
+        public final boolean lesser, active;
+
+        public WhiteHole(UUID owner, double x, double y, double z, boolean lesser, boolean active) {
+            this.owner = owner; this.x = x; this.y = y; this.z = z; this.lesser = lesser; this.active = active;
+        }
+
+        public static void encode(WhiteHole m, FriendlyByteBuf b) {
+            b.writeUUID(m.owner); b.writeDouble(m.x); b.writeDouble(m.y); b.writeDouble(m.z);
+            b.writeBoolean(m.lesser); b.writeBoolean(m.active);
+        }
+
+        public static WhiteHole decode(FriendlyByteBuf b) {
+            return new WhiteHole(b.readUUID(), b.readDouble(), b.readDouble(), b.readDouble(), b.readBoolean(), b.readBoolean());
+        }
+
+        public static void handle(WhiteHole m, Supplier<NetworkEvent.Context> ctx) {
+            ctx.get().enqueueWork(() -> DistExecutor.unsafeRunWhenOn(Dist.CLIENT,
+                    () -> () -> ClientHooks.onWhiteHole(m.owner, m.x, m.y, m.z, m.lesser, m.active)));
+            ctx.get().setPacketHandled(true);
+        }
+    }
+
+    /** Server -> clients: chunk is about to be reshaped (0) or has been (1). */
+    public static class WillChunk {
+        public final int cx, cz, state;
+
+        public WillChunk(int cx, int cz, int state) { this.cx = cx; this.cz = cz; this.state = state; }
+
+        public static void encode(WillChunk m, FriendlyByteBuf b) { b.writeInt(m.cx); b.writeInt(m.cz); b.writeByte(m.state); }
+
+        public static WillChunk decode(FriendlyByteBuf b) { return new WillChunk(b.readInt(), b.readInt(), b.readByte()); }
+
+        public static void handle(WillChunk m, Supplier<NetworkEvent.Context> ctx) {
+            ctx.get().enqueueWork(() -> DistExecutor.unsafeRunWhenOn(Dist.CLIENT,
+                    () -> () -> ClientHooks.onWillChunk(m.cx, m.cz, m.state)));
+            ctx.get().setPacketHandled(true);
+        }
     }
 
     /** Server -> clients: this entity is being spaghettified into the rift at x/y/z. */
