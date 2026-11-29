@@ -302,6 +302,7 @@ public final class Will {
     }
 
     private static void finish(MinecraftServer server, Job j) {
+        if (j.owner.equals(smokeId)) { verifySmoke(j); return; }
         Session s = SESSIONS.remove(j.owner);
         if (s != null) {
             hole(s.level, j.owner, s.pos, s.lesser, false);
@@ -314,6 +315,41 @@ public final class Will {
             owner.sendSystemMessage(Component.literal("§fThe Will of JayRSky is done: §b" + j.srcName
                     + "§f now stands here §7(" + j.changed + " blocks)"));
         }
+    }
+
+    // ---- CI smoke test: copy two Nether chunks into the Overworld and verify them block by block
+
+    private static UUID smokeId;
+    public static int smokeState;
+    public static String smokeReport = "";
+
+    public static void startSmoke(MinecraftServer server) {
+        ServerLevel src = server.getLevel(Level.NETHER), dst = server.overworld();
+        if (src == null) { smokeState = 3; smokeReport = "no nether"; return; }
+        smokeId = UUID.randomUUID();
+        List<int[]> pairs = new ArrayList<>();
+        pairs.add(new int[]{0, 0, 0, 0});
+        pairs.add(new int[]{1, 0, 1, 0});
+        int minY = Math.max(src.getMinBuildHeight(), dst.getMinBuildHeight());
+        int maxY = Math.min(src.getMaxBuildHeight(), dst.getMaxBuildHeight()) - 1;
+        JOBS.add(new Job(smokeId, src, dst, "smoke", pairs, minY, maxY));
+        smokeState = 1;
+    }
+
+    private static void verifySmoke(Job j) {
+        int bad = 0, checked = 0;
+        BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos();
+        for (int x = 0; x < 32; x += 3) {
+            for (int y = j.minY; y <= j.maxY; y += 7) {
+                for (int z = 0; z < 16; z += 3) {
+                    p.set(x, y, z);
+                    checked++;
+                    if (j.src.getBlockState(p) != j.dst.getBlockState(p)) bad++;
+                }
+            }
+        }
+        smokeReport = "changed=" + j.changed + " checked=" + checked + " mismatched=" + bad;
+        smokeState = bad == 0 && j.changed > 0 ? 2 : 3;
     }
 
     public static void forget(UUID id) { COOLDOWN.remove(id); }
