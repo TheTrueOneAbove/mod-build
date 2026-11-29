@@ -19,5 +19,21 @@
   "item.trueoneabove.atlas_helmet": "Atlas Helmet",
   "item.trueoneabove.atlas_chestplate": "Atlas Chestplate",
   "item.trueoneabove.atlas_leggings": "Atlas Leggings",
-  "item.trueoneabove.atlas_boots": "Atlas Boots"
+  "item.trueoneabove.atlas_boots": "Atlas Boots",
+  "item.trueoneabove.flarial_pickaxe": "Flarial Pickaxe",
+  "item.trueoneabove.flarial_axe": "Flarial Axe",
+  "item.trueoneabove.flarial_shovel": "Flarial Shovel",
+  "item.trueoneabove.flarial_hoe": "Flarial Hoe",
+  "enchantment.trueoneabove.flarial_ward": "Flarial Ward",
+  "enchantment.trueoneabove.flarial_ward.desc": "This piece counts as Flarial armor: it carries the same power as the Flarial piece for its slot.",
+  "enchantment.trueoneabove.flarial_edge": "Flarial Edge",
+  "enchantment.trueoneabove.flarial_edge.desc": "This sword can cut the universe in half (Right Shift), like the Flarial Sword. Needs Flarial / Atlas armor or a Ward.",
+  "item.trueoneabove.atlas_pickaxe": "Atlas Pickaxe",
+  "item.trueoneabove.atlas_axe": "Atlas Axe",
+  "item.trueoneabove.atlas_shovel": "Atlas Shovel",
+  "item.trueoneabove.atlas_hoe": "Atlas Hoe",
+  "enchantment.trueoneabove.atlas_ward": "Atlas Ward",
+  "enchantment.trueoneabove.atlas_ward.desc": "This piece counts as Atlas armor: it carries the same power as the Atlas piece for its slot.",
+  "enchantment.trueoneabove.atlas_edge": "Atlas Edge",
+  "enchantment.trueoneabove.atlas_edge.desc": "This sword can cut the universe in half (Right Shift), like the Atlas Sword. Needs Flarial / Atlas armor or a Ward."
 }

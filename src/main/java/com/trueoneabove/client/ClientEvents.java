@@ -151,8 +151,10 @@ public class ClientEvents {
                     continue;
                 }
                 // Right Shift with a Flarial / Atlas sword: cut the universe (JayRSky's answer to the reality break)
-                if (mc.player.getMainHandItem().getItem() instanceof com.trueoneabove.JayRSkySword sword
-                        && com.trueoneabove.UniverseCut.canCut(mc.player) && !mc.player.getCooldowns().isOnCooldown(sword)
+                if (com.trueoneabove.UniverseCut.bladeKind(mc.player.getMainHandItem()) >= 0
+                        && com.trueoneabove.UniverseCut.canCut(mc.player)
+                        && !mc.player.getCooldowns().isOnCooldown(mc.player.getMainHandItem().getItem())
+                        && !mc.player.getCooldowns().isOnCooldown(com.trueoneabove.ModContent.FLARIAL_SWORD.get())
                         && !(one && mc.player.isShiftKeyDown())) {
                     TrueOneAboveMod.PACKET_HANDLER.sendToServer(new Packets.CutRequest());
                     continue;
@@ -242,11 +244,11 @@ public class ClientEvents {
             // universe cuts: sparks along the fresh cut, then expire
             double cutDensity = TOAConfig.PARTICLES.get() * ClientState.particleScale();
             if (!ClientState.CUTS.isEmpty()) {
-                ClientState.CUTS.removeIf(ct -> ClientState.tick - ct.start > 60);
+                ClientState.CUTS.removeIf(ct -> ClientState.tick - ct.start > Fx.CUT_LIFE);
                 for (ClientState.Cut ct : ClientState.CUTS) {
                     int age = ClientState.tick - ct.start;
-                    if (age > 10 || cutDensity <= 0) continue;
-                    int n = (int) Math.max(1, Math.round(4 * cutDensity));
+                    if (age > 8 || cutDensity <= 0) continue;
+                    int n = (int) Math.max(1, Math.round(3 * cutDensity));
                     for (int i = 0; i < n; i++) {
                         double d = mc.level.random.nextDouble() * ct.len * Math.min(1.0, (age + 1) / 5.0);
                         double s = (mc.level.random.nextDouble() - 0.5) * 1.2;
@@ -534,34 +536,6 @@ public class ClientEvents {
             int fill = (int) (bw * frac);
             int col = ((int) (255 * blink) << 24) | (accent & 0xFFFFFF);
             g.fill(bx, by, bx + fill, by + 3, col);
-        }
-
-        /** The caster's view of the cut: a razor line through the centre of the screen that tears open, then seals. */
-        private static void cutHud(GuiGraphics g, int w, int h, float t) {
-            int k = ClientState.cutHudKind;
-            float cr = k == 0 ? 1f : k == 1 ? 0.45f : 1f, cg = k == 0 ? 0.27f : k == 1 ? 0.52f : 0.88f, cb = k == 0 ? 0.27f : k == 1 ? 1f : 0.5f;
-            float diag = (float) Math.sqrt((double) w * w + (double) h * h) * 0.5f + 4f;
-            float grow = Fx.easeOutCubic(t / 3f);
-            float open = Fx.smooth((t - 2f) / 6f) * (1f - Fx.smooth((t - 30f) / 14f));
-            float fade = 1f - Fx.smooth((t - 44f) / 12f);
-            int half = (int) (diag * grow);
-            int gap = Math.round(5f * open);
-            g.pose().pushPose();
-            g.pose().translate(w / 2f, h / 2f, 0f);
-            g.pose().mulPose(Axis.ZP.rotation(ClientState.cutHudAngle));
-            if (gap > 0) {
-                g.fill(-half, -gap, half, gap, argb(0.92f * fade, 0f, 0f, 0f));
-                g.fillGradient(-half, -gap - 8, half, -gap, 0x00000000, argb(0.55f * fade, cr, cg, cb));
-                g.fillGradient(-half, gap, half, gap + 8, argb(0.55f * fade, cr, cg, cb), 0x00000000);
-            }
-            int edge = argb(fade, 1f, 1f, 1f);
-            g.fill(-half, -gap - 1, half, -gap, edge);
-            g.fill(-half, gap, half, gap + 1, edge);
-            if (t >= 42f && t < 52f) {
-                float fl = 1f - Math.abs(t - 46f) / 6f;
-                g.fill(-half, -2, half, 2, argb(Math.max(0f, fl), 1f, 1f, 1f));
-            }
-            g.pose().popPose();
         }
 
         /**
@@ -1116,9 +1090,6 @@ public class ClientEvents {
                 else if (com.trueoneabove.Armor.fullSet(mca.player)) authorityHud(g, w, -1, pt);
             }
 
-            // the caster's screen splits along the cut
-            float cutAge = ClientState.tick - ClientState.cutHudStart + pt;
-            if (cutAge >= 0f && cutAge < 56f) cutHud(g, w, h, cutAge);
 
             // dimension title card
             float at = ClientState.tick - ClientState.arrivalStart + pt;

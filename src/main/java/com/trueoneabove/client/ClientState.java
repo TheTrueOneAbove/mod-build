@@ -56,10 +56,9 @@ public final class ClientState {
 
     /** Universe cuts in progress. */
     public static final List<Cut> CUTS = new ArrayList<>();
-    /** The caster's own screen split: start tick, angle on screen (radians), kind. */
-    public static int cutHudStart = -1000;
-    public static float cutHudAngle;
-    public static int cutHudKind;
+    /** The local player's last cut, for the first-person follow-through swing: start tick and which way it went. */
+    public static int cutSwingStart = -1000;
+    public static float cutSwingSide = 1f;
 
     public static final class Cut {
         public final double ox, oy, oz;
@@ -229,7 +228,6 @@ public final class ClientState {
         SPAG.clear();
         WHITE_HOLES.clear();
         CUTS.clear();
-        cutHudStart = -1000;
         WILL_CHUNKS.clear();
         AURA_KIND.clear();
         auraCount = 0;
