@@ -241,9 +241,9 @@ public class ServerEvents {
         if ((Will.smokeState >= 2 && Monolith.done()) || smokeTicks > 2400) {
             var log = com.mojang.logging.LogUtils.getLogger();
             if (Will.smokeState == 2) log.info("TOA_SMOKE_WILL_OK " + Will.smokeReport + " ticks=" + smokeTicks);
+            else log.error("TOA_SMOKE_WILL_FAIL state=" + Will.smokeState + " " + Will.smokeReport);
             if (Monolith.done() && Monolith.placed() > 1000) log.info("TOA_SMOKE_MONOLITH_OK placed=" + Monolith.placed());
             else log.error("TOA_SMOKE_MONOLITH_FAIL placed=" + Monolith.placed());
-            else log.error("TOA_SMOKE_WILL_FAIL state=" + Will.smokeState + " " + Will.smokeReport);
             smokeTicks = 0;
             server.halt(false);
         }
