@@ -178,6 +178,48 @@ public final class Fx {
         flushPC(vc, m);
     }
 
+    private static final float[] TMP = new float[3];
+
+    /** Smooth rainbow, lightened towards white so it glows. */
+    private static void hue(float h, float[] out) {
+        out[0] = 0.62f + 0.38f * Mth.cos(Mth.TWO_PI * h);
+        out[1] = 0.62f + 0.38f * Mth.cos(Mth.TWO_PI * (h + 0.3333f));
+        out[2] = 0.62f + 0.38f * Mth.cos(Mth.TWO_PI * (h + 0.6667f));
+    }
+
+    private static final float[] HA = new float[3], HB = new float[3];
+
+    /** Camera-plane ring whose colour cycles around the circumference. */
+    private static void hueRing(VertexConsumer vc, Matrix4f m, float r0, float r1, int seg, float spin,
+                                float hueShift, float aIn, float aOut) {
+        for (int i = 0; i < seg; i++) {
+            float t0 = spin + i * Mth.TWO_PI / seg, t1 = spin + (i + 1) * Mth.TWO_PI / seg;
+            hue(hueShift + i / (float) seg, HA);
+            hue(hueShift + (i + 1) / (float) seg, HB);
+            float co0 = Mth.cos(t0), si0 = Mth.sin(t0), co1 = Mth.cos(t1), si1 = Mth.sin(t1);
+            set(0, (rx * co0 + ux * si0) * r0, (ry * co0 + uy * si0) * r0, (rz * co0 + uz * si0) * r0, HA, aIn);
+            set(1, (rx * co0 + ux * si0) * r1, (ry * co0 + uy * si0) * r1, (rz * co0 + uz * si0) * r1, HA, aOut);
+            set(2, (rx * co1 + ux * si1) * r1, (ry * co1 + uy * si1) * r1, (rz * co1 + uz * si1) * r1, HB, aOut);
+            set(3, (rx * co1 + ux * si1) * r0, (ry * co1 + uy * si1) * r0, (rz * co1 + uz * si1) * r0, HB, aIn);
+            flushPC(vc, m);
+        }
+    }
+
+    /** Ribbon lying on the ground (horizontal width), each end at its own height. */
+    private static void groundRibbon(VertexConsumer vc, Matrix4f m, float x0, float y0, float z0,
+                                     float x1, float y1, float z1, float w,
+                                     float r, float g, float b, float a) {
+        float dx = x1 - x0, dz = z1 - z0;
+        float len = Mth.sqrt(dx * dx + dz * dz);
+        if (len < 1e-5f) return;
+        float nx = -dz / len * w, nz = dx / len * w;
+        set(0, x0 - nx, y0, z0 - nz, r, g, b, a);
+        set(1, x0 + nx, y0, z0 + nz, r, g, b, a);
+        set(2, x1 + nx, y1, z1 + nz, r, g, b, a);
+        set(3, x1 - nx, y1, z1 - nz, r, g, b, a);
+        flushPC(vc, m);
+    }
+
     /** Ribbon lying flat in the XZ plane. */
     private static void flatLine(VertexConsumer vc, Matrix4f m, float x0, float z0, float x1, float z1,
                                  float y, float w, float[] col, float a) {
@@ -560,35 +602,54 @@ public final class Fx {
             }
         }
 
-        // 8. cracks in reality, drawn in the camera plane so they always face the viewer
-        float grow = easeOutCubic(age / 12f);
-        float reach = grow * 17f;
-        float crackAlpha = fade * (0.85f + 0.15f * Mth.sin(age * 0.7f));
-        float[][] cr = h.cracks;
-        int step = ql == 0 ? 2 : 1;
-        for (int i = 0; i < cr.length; i += step) {
-            float[] sg = cr[i];
-            if (sg[4] >= reach) continue;
-            float t = sg[5] > reach ? (reach - sg[4]) / (sg[5] - sg[4]) : 1f;
-            float u0 = sg[0], v0 = sg[1];
-            float u1 = u0 + (sg[2] - u0) * t, v1 = v0 + (sg[3] - v0) * t;
-            float dx = u1 - u0, dy = v1 - v0;
-            float len = Mth.sqrt(dx * dx + dy * dy);
-            if (len < 1e-4f) continue;
-            float nx = -dy / len, ny = dx / len;
-            float flick = 0.75f + 0.25f * Mth.sin(age * 0.9f + i * 1.7f);
-            for (int pass = ql == 0 ? 1 : 0; pass < 2; pass++) {
-                float w = sg[6] * (pass == 0 ? 3.4f : 1f);
-                float[] col = pass == 0 ? PURPLE : WHITE;
-                float a = crackAlpha * flick * (pass == 0 ? 0.40f : 1f);
-                float ox = nx * w, oy = ny * w;
-                float a0u = u0 - ox, a0v = v0 - oy, b0u = u0 + ox, b0v = v0 + oy;
-                float b1u = u1 + ox, b1v = v1 + oy, a1u = u1 - ox, a1v = v1 - oy;
-                set(0, rx * a0u + ux * a0v, ry * a0u + uy * a0v, rz * a0u + uz * a0v, col, a);
-                set(1, rx * b0u + ux * b0v, ry * b0u + uy * b0v, rz * b0u + uz * b0v, col, a);
-                set(2, rx * b1u + ux * b1v, ry * b1u + uy * b1v, rz * b1u + uz * b1v, col, a);
-                set(3, rx * a1u + ux * a1v, ry * a1u + uy * a1v, rz * a1u + uz * a1v, col, a);
-                flushPC(add, m);
+        // 8. orbiting embers spiralling into the horizon
+        if (R > 0.1f) {
+            int nd = ql == 0 ? 0 : (ql == 1 ? 22 : 44);
+            for (int i = 0; i < nd; i++) {
+                float ph = hash(i * 9 + 4) * 0.5f + 0.5f;
+                float lf = (age * 0.014f * (0.7f + 0.6f * ph) + ph * 7.3f) % 1f;
+                float rad = R * (3.8f - 2.6f * lf);
+                float ang = spin * 2.4f * (0.5f + lf) + i * 2.4f;
+                float dx0 = Mth.cos(ang) * rad, dz0 = Mth.sin(ang) * rad;
+                // same tilt as the disc: Rx(62) * Rz(18)
+                float xx = dx0 * 0.951f, yy = dx0 * 0.309f;
+                float ex = xx, ey = yy * 0.4695f - dz0 * 0.8829f, ez = yy * 0.8829f + dz0 * 0.4695f;
+                hue(0.08f + 0.75f * lf + age * 0.004f, TMP);
+                float da = Mth.sin(lf * Mth.PI) * fade * 0.95f;
+                ringAxes(add, m, ex, ey, ez, rx, ry, rz, ux, uy, uz, 0f, 0.09f + 0.12f * (1f - lf), 5, 0f,
+                        TMP, da, TMP, 0f);
+            }
+        }
+
+        // 9. iridescent halo and god rays (camera plane)
+        if (ql > 0 && R > 0.1f) {
+            hueRing(add, m, R * 1.55f, R * 2.0f, seg(48), age * 0.02f, age * 0.01f, 0.5f * fade, 0f);
+            float gr = easeOutCubic(age / 30f);
+            sunburst(add, m, lx * 0.9f, ly * 0.9f, lz * 0.9f, ql == 1 ? 12 : 22, R * 1.2f, (4f + 9f * gr) * (R / rmax),
+                    age * 0.012f, MAGENTA, 0.30f * fade * intro);
+        }
+
+        // 10. cracks across the ground beneath the rift, pulsing with energy flowing into it
+        float[][] gc = h.gcracks;
+        if (gc != null && gc.length > 0) {
+            float greach = easeOutCubic(age / 26f) * 13f;
+            float gfade = 1f - smooth((age - 80f) / 20f);
+            int step = ql == 0 ? 2 : 1;
+            for (int i = 0; i < gc.length; i += step) {
+                float[] sg = gc[i];
+                float d0 = sg[6];
+                if (d0 >= greach) continue;
+                float t = sg[7] > greach ? (greach - d0) / (sg[7] - d0) : 1f;
+                float x0 = sg[0], y0 = sg[1] + 0.04f, z0 = sg[2];
+                float x1 = x0 + (sg[3] - x0) * t, y1 = y0 + (sg[4] + 0.04f - y0) * t, z1 = z0 + (sg[5] - z0) * t;
+                float w = sg[8];
+                float pulse = 0.65f + 0.35f * Mth.sin(age * 0.45f - d0 * 0.9f);
+                float a = gfade * pulse;
+                groundRibbon(core, m, x0, y0, z0, x1, y1, z1, w * 1.9f, 0f, 0f, 0f, 1f);
+                if (ql > 0) groundRibbon(add, m, x0, y0 + 0.01f, z0, x1, y1 + 0.01f, z1, w * 3.2f,
+                        PURPLE[0], PURPLE[1], PURPLE[2], 0.35f * a);
+                groundRibbon(add, m, x0, y0 + 0.02f, z0, x1, y1 + 0.02f, z1, w * 0.9f,
+                        1f, 0.55f + 0.45f * pulse, 1f, 0.95f * a);
             }
         }
 

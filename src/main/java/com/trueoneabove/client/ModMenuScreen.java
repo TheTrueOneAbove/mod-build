@@ -1,6 +1,9 @@
 package com.trueoneabove.client;
 
+import com.trueoneabove.Packets;
 import com.trueoneabove.TOAConfig;
+import com.trueoneabove.TrueOneAboveMod;
+import net.minecraft.client.Minecraft;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.EditBox;
@@ -77,6 +80,8 @@ public class ModMenuScreen extends Screen {
     private boolean cCam, cHalo, cFlash, dirty;
     private float cShake, cPart;
     private int cQual;
+    private final List<String> dims = new ArrayList<>();
+    private int cDest;
     private float cfgScroll = 0f;
     private static final String[] QUAL = {"Low", "Medium", "High"};
     private final String countStr;
@@ -93,6 +98,22 @@ public class ModMenuScreen extends Screen {
         cShake = TOAConfig.SHAKE.get().floatValue();
         cPart = TOAConfig.PARTICLES.get().floatValue();
         cQual = Mth.clamp(TOAConfig.QUALITY.get(), 0, 2);
+        dims.add("");
+        var conn = Minecraft.getInstance().getConnection();
+        if (conn != null) {
+            List<String> found = new ArrayList<>();
+            for (var key : conn.levels()) {
+                String ns = key.location().getNamespace();
+                if (ns.equals("the_wonderland") || (!ns.equals("minecraft") && key.location().getPath().contains("wonderland"))) {
+                    found.add(key.location().toString());
+                }
+            }
+            java.util.Collections.sort(found);
+            dims.addAll(found);
+        }
+        String saved = TOAConfig.DESTINATION.get();
+        if (!saved.isEmpty() && !dims.contains(saved)) dims.add(saved);
+        cDest = Math.max(0, dims.indexOf(saved));
         toggleAnim[0] = cCam ? 1f : 0f;
         toggleAnim[1] = cHalo ? 1f : 0f;
         toggleAnim[2] = cFlash ? 1f : 0f;
@@ -340,7 +361,7 @@ public class ModMenuScreen extends Screen {
     private int cfgY(int i) { return py + 78 + i * (CFG_H + 4) - Math.round(cfgScroll); }
     private int cfgTop() { return py + 72; }
     private int cfgBottom() { return py + ph - 8; }
-    private float maxCfgScroll() { return Math.max(0f, 6 * (CFG_H + 4) - (cfgBottom() - (py + 78))); }
+    private float maxCfgScroll() { return Math.max(0f, 7 * (CFG_H + 4) - (cfgBottom() - (py + 78))); }
     private int sliderX() { return cfgX() + cfgW() - 14 - 150; }
 
     private static int lerpColor(int a, int b, float t) {
@@ -352,7 +373,7 @@ public class ModMenuScreen extends Screen {
 
     private void configFills(GuiGraphics g, int mx, int my, float e) {
         g.enableScissor(px, cfgTop(), px + pw, cfgBottom());
-        for (int i = 0; i < 6; i++) {
+        for (int i = 0; i < 7; i++) {
             int y = cfgY(i);
             if (y + CFG_H < cfgTop() || y > cfgBottom()) continue;
             boolean hov = my >= cfgTop() && my < cfgBottom() && mx >= cfgX() && mx < cfgX() + cfgW() && my >= y && my < y + CFG_H;
@@ -362,9 +383,10 @@ public class ModMenuScreen extends Screen {
                 float t = toggleAnim[i];
                 rr(g, tx, ty, 34, 16, col(lerpColor(0x3A4156, C_ACCENT, t), e));
                 rr(g, tx + 2 + Math.round(t * 18f), ty + 2, 12, 12, col(0xFFFFFF, e));
-            } else if (i == 5) {
-                int bx = cfgX() + cfgW() - 14 - 84, by = y + (CFG_H - 18) / 2;
-                rr(g, bx, by, 84, 18, col(C_ACCENT, e));
+            } else if (i >= 5) {
+                int bw = i == 5 ? 84 : 150;
+                int bx = cfgX() + cfgW() - 14 - bw, by = y + (CFG_H - 18) / 2;
+                rr(g, bx, by, bw, 18, col(C_ACCENT, e));
             } else {
                 float v = i == 3 ? cShake : cPart;
                 int sx = sliderX(), sy = y + CFG_H / 2 - 2;
@@ -385,9 +407,20 @@ public class ModMenuScreen extends Screen {
 
     private void configText(GuiGraphics g, float e) {
         g.enableScissor(px, cfgTop(), px + pw, cfgBottom());
-        for (int i = 0; i < 6; i++) {
+        for (int i = 0; i < 7; i++) {
             int y = cfgY(i);
             if (y + CFG_H < cfgTop() || y > cfgBottom()) continue;
+            if (i == 6) {
+                g.drawString(font, "Rift destination", cfgX() + 14, y + 8, col(C_TEXT, e), false);
+                g.drawString(font, dims.size() > 1 ? "Click to cycle the Wonderland dimension." : "No Wonderland dimensions found.",
+                        cfgX() + 14, y + 21, col(C_SUB, e), false);
+                String dn = cDest == 0 ? "Auto (random)" : dims.get(cDest);
+                if (cDest != 0) dn = dn.substring(dn.indexOf(':') + 1);
+                dn = font.plainSubstrByWidth(dn, 140);
+                int bx = cfgX() + cfgW() - 14 - 150, by = y + (CFG_H - 18) / 2;
+                g.drawString(font, dn, bx + (150 - font.width(dn)) / 2, by + 5, col(0xFFFFFF, e), false);
+                continue;
+            }
             if (i == 5) {
                 g.drawString(font, "Graphics quality", cfgX() + 14, y + 8, col(C_TEXT, e), false);
                 g.drawString(font, "Tuned for phones (Low/Medium) and desktop GPUs (High).", cfgX() + 14, y + 21, col(C_SUB, e), false);
@@ -467,13 +500,24 @@ public class ModMenuScreen extends Screen {
                     return true;
                 }
             } else {
-                for (int i = 0; i < 6; i++) {
+                for (int i = 0; i < 7; i++) {
                     int y = cfgY(i);
                     if (my < cfgTop() || my >= cfgBottom()) break;
                     if (mx >= cfgX() && mx < cfgX() + cfgW() && my >= y && my < y + CFG_H) {
                         if (i == 0) { cCam = !cCam; save(TOAConfig.CINEMATIC_CAMERA, cCam); flush(); }
                         else if (i == 1) { cHalo = !cHalo; save(TOAConfig.SHOW_HALO, cHalo); flush(); }
                         else if (i == 2) { cFlash = !cFlash; save(TOAConfig.FLASH_EFFECTS, cFlash); flush(); }
+                        else if (i == 6) {
+                            if (dims.size() > 1) {
+                                cDest = (cDest + 1) % dims.size();
+                                String v = dims.get(cDest);
+                                save(TOAConfig.DESTINATION, v);
+                                flush();
+                                if (TrueOneAboveMod.isChosen(Minecraft.getInstance().player)) {
+                                    TrueOneAboveMod.PACKET_HANDLER.sendToServer(new Packets.SetDestination(v));
+                                }
+                            }
+                        }
                         else if (i == 5) { cQual = (cQual + 1) % 3; save(TOAConfig.QUALITY, cQual); flush(); }
                         else if (mx >= sliderX() - 8) { draggingSlider = i; setSlider(i, mx); }
                         return true;

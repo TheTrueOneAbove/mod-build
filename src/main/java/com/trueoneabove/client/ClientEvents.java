@@ -157,6 +157,7 @@ public class ClientEvents {
             if (event.phase != TickEvent.Phase.END) return;
             Minecraft mc = Minecraft.getInstance();
             if (mc.level == null || mc.player == null) {
+                ClientState.destSent = false;
                 if (!ClientState.ASCENSIONS.isEmpty() || !ClientState.HOLES.isEmpty()) ClientState.clear();
                 return;
             }
@@ -164,6 +165,12 @@ public class ClientEvents {
             ClientState.tick++;
             ClientState.decay();
 
+            if (!ClientState.destSent && mc.getConnection() != null) {
+                ClientState.destSent = true;
+                if (TrueOneAboveMod.isChosen(mc.player)) {
+                    TrueOneAboveMod.PACKET_HANDLER.sendToServer(new Packets.SetDestination(TOAConfig.DESTINATION.get()));
+                }
+            }
             int ql = Mth.clamp(TOAConfig.QUALITY.get(), 0, 2);
             ClientState.quality = ql;
             Fx.q = ql;
@@ -175,6 +182,15 @@ public class ClientEvents {
                 ClientState.Hole h = hi.next();
                 int age = ClientState.tick - h.start;
                 if (age > 102) { hi.remove(); continue; }
+                if (age < 86 && density > 0 && h.gcracks != null && h.gcracks.length > 0 && (age & 3) == 0) {
+                    int cn = (int) Math.round(3 * density);
+                    for (int i = 0; i < cn; i++) {
+                        float[] sg = h.gcracks[mc.level.random.nextInt(h.gcracks.length)];
+                        if (sg[6] > Math.min(13f, age * 0.9f)) continue;
+                        mc.level.addParticle(ParticleTypes.REVERSE_PORTAL, h.x + sg[3], h.y + sg[4] + 0.1, h.z + sg[5],
+                                0, 0.05 + mc.level.random.nextDouble() * 0.08, 0);
+                    }
+                }
                 if (age < 86 && density > 0) {
                     int n = (age & 1) == 0 ? (int) Math.round(4 * density) : 0;
                     for (int i = 0; i < n; i++) {
@@ -423,30 +439,6 @@ public class ClientEvents {
                     g.fillGradient(0, 0, w, edge, top, 0x00000000);
                     g.fillGradient(0, h - edge, w, h, 0x00000000, top);
                 }
-            }
-
-            // shattered-glass overlay
-            float age = ClientState.tick - ClientState.shatterStart + pt;
-            if (age >= 0f && age < 55f && ClientState.shatter.length > 0) {
-                float grow = Fx.easeOutCubic(age / 5f);
-                float alpha = 1f - Fx.smooth((age - 25f) / 30f);
-                float diag = (float) Math.sqrt((double) w * w + (double) h * h) * 0.5f;
-                int coreCol = argb(0.95f * alpha, 1f, 1f, 1f);
-                int glowCol = argb(0.35f * alpha, 0.75f, 0.35f, 1f);
-                g.drawManaged(() -> {
-                    for (float[] ln : ClientState.shatter) {
-                        float ox = w * 0.5f + Mth.cos(ln[4]) * ln[3] * diag;
-                        float oy = h * 0.5f + Mth.sin(ln[4]) * ln[3] * diag;
-                        int len = (int) (ln[1] * diag * grow);
-                        if (len < 2) continue;
-                        g.pose().pushPose();
-                        g.pose().translate(ox, oy, 0f);
-                        g.pose().mulPose(Axis.ZP.rotation(ln[0]));
-                        g.fill(0, -2, len, 3, glowCol);
-                        g.fill(0, 0, len, (int) Math.max(1f, ln[2]), coreCol);
-                        g.pose().popPose();
-                    }
-                });
             }
         }
     }
