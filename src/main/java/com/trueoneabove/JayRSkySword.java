@@ -30,7 +30,8 @@ public class JayRSkySword extends SwordItem {
     public final int kind;
 
     public JayRSkySword(int kind) {
-        super(JayRSkyGear.SWORD_TIER, 4, -2.4F, new Properties().rarity(Rarity.EPIC).fireResistant());
+        // netherite sword plus 2%: 8.16 damage, 1.632 attack speed, 2072 uses
+        super(JayRSkyGear.tier(kind), 3, JayRSkyGear.speed(-2.4F), new Properties().rarity(Rarity.EPIC).fireResistant());
         this.kind = kind;
     }
 
@@ -83,6 +84,7 @@ public class JayRSkySword extends SwordItem {
     @Override
     public void appendHoverText(ItemStack stack, @Nullable Level level, List<Component> tip, TooltipFlag flag) {
         tip.add(Component.literal(kind == 0 ? "§cForged from Flarial" : "§9Forged from Atlas"));
+        tip.add(Component.literal("§7Netherite, §a+2%§7 damage, speed and durability"));
         tip.add(Component.literal("§7With any Flarial / Atlas armor on:"));
         tip.add(Component.literal("§fHold use, then release to cut the universe in half."));
         tip.add(Component.literal("§8(Right Shift works too.) More armor, longer cut."));

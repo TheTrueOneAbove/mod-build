@@ -1296,110 +1296,95 @@ public final class Fx {
     private static final float[] TT_A = {1.00f, 0.88f, 0.50f};
 
     /**
-     * The universe cut in half. A razor line races out along the blade's path, the plane it leaves behind tears
-     * open into a black slit with white-hot lips and a coloured bleed, a sheet of light fans out from it, and a
-     * crescent blade-trail sweeps past the caster. Then it seals with a flash.
+     * The universe cut in half, drawn like a Cleave: no screen overlay, just razor slashes in the world. One long
+     * hairline races out along the blade's path, then a storm of short, crisp slashes snaps open across the cut
+     * plane (sweeping outward from the caster), each a white-hot edge in a thin coloured glow. Every slash snaps open in about one tick and is gone within half a second.
      */
     public static void drawCut(PoseStack ps, MultiBufferSource.BufferSource buf, Camera cam, ClientState.Cut ct, float age) {
-        if (age < 0f || age > 58f) return;
+        if (age < 0f || age > CUT_LIFE) return;
         camBasis(cam);
         Vec3 c = cam.getPosition();
         float ox = (float) (ct.ox - c.x), oy = (float) (ct.oy - c.y), oz = (float) (ct.oz - c.z);
         if (ox * ox + oy * oy + oz * oz > (160f + ct.len) * (160f + ct.len)) return;
         int ql = qi();
         float[] A = ct.kind == 0 ? FL_A : ct.kind == 1 ? AT_A : TT_A;
-        float[] Bc = ct.kind == 0 ? FL_B : ct.kind == 1 ? AT_B : WARM;
         float fx = ct.fx, fy = ct.fy, fz = ct.fz, ax = ct.ax, ay = ct.ay, az = ct.az;
-        float L = ct.len * easeOutCubic(age / 5f);
-        float open = smooth((age - 2f) / 6f) * (1f - smooth((age - 30f) / 14f));
-        float fade = 1f - smooth((age - 40f) / 16f);
-        float wMax = ct.kind == 2 ? 0.75f : 0.5f;
-        VertexConsumer core = buf.getBuffer(FxRenderTypes.CORE);
+        // normal of the cut plane, to scatter slashes a touch off it
+        float nx = fy * az - fz * ay, ny = fz * ax - fx * az, nz = fx * ay - fy * ax;
         VertexConsumer glow = buf.getBuffer(FxRenderTypes.GLOW);
         ps.pushPose();
         ps.translate(ox, oy, oz);
         Matrix4f m = ps.last().pose();
-        int segs = ql == 0 ? 14 : (ql == 1 ? 22 : 32);
-        float d0 = 1.5f;
+        float d0 = 1.5f, L = ct.len;
+        float big = ct.kind == 2 ? 1.5f : 1f;
 
-        // the slit and its lips
-        float pd = d0, pw = 0f;
-        for (int i = 1; i <= segs; i++) {
-            float f = i / (float) segs;
-            float d = d0 + (L - d0) * f;
-            float taper = (float) Math.pow(Math.max(0f, Mth.sin(Mth.PI * f)), 0.55f);
-            float w = wMax * open * taper;
-            float px0 = fx * pd, py0 = fy * pd, pz0 = fz * pd, px1 = fx * d, py1 = fy * d, pz1 = fz * d;
-            if (w > 0.01f || pw > 0.01f) {
-                set(0, px0 + ax * pw, py0 + ay * pw, pz0 + az * pw, 0f, 0f, 0f, 1f);
-                set(1, px1 + ax * w, py1 + ay * w, pz1 + az * w, 0f, 0f, 0f, 1f);
-                set(2, px1 - ax * w, py1 - ay * w, pz1 - az * w, 0f, 0f, 0f, 1f);
-                set(3, px0 - ax * pw, py0 - ay * pw, pz0 - az * pw, 0f, 0f, 0f, 1f);
-                flushPC(core, m);
-                for (int s = -1; s <= 1; s += 2) {
-                    float e0 = pw * s, e1 = w * s, g0 = (pw * 3f + 0.3f) * s, g1 = (w * 3f + 0.3f) * s;
-                    set(0, px0 + ax * e0, py0 + ay * e0, pz0 + az * e0, WHITE, 0.95f * fade);
-                    set(1, px1 + ax * e1, py1 + ay * e1, pz1 + az * e1, WHITE, 0.95f * fade);
-                    set(2, px1 + ax * g1, py1 + ay * g1, pz1 + az * g1, A, 0f);
-                    set(3, px0 + ax * g0, py0 + ay * g0, pz0 + az * g0, A, 0f);
-                    flushPC(glow, m);
-                }
-            }
-            pd = d;
-            pw = w;
+        // 1. the main stroke: a hairline that outruns the eye, then thins away
+        float head = d0 + (L - d0) * easeOutCubic(age / 3f);
+        float ma = 1f - smooth((age - 4f) / 8f);
+        if (ma > 0.01f) {
+            float mid = (d0 + head) * 0.5f;
+            slash(glow, m, fx * d0, fy * d0, fz * d0, fx * mid, fy * mid, fz * mid, fx * head, fy * head, fz * head,
+                    0.05f * big, ma, A);
         }
 
-        // razor line: camera-facing so it reads from every angle
-        float line = age < 8f ? 1f - age / 8f : 0f;
-        float seal = age > 42f && age < 54f ? 1f - Math.abs(age - 47f) / 7f : 0f;
-        float la = Math.max(line, seal);
-        if (la > 0.01f) {
-            ribbon(glow, m, fx * d0, fy * d0, fz * d0, fx * L, fy * L, fz * L, 0.07f, 0.03f, WHITE, la, Bc, la * 0.6f);
-            ribbon(glow, m, fx * d0, fy * d0, fz * d0, fx * L, fy * L, fz * L, 0.35f, 0.15f, A, la * 0.45f, A, 0f);
+        // 2. the cleave: short slashes snapping open all across the plane
+        int n = Math.round((ql == 0 ? 10 : ql == 1 ? 18 : 28) * big);
+        int seed = ct.start * 7919 + (int) (ct.ox * 31.0) + (int) (ct.oz * 17.0);
+        float H = ct.h * 0.85f;
+        for (int i = 0; i < n; i++) {
+            int k = seed + i * 101;
+            float u = 0.5f + 0.5f * hash(k);
+            float d = d0 + 1f + (L - d0 - 1f) * u;
+            float t0 = u * 5f + (0.5f + 0.5f * hash(k + 1)) * 4f;
+            float la = age - t0;
+            if (la < 0f || la > 9f) continue;
+            float s = H * hash(k + 2), off = 0.4f * hash(k + 3);
+            float phi = Mth.HALF_PI + 0.9f * hash(k + 4);
+            float co = Mth.cos(phi), si = Mth.sin(phi);
+            float dx = fx * co + ax * si, dy = fy * co + ay * si, dz = fz * co + az * si;
+            float half = (1.2f + 1.8f * (0.5f + 0.5f * hash(k + 5))) * big;
+            float cx = fx * d + ax * s + nx * off, cy = fy * d + ay * s + ny * off, cz = fz * d + az * s + nz * off;
+            // drawn from one end to the other in about a tick, then fades
+            float grow = easeOutCubic(la / 1.2f);
+            float a = 1f - smooth((la - 2.5f) / 6.5f);
+            float x0 = cx - dx * half, y0 = cy - dy * half, z0 = cz - dz * half;
+            float x1 = x0 + dx * half * 2f * grow, y1 = y0 + dy * half * 2f * grow, z1 = z0 + dz * half * 2f * grow;
+            slash(glow, m, x0, y0, z0, (x0 + x1) * 0.5f, (y0 + y1) * 0.5f, (z0 + z1) * 0.5f, x1, y1, z1,
+                    0.035f * big, a, A);
         }
 
-        // a sheet of light fanning out of the cut
-        if (ql > 0 && age < 30f) {
-            float sa = 0.16f * (1f - age / 30f) * smooth(age / 3f);
-            float H = ct.h;
-            for (int i = 1; i <= segs; i += ql == 1 ? 2 : 1) {
-                float f0 = (i - (ql == 1 ? 2 : 1)) / (float) segs, f1 = i / (float) segs;
-                float da = d0 + (L - d0) * Math.max(0f, f0), db = d0 + (L - d0) * f1;
-                for (int s = -1; s <= 1; s += 2) {
-                    set(0, fx * da, fy * da, fz * da, A, sa);
-                    set(1, fx * db, fy * db, fz * db, A, sa);
-                    set(2, fx * db + ax * H * s, fy * db + ay * H * s, fz * db + az * H * s, Bc, 0f);
-                    set(3, fx * da + ax * H * s, fy * da + ay * H * s, fz * da + az * H * s, Bc, 0f);
-                    flushPC(glow, m);
-                }
-            }
-        }
-
-        // the blade's crescent trail sweeping past the caster
-        if (age < 7f) {
-            float head = Mth.lerp(easeOutCubic(age / 5f), -1.9f, 1.9f);
-            float ta = 1f - smooth((age - 4f) / 3f);
-            int n = ql == 0 ? 8 : 14;
-            float r0 = 2.2f, r1 = 3.4f;
-            float pc = 0, ps0 = 0;
-            for (int i = 0; i <= n; i++) {
-                float phi = head - 1.5f + 1.5f * i / n;
-                float co = Mth.cos(phi), si = Mth.sin(phi);
+        // 3. the blade's thin crescent right in front of the caster
+        if (age < 5f) {
+            float hd = Mth.lerp(easeOutCubic(age / 3f), -1.6f, 1.6f);
+            float ta = 1f - smooth((age - 2f) / 3f);
+            int segs = ql == 0 ? 6 : 12;
+            float r = 2.6f, px = 0, py = 0, pz = 0;
+            for (int i = 0; i <= segs; i++) {
+                float ph = hd - 1.2f + 1.2f * i / segs;
+                float qx = (fx * Mth.cos(ph) + ax * Mth.sin(ph)) * r, qy = (fy * Mth.cos(ph) + ay * Mth.sin(ph)) * r,
+                        qz = (fz * Mth.cos(ph) + az * Mth.sin(ph)) * r;
                 if (i > 0) {
-                    float a0 = ta * (i - 1f) / n, a1 = ta * i / (float) n;
-                    float wa = r1 - (r1 - r0) * (i - 1f) / n * 0.5f, wb = r1 - (r1 - r0) * i / (float) n * 0.5f;
-                    float ia = r0 + (wa - r0) * 0.2f, ib = r0 + (wb - r0) * 0.2f;
-                    set(0, (fx * pc + ax * ps0) * ia, (fy * pc + ay * ps0) * ia, (fz * pc + az * ps0) * ia, A, a0 * 0.3f);
-                    set(1, (fx * co + ax * si) * ib, (fy * co + ay * si) * ib, (fz * co + az * si) * ib, A, a1 * 0.3f);
-                    set(2, (fx * co + ax * si) * wb, (fy * co + ay * si) * wb, (fz * co + az * si) * wb, WHITE, a1);
-                    set(3, (fx * pc + ax * ps0) * wa, (fy * pc + ay * ps0) * wa, (fz * pc + az * ps0) * wa, WHITE, a0);
-                    flushPC(glow, m);
+                    float w0 = 0.09f * (i - 1f) / segs, w1 = 0.09f * i / (float) segs;
+                    ribbon(glow, m, px, py, pz, qx, qy, qz, w0 * 3f, w1 * 3f, A, ta * 0.35f, A, ta * 0.35f);
+                    ribbon(glow, m, px, py, pz, qx, qy, qz, w0, w1, WHITE, ta, WHITE, ta);
                 }
-                pc = co;
-                ps0 = si;
+                px = qx; py = qy; pz = qz;
             }
         }
         ps.popPose();
+    }
+
+    /** How long a cut stays on screen, in ticks. */
+    public static final float CUT_LIFE = 26f;
+
+    /** One slash: tapered at both ends, a white-hot edge inside a thin coloured glow. */
+    private static void slash(VertexConsumer glow, Matrix4f m,
+                              float x0, float y0, float z0, float xm, float ym, float zm, float x1, float y1, float z1,
+                              float w, float a, float[] col) {
+        ribbon(glow, m, x0, y0, z0, xm, ym, zm, 0f, w * 5f, col, 0f, col, a * 0.35f);
+        ribbon(glow, m, xm, ym, zm, x1, y1, z1, w * 5f, 0f, col, a * 0.35f, col, 0f);
+        ribbon(glow, m, x0, y0, z0, xm, ym, zm, 0f, w * 1.6f, WHITE, a, WHITE, a);
+        ribbon(glow, m, xm, ym, zm, x1, y1, z1, w * 1.6f, 0f, WHITE, a, WHITE, a);
     }
 
     // ---------------------------------------------------------------- the JayRSky monolith

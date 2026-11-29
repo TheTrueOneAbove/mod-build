@@ -7,9 +7,12 @@ import net.minecraft.world.item.ArmorMaterial;
 import net.minecraft.world.item.Tier;
 import net.minecraft.world.item.crafting.Ingredient;
 
-/** Materials for the Flarial and Atlas armor and swords (just above netherite). */
+/** Materials for the Flarial and Atlas armor, swords and tools. */
 public final class JayRSkyGear {
     private JayRSkyGear() {}
+
+    /** Netherite plus 2%. */
+    public static final float BUFF = 1.02F;
 
     public enum Armor implements ArmorMaterial {
         FLARIAL(TrueOneAboveMod.MODID + ":flarial", 0),
@@ -47,12 +50,32 @@ public final class JayRSkyGear {
         @Override public float getKnockbackResistance() { return 0.15F; }
     }
 
-    public static final Tier SWORD_TIER = new Tier() {
-        @Override public int getUses() { return 2600; }
-        @Override public float getSpeed() { return 10.0F; }
-        @Override public float getAttackDamageBonus() { return 5.0F; }
+    /**
+     * Swords and tools: netherite (2031 uses, speed 9, +4 damage, level 4) with a 2% buff. The attack bonus is
+     * 4.16 so the sword lands at exactly 8.16 (netherite's 8 plus 2%).
+     */
+    public static final class GearTier implements Tier {
+        private final int kind;
+
+        GearTier(int kind) { this.kind = kind; }
+
+        @Override public int getUses() { return Math.round(2031 * BUFF); }
+        @Override public float getSpeed() { return 9.0F * BUFF; }
+        @Override public float getAttackDamageBonus() { return 4.16F; }
         @Override public int getLevel() { return 4; }
-        @Override public int getEnchantmentValue() { return 18; }
-        @Override public Ingredient getRepairIngredient() { return Ingredient.of(ModContent.FLARIAL.get(), ModContent.ATLAS.get()); }
-    };
+        @Override public int getEnchantmentValue() { return 15; }
+
+        @Override
+        public Ingredient getRepairIngredient() {
+            return Ingredient.of(kind == 0 ? ModContent.FLARIAL.get() : ModContent.ATLAS.get());
+        }
+    }
+
+    public static final Tier FLARIAL_TIER = new GearTier(0);
+    public static final Tier ATLAS_TIER = new GearTier(1);
+
+    public static Tier tier(int kind) { return kind == 0 ? FLARIAL_TIER : ATLAS_TIER; }
+
+    /** Netherite attack speed (as shown in game) plus 2%, converted back to the item's modifier. */
+    public static float speed(float netheriteModifier) { return (4.0F + netheriteModifier) * BUFF - 4.0F; }
 }
