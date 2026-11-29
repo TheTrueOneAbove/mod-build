@@ -1,7 +1,6 @@
 package com.trueoneabove;
 
 import net.minecraft.network.chat.Component;
-import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
@@ -13,6 +12,10 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.phys.Vec3;
+import com.mojang.brigadier.Command;
+import net.minecraft.commands.Commands;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraftforge.event.RegisterCommandsEvent;
 import net.minecraftforge.event.ServerChatEvent;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.living.LivingAttackEvent;
@@ -115,6 +118,33 @@ public class ServerEvents {
                 new Packets.Ascend(player.getUUID(), LIGHT_TICKS));
 
         event.setMessage(Component.literal("§f§lLet there be light."));
+    }
+
+    /** /trueoneabove dimensions: shows which wonderland.jar dimensions were found. */
+    @SubscribeEvent
+    public void onCommands(RegisterCommandsEvent event) {
+        event.getDispatcher().register(Commands.literal("trueoneabove")
+                .then(Commands.literal("dimensions").executes(ctx -> {
+                    var server = ctx.getSource().getServer();
+                    StringBuilder sb = new StringBuilder();
+                    for (ServerLevel l : Wonderland.candidates(server)) {
+                        if (sb.length() > 0) sb.append(", ");
+                        sb.append(l.dimension().location());
+                    }
+                    String found = sb.length() == 0 ? "none (is wonderland.jar installed?)" : sb.toString();
+                    ServerLevel picked = Wonderland.pick(server);
+                    ctx.getSource().sendSuccess(() -> Component.literal("Wonderland dimensions: " + found
+                            + (picked == null ? "" : "\nCurrently sending victims to: " + picked.dimension().location())), false);
+                    StringBuilder all = new StringBuilder();
+                    for (var k : server.levelKeys()) {
+                        if (k.location().getNamespace().equals("minecraft")) continue;
+                        if (all.length() > 0) all.append(", ");
+                        all.append(k.location());
+                    }
+                    ctx.getSource().sendSuccess(() -> Component.literal("All modded dimensions: "
+                            + (all.length() == 0 ? "none" : all)), false);
+                    return Command.SINGLE_SUCCESS;
+                })));
     }
 
     @SubscribeEvent

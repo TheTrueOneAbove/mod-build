@@ -38,7 +38,7 @@ public class ModMenuScreen extends Screen {
     private static final class Row {
         final IModInfo info;
         final String key, name, sub;
-        String cname = "", csub = "";
+        String cname = null, csub = null;
         float hover;
 
         Row(IModInfo info) {
@@ -74,15 +74,24 @@ public class ModMenuScreen extends Screen {
     private boolean draggingScrollbar = false;
     private int draggingSlider = -1;
     private int hoverIdx = -1;
+    private boolean cCam, cHalo, cFlash, dirty;
+    private float cShake, cPart;
+    private final String countStr;
 
     public ModMenuScreen() {
         super(Component.literal("TheTrueOneAbove"));
         for (IModInfo info : ModList.get().getMods()) all.add(new Row(info));
         all.sort(Comparator.comparing(r -> r.name.toLowerCase(Locale.ROOT)));
         shown.addAll(all);
-        toggleAnim[0] = TOAConfig.CINEMATIC_CAMERA.get() ? 1f : 0f;
-        toggleAnim[1] = TOAConfig.SHOW_HALO.get() ? 1f : 0f;
-        toggleAnim[2] = TOAConfig.FLASH_EFFECTS.get() ? 1f : 0f;
+        countStr = all.size() + " mods loaded";
+        cCam = TOAConfig.CINEMATIC_CAMERA.get();
+        cHalo = TOAConfig.SHOW_HALO.get();
+        cFlash = TOAConfig.FLASH_EFFECTS.get();
+        cShake = TOAConfig.SHAKE.get().floatValue();
+        cPart = TOAConfig.PARTICLES.get().floatValue();
+        toggleAnim[0] = cCam ? 1f : 0f;
+        toggleAnim[1] = cHalo ? 1f : 0f;
+        toggleAnim[2] = cFlash ? 1f : 0f;
     }
 
     // ------------------------------------------------------------------ setup
@@ -100,10 +109,7 @@ public class ModMenuScreen extends Screen {
         detX = listX + listW + 10;
         detW = px + pw - 14 - detX;
 
-        for (Row r : all) {
-            r.cname = font.plainSubstrByWidth(r.name, listW - 40);
-            r.csub = font.plainSubstrByWidth(r.sub, listW - 40);
-        }
+        for (Row r : all) { r.cname = null; r.csub = null; }
 
         String keep = search != null ? search.getValue() : "";
         search = new EditBox(font, listX + 8, py + 74 + 5, listW - 16, 12, Component.literal("Search"));
@@ -146,7 +152,7 @@ public class ModMenuScreen extends Screen {
     }
 
     @Override
-    public boolean isPauseScreen() { return false; }
+    public boolean isPauseScreen() { return true; }
 
     // ------------------------------------------------------------------ helpers
 
@@ -192,7 +198,9 @@ public class ModMenuScreen extends Screen {
                 && mouseY >= listY && mouseY < listY + listH) {
             hoverIdx = (int) ((mouseY - listY + scroll) / ROW_H);
         }
-        for (int i = 0; i < shown.size(); i++) {
+        int offNow = Math.round(scroll);
+        int hFirst = Math.max(0, offNow / ROW_H), hLast = Math.min(shown.size() - 1, (offNow + listH) / ROW_H);
+        for (int i = hFirst; i <= hLast; i++) {
             Row r = shown.get(i);
             float target = i == hoverIdx ? 1f : 0f;
             if (r.hover != target) {
@@ -201,7 +209,7 @@ public class ModMenuScreen extends Screen {
             }
         }
         for (int i = 0; i < 3; i++) {
-            boolean v = i == 0 ? TOAConfig.CINEMATIC_CAMERA.get() : i == 1 ? TOAConfig.SHOW_HALO.get() : TOAConfig.FLASH_EFFECTS.get();
+            boolean v = i == 0 ? cCam : i == 1 ? cHalo : cFlash;
             toggleAnim[i] = approach(toggleAnim[i], v ? 1f : 0f, dt, 16f);
         }
 
@@ -224,8 +232,7 @@ public class ModMenuScreen extends Screen {
             // ---- pass 2: all text ----
             g.drawString(font, TITLE_BOLD, px + 18, py + 14, col(C_ACCENT, ee), false);
             g.drawString(font, "Installed mods and settings", px + 18, py + 28, col(C_SUB, ee), false);
-            String count = all.size() + " mods loaded";
-            g.drawString(font, count, px + pw - 18 - font.width(count), py + 20, col(C_SUB, ee), false);
+            g.drawString(font, countStr, px + pw - 18 - font.width(countStr), py + 20, col(C_SUB, ee), false);
             tabLabel(g, "Mods", px + 18, Tab.MODS, mouseX, mouseY, ee);
             tabLabel(g, "Config", px + 18 + 74, Tab.CONFIG, mouseX, mouseY, ee);
             if (tab == Tab.MODS) modsText(g, ee); else configText(g, ee);
@@ -285,6 +292,10 @@ public class ModMenuScreen extends Screen {
             Row r = shown.get(i);
             int ry = listY + i * ROW_H - off;
             int tx = listX + 11 + Math.round(r.hover * 2f);
+            if (r.cname == null) {
+                r.cname = font.plainSubstrByWidth(r.name, listW - 40);
+                r.csub = font.plainSubstrByWidth(r.sub, listW - 40);
+            }
             g.drawString(font, r.cname, tx, ry + 5, col(C_TEXT, e), false);
             g.drawString(font, r.csub, tx, ry + 16, col(C_SUB, e), false);
         }
@@ -343,7 +354,7 @@ public class ModMenuScreen extends Screen {
                 rr(g, tx, ty, 34, 16, col(lerpColor(0x3A4156, C_ACCENT, t), e));
                 rr(g, tx + 2 + Math.round(t * 18f), ty + 2, 12, 12, col(0xFFFFFF, e));
             } else {
-                float v = (i == 3 ? TOAConfig.SHAKE : TOAConfig.PARTICLES).get().floatValue();
+                float v = i == 3 ? cShake : cPart;
                 int sx = sliderX(), sy = y + CFG_H / 2 - 2;
                 g.fill(sx, sy, sx + 150, sy + 4, col(0x3A4156, e));
                 g.fill(sx, sy, sx + Math.max(4, (int) (150 * v)), sy + 4, col(C_ACCENT, e));
@@ -359,7 +370,7 @@ public class ModMenuScreen extends Screen {
                 g.drawString(font, NAMES[i], cfgX() + 14, y + 8, col(C_TEXT, e), false);
                 g.drawString(font, DESCS[i], cfgX() + 14, y + 21, col(C_SUB, e), false);
             } else {
-                float v = (i == 3 ? TOAConfig.SHAKE : TOAConfig.PARTICLES).get().floatValue();
+                float v = i == 3 ? cShake : cPart;
                 g.drawString(font, i == 3 ? "Screen shake" : "Particle density", cfgX() + 14, y + 8, col(C_TEXT, e), false);
                 g.drawString(font, Math.round(v * 100f) + "%", cfgX() + 14, y + 21, col(C_SUB, e), false);
             }
@@ -369,14 +380,30 @@ public class ModMenuScreen extends Screen {
     private void setSlider(int idx, double mx) {
         double v = Mth.clamp((mx - sliderX()) / 150.0, 0.0, 1.0);
         v = Math.round(v * 100.0) / 100.0;
-        save(idx == 3 ? TOAConfig.SHAKE : TOAConfig.PARTICLES, v);
+        if (idx == 3) { cShake = (float) v; save(TOAConfig.SHAKE, v); }
+        else { cPart = (float) v; save(TOAConfig.PARTICLES, v); }
     }
 
-    private static <T> void save(ForgeConfigSpec.ConfigValue<T> cv, T value) {
+    /** Updates the in-memory value only; the file is written once by flush(). */
+    private <T> void save(ForgeConfigSpec.ConfigValue<T> cv, T value) {
         try {
             cv.set(value);
-            cv.save();
+            dirty = true;
         } catch (RuntimeException ignored) { }
+    }
+
+    private void flush() {
+        if (!dirty) return;
+        dirty = false;
+        try {
+            TOAConfig.SHAKE.save();
+        } catch (RuntimeException ignored) { }
+    }
+
+    @Override
+    public void removed() {
+        flush();
+        super.removed();
     }
 
     // ------------------------------------------------------------------ input
@@ -412,9 +439,9 @@ public class ModMenuScreen extends Screen {
                 for (int i = 0; i < 5; i++) {
                     int y = cfgY(i);
                     if (mx >= cfgX() && mx < cfgX() + cfgW() && my >= y && my < y + CFG_H) {
-                        if (i == 0) save(TOAConfig.CINEMATIC_CAMERA, !TOAConfig.CINEMATIC_CAMERA.get());
-                        else if (i == 1) save(TOAConfig.SHOW_HALO, !TOAConfig.SHOW_HALO.get());
-                        else if (i == 2) save(TOAConfig.FLASH_EFFECTS, !TOAConfig.FLASH_EFFECTS.get());
+                        if (i == 0) { cCam = !cCam; save(TOAConfig.CINEMATIC_CAMERA, cCam); flush(); }
+                        else if (i == 1) { cHalo = !cHalo; save(TOAConfig.SHOW_HALO, cHalo); flush(); }
+                        else if (i == 2) { cFlash = !cFlash; save(TOAConfig.FLASH_EFFECTS, cFlash); flush(); }
                         else if (mx >= sliderX() - 8) { draggingSlider = i; setSlider(i, mx); }
                         return true;
                     }
@@ -442,6 +469,7 @@ public class ModMenuScreen extends Screen {
     public boolean mouseReleased(double mx, double my, int button) {
         draggingScrollbar = false;
         draggingSlider = -1;
+        flush();
         return super.mouseReleased(mx, my, button);
     }
 

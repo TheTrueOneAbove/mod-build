@@ -30,5 +30,6 @@ public class TrueOneAboveMod {
         MinecraftForge.EVENT_BUS.register(new ServerEvents());
         Packets.register(PACKET_HANDLER);
         ModLoadingContext.get().registerConfig(ModConfig.Type.CLIENT, TOAConfig.SPEC);
+        ModLoadingContext.get().registerConfig(ModConfig.Type.COMMON, TOAServerConfig.SPEC);
     }
 }

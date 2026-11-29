@@ -1,0 +1,117 @@
+package com.trueoneabove;
+
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.portal.PortalInfo;
+import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.common.util.ITeleporter;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Random;
+import java.util.function.Function;
+
+/** Sends entities to a dimension from the wonderland.jar mod (mod id "the_wonderland"), if it is installed. */
+public final class Wonderland {
+    public static final String NAMESPACE = "the_wonderland";
+    private static final Random RNG = new Random();
+
+    private Wonderland() {}
+
+    /** Every loaded dimension that belongs to wonderland.jar. */
+    public static List<ServerLevel> candidates(MinecraftServer server) {
+        List<ServerLevel> byNamespace = new ArrayList<>();
+        List<ServerLevel> byName = new ArrayList<>();
+        for (ResourceKey<Level> key : server.levelKeys()) {
+            ServerLevel level = server.getLevel(key);
+            if (level == null) continue;
+            ResourceLocation id = key.location();
+            if (id.getNamespace().equals(NAMESPACE)) byNamespace.add(level);
+            else if (!id.getNamespace().equals("minecraft") && id.getPath().contains("wonderland")) byName.add(level);
+        }
+        if (!byNamespace.isEmpty()) {
+            // Prefer dimensions literally called "wonderland" if there are several.
+            List<ServerLevel> named = new ArrayList<>();
+            for (ServerLevel l : byNamespace) if (l.dimension().location().getPath().contains("wonderland")) named.add(l);
+            return named.isEmpty() ? byNamespace : named;
+        }
+        return byName;
+    }
+
+    /** The configured dimension, otherwise a random wonderland.jar one, otherwise null. */
+    public static ServerLevel pick(MinecraftServer server) {
+        String cfg;
+        try {
+            cfg = TOAServerConfig.WONDERLAND_DIM.get().trim();
+        } catch (RuntimeException e) {
+            cfg = "";
+        }
+        if (!cfg.isEmpty()) {
+            ResourceLocation id = ResourceLocation.tryParse(cfg);
+            if (id != null) {
+                ServerLevel l = server.getLevel(ResourceKey.create(Registries.DIMENSION, id));
+                if (l != null) return l;
+            }
+        }
+        List<ServerLevel> c = candidates(server);
+        return c.isEmpty() ? null : c.get(RNG.nextInt(c.size()));
+    }
+
+    /** Moves the entity to {@code dest}. Returns true if it actually went. */
+    public static boolean send(Entity e, ServerLevel dest) {
+        if (dest == null || !e.isAlive() || e.level() == dest) return false;
+        Vec3 spot = findSpot(dest, e.getX(), e.getZ());
+        if (e instanceof ServerPlayer sp) {
+            sp.stopRiding();
+            sp.teleportTo(dest, spot.x, spot.y, spot.z, sp.getYRot(), sp.getXRot());
+            sp.sendSystemMessage(Component.literal("§8§oReality gave way beneath you..."));
+            return true;
+        }
+        if (!e.canChangeDimensions()) return false;
+        e.stopRiding();
+        return e.changeDimension(dest, new Spot(spot)) != null;
+    }
+
+    /** Finds floor with two free blocks above it near x/z; falls back to the world spawn. */
+    private static Vec3 findSpot(ServerLevel dest, double x, double z) {
+        int[][] offsets = {{0, 0}, {6, 0}, {-6, 0}, {0, 6}, {0, -6}, {12, 12}, {-12, 12}, {12, -12}, {-12, -12}};
+        BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos();
+        int min = dest.getMinBuildHeight() + 1, max = dest.getMaxBuildHeight() - 3;
+        for (int[] o : offsets) {
+            int bx = (int) Math.floor(x) + o[0], bz = (int) Math.floor(z) + o[1];
+            dest.getChunk(bx >> 4, bz >> 4);
+            for (int y = min; y < max; y++) {
+                p.set(bx, y, bz);
+                if (!free(dest, p)) continue;
+                p.set(bx, y + 1, bz);
+                if (!free(dest, p)) continue;
+                p.set(bx, y - 1, bz);
+                if (dest.getBlockState(p).getCollisionShape(dest, p).isEmpty()) continue;
+                if (!dest.getBlockState(p).getFluidState().isEmpty()) continue;
+                return new Vec3(bx + 0.5D, y, bz + 0.5D);
+            }
+        }
+        BlockPos s = dest.getSharedSpawnPos();
+        return new Vec3(s.getX() + 0.5D, Math.max(s.getY(), dest.getMinBuildHeight() + 2), s.getZ() + 0.5D);
+    }
+
+    private static boolean free(ServerLevel level, BlockPos pos) {
+        return level.getBlockState(pos).getCollisionShape(level, pos).isEmpty()
+                && level.getBlockState(pos).getFluidState().isEmpty();
+    }
+
+    private record Spot(Vec3 pos) implements ITeleporter {
+        @Override
+        public PortalInfo getPortalInfo(Entity entity, ServerLevel dest, Function<ServerLevel, PortalInfo> defaultPortalInfo) {
+            return new PortalInfo(pos, Vec3.ZERO, entity.getYRot(), entity.getXRot());
+        }
+    }
+}
