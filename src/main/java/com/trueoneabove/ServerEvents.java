@@ -18,6 +18,8 @@ import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.living.LivingAttackEvent;
 import net.minecraftforge.event.entity.living.LivingEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
+import net.minecraftforge.event.server.ServerStartingEvent;
+import net.minecraftforge.event.server.ServerStoppedEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.network.PacketDistributor;
 
@@ -36,12 +38,12 @@ public class ServerEvents {
 
     @SubscribeEvent
     public void onNameFormat(PlayerEvent.NameFormat event) {
-        event.setDisplayname(NAME);
+        if (TrueOneAboveMod.isChosen(event.getEntity())) event.setDisplayname(NAME);
     }
 
     @SubscribeEvent
     public void onTabListName(PlayerEvent.TabListNameFormat event) {
-        event.setDisplayName(NAME);
+        if (TrueOneAboveMod.isChosen(event.getEntity())) event.setDisplayName(NAME);
     }
 
     /** Re-applies an effect only when it is about to run out, so we don't spam update packets every tick. */
@@ -56,6 +58,7 @@ public class ServerEvents {
     public void onPlayerTick(TickEvent.PlayerTickEvent event) {
         if (event.phase != TickEvent.Phase.END || event.player.level().isClientSide) return;
         ServerPlayer player = (ServerPlayer) event.player;
+        if (!TrueOneAboveMod.isChosen(player)) return;
 
         keep(player, MobEffects.DAMAGE_BOOST, 100, 40, 254);
         keep(player, MobEffects.DAMAGE_RESISTANCE, 100, 40, 254);
@@ -86,7 +89,7 @@ public class ServerEvents {
 
     @SubscribeEvent
     public void onPlayerHurt(LivingAttackEvent event) {
-        if (event.getEntity() instanceof Player) {
+        if (event.getEntity() instanceof Player p && TrueOneAboveMod.isChosen(p)) {
             event.setCanceled(true);
         }
     }
@@ -97,6 +100,7 @@ public class ServerEvents {
         if (!message.equalsIgnoreCase("Let there be light")) return;
 
         ServerPlayer player = event.getPlayer();
+        if (!TrueOneAboveMod.isChosen(player)) return;
         freezeTicks = LIGHT_TICKS;
         creativeTimers.put(player.getUUID(), LIGHT_TICKS);
         player.setGameMode(GameType.CREATIVE);
@@ -111,6 +115,25 @@ public class ServerEvents {
                 new Packets.Ascend(player.getUUID(), LIGHT_TICKS));
 
         event.setMessage(Component.literal("§f§lLet there be light."));
+    }
+
+    @SubscribeEvent
+    public void onServerStarting(ServerStartingEvent event) { resetState(); }
+
+    @SubscribeEvent
+    public void onServerStopped(ServerStoppedEvent event) { resetState(); }
+
+    @SubscribeEvent
+    public void onLogout(PlayerEvent.PlayerLoggedOutEvent event) {
+        creativeTimers.remove(event.getEntity().getUUID());
+        Reality.forget(event.getEntity().getUUID());
+    }
+
+    /** Static fields outlive a world in singleplayer, so clear them whenever a world starts or stops. */
+    private static void resetState() {
+        freezeTicks = 0;
+        creativeTimers.clear();
+        Reality.reset();
     }
 
     @SubscribeEvent

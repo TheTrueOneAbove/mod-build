@@ -91,7 +91,7 @@ public class ClientEvents {
         public void render(PoseStack poseStack, MultiBufferSource buffer, int packedLight,
                            AbstractClientPlayer player, float limbSwing, float limbSwingAmount,
                            float partialTick, float ageInTicks, float netHeadYaw, float headPitch) {
-            if (player.isInvisible()) return;
+            if (player.isInvisible() || !TrueOneAboveMod.isChosen(player)) return;
             getParentModel().renderToBuffer(poseStack, buffer.getBuffer(RenderType.eyes(getWhiteTexture())),
                     Fx.FULL_BRIGHT, OverlayTexture.NO_OVERLAY, 1.0F, 1.0F, 1.0F, 1.0F);
         }
@@ -127,7 +127,7 @@ public class ClientEvents {
                 mc.setScreen(new ModMenuScreen());
             }
             while (PUNCH_KEY.consumeClick()) {
-                if (ClientState.punchCooldown <= 0) {
+                if (ClientState.punchCooldown <= 0 && TrueOneAboveMod.isChosen(mc.player)) {
                     ClientState.punchCooldown = 20;
                     mc.player.swing(InteractionHand.MAIN_HAND);
                     TrueOneAboveMod.PACKET_HANDLER.sendToServer(new Packets.RealityPunch());
@@ -173,7 +173,7 @@ public class ClientEvents {
                 int age = ClientState.tick - h.start;
                 if (age > 102) { hi.remove(); continue; }
                 if (age < 86 && density > 0) {
-                    int n = (int) Math.round(5 * density);
+                    int n = (age & 1) == 0 ? (int) Math.round(4 * density) : 0;
                     for (int i = 0; i < n; i++) {
                         double ax = mc.level.random.nextGaussian(), ay = mc.level.random.nextGaussian(), az = mc.level.random.nextGaussian();
                         double len = Math.sqrt(ax * ax + ay * ay + az * az) + 1e-6;
@@ -305,22 +305,23 @@ public class ClientEvents {
 
             float breathe = Mth.sin(age * 0.1f) * 0.05f;
             // arms spread wide
-            model.rightArm.zRot = Mth.lerp(k, model.rightArm.zRot, 1.75f + breathe);
-            model.leftArm.zRot = Mth.lerp(k, model.leftArm.zRot, -1.75f - breathe);
+            model.rightArm.zRot = Mth.lerp(k, model.rightArm.zRot, 1.62f + breathe);
+            model.leftArm.zRot = Mth.lerp(k, model.leftArm.zRot, -1.62f - breathe);
             model.rightArm.xRot = Mth.lerp(k, model.rightArm.xRot, 0f);
             model.leftArm.xRot = Mth.lerp(k, model.leftArm.xRot, 0f);
             model.rightArm.yRot = Mth.lerp(k, model.rightArm.yRot, 0f);
             model.leftArm.yRot = Mth.lerp(k, model.leftArm.yRot, 0f);
-            // legs folded forward and crossed
-            model.rightLeg.xRot = Mth.lerp(k, model.rightLeg.xRot, -1.45f);
-            model.leftLeg.xRot = Mth.lerp(k, model.leftLeg.xRot, -1.45f);
-            model.rightLeg.yRot = Mth.lerp(k, model.rightLeg.yRot, -0.55f);
-            model.leftLeg.yRot = Mth.lerp(k, model.leftLeg.yRot, 0.55f);
-            model.rightLeg.zRot = Mth.lerp(k, model.rightLeg.zRot, 0f);
-            model.leftLeg.zRot = Mth.lerp(k, model.leftLeg.zRot, 0f);
-            // head tilted up toward the light
-            model.head.xRot = Mth.lerp(k, model.head.xRot, -0.2f);
+            // legs straight and together, feet slightly crossed, like Christ on the cross
+            model.rightLeg.xRot = Mth.lerp(k, model.rightLeg.xRot, 0.06f);
+            model.leftLeg.xRot = Mth.lerp(k, model.leftLeg.xRot, 0.06f);
+            model.rightLeg.yRot = Mth.lerp(k, model.rightLeg.yRot, 0.10f);
+            model.leftLeg.yRot = Mth.lerp(k, model.leftLeg.yRot, 0.10f);
+            model.rightLeg.zRot = Mth.lerp(k, model.rightLeg.zRot, -0.03f);
+            model.leftLeg.zRot = Mth.lerp(k, model.leftLeg.zRot, -0.03f);
+            // head bowed and tilted to one side
+            model.head.xRot = Mth.lerp(k, model.head.xRot, 0.42f);
             model.head.yRot = Mth.lerp(k, model.head.yRot, 0f);
+            model.head.zRot = Mth.lerp(k, model.head.zRot, 0.22f);
             model.hat.copyFrom(model.head);
             model.rightSleeve.copyFrom(model.rightArm);
             model.leftSleeve.copyFrom(model.leftArm);
@@ -335,7 +336,7 @@ public class ClientEvents {
             if (TOAConfig.SHOW_HALO.get()) {
                 float haloScale = Fx.easeOutBack((age - 6f) / 16f) * (1f - Fx.smooth((age - (asc.duration - 12f)) / 12f));
                 float y = player.getBbHeight() + 0.3f + Mth.sin(age * 0.15f) * 0.03f;
-                Fx.halo(ps, vc, y, haloScale, age, 1f);
+                Fx.halo(ps, buffer.getBuffer(FxRenderTypes.GLOW), y, haloScale, age, 1f);
             }
             ps.popPose();
         }
@@ -366,8 +367,8 @@ public class ClientEvents {
                 Vec3 pos = p.getPosition(pt);
                 Fx.drawPillar(ps, buf, cam, pos.x, pos.z, a.startY, pos.y, ClientState.tick - a.start + pt, a.duration);
             }
-            buf.endBatch(RenderType.entityTranslucent(white));
-            buf.endBatch(RenderType.lightning());
+            buf.endBatch(FxRenderTypes.CORE);
+            buf.endBatch(FxRenderTypes.GLOW);
         }
 
         // ------------------------------------------------------------ screen effects
@@ -399,18 +400,20 @@ public class ClientEvents {
                 float diag = (float) Math.sqrt((double) w * w + (double) h * h) * 0.5f;
                 int coreCol = argb(0.95f * alpha, 1f, 1f, 1f);
                 int glowCol = argb(0.35f * alpha, 0.75f, 0.35f, 1f);
-                for (float[] ln : ClientState.shatter) {
-                    float ox = w * 0.5f + Mth.cos(ln[4]) * ln[3] * diag;
-                    float oy = h * 0.5f + Mth.sin(ln[4]) * ln[3] * diag;
-                    int len = (int) (ln[1] * diag * grow);
-                    if (len < 2) continue;
-                    g.pose().pushPose();
-                    g.pose().translate(ox, oy, 0f);
-                    g.pose().mulPose(Axis.ZP.rotation(ln[0]));
-                    g.fill(0, -2, len, 3, glowCol);
-                    g.fill(0, 0, len, (int) Math.max(1f, ln[2]), coreCol);
-                    g.pose().popPose();
-                }
+                g.drawManaged(() -> {
+                    for (float[] ln : ClientState.shatter) {
+                        float ox = w * 0.5f + Mth.cos(ln[4]) * ln[3] * diag;
+                        float oy = h * 0.5f + Mth.sin(ln[4]) * ln[3] * diag;
+                        int len = (int) (ln[1] * diag * grow);
+                        if (len < 2) continue;
+                        g.pose().pushPose();
+                        g.pose().translate(ox, oy, 0f);
+                        g.pose().mulPose(Axis.ZP.rotation(ln[0]));
+                        g.fill(0, -2, len, 3, glowCol);
+                        g.fill(0, 0, len, (int) Math.max(1f, ln[2]), coreCol);
+                        g.pose().popPose();
+                    }
+                });
             }
         }
     }

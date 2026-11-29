@@ -47,7 +47,7 @@ public final class ClientHooks {
 
         double density = TOAConfig.PARTICLES.get();
         RandomSource rnd = mc.level.random;
-        int burst = (int) (70 * density);
+        int burst = (int) (36 * density);
         for (int i = 0; i < burst; i++) {
             double ax = rnd.nextGaussian(), ay = rnd.nextGaussian(), az = rnd.nextGaussian();
             double len = Math.sqrt(ax * ax + ay * ay + az * az) + 1e-6;
@@ -56,7 +56,6 @@ public final class ClientHooks {
         }
         if (density > 0) {
             mc.level.addParticle(ParticleTypes.FLASH, x, y, z, 0, 0, 0);
-            mc.level.addParticle(ParticleTypes.EXPLOSION_EMITTER, x, y, z, 0, 0, 0);
         }
     }
 }

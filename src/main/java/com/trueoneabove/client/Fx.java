@@ -53,31 +53,19 @@ public final class Fx {
 
     /** Position-colour quad, emitted with both windings so back-face culling never hides it. */
     private static void flushPC(VertexConsumer vc, Matrix4f m) {
-        for (int pass = 0; pass < 2; pass++) {
-            for (int k = 0; k < 4; k++) {
-                int o = (pass == 0 ? k : 3 - k) * 7;
-                vc.vertex(m, Q[o], Q[o + 1], Q[o + 2]).color(Q[o + 3], Q[o + 4], Q[o + 5], Q[o + 6]).endVertex();
-            }
+        for (int k = 0; k < 4; k++) {
+            int o = k * 7;
+            vc.vertex(m, Q[o], Q[o + 1], Q[o + 2]).color(Q[o + 3], Q[o + 4], Q[o + 5], Q[o + 6]).endVertex();
         }
     }
 
-    /** Entity-format quad (for RenderType.eyes / entityTranslucent), both windings. */
     private static void flushEntity(VertexConsumer vc, PoseStack.Pose pose) {
-        Matrix4f m = pose.pose();
-        Matrix3f n = pose.normal();
-        for (int pass = 0; pass < 2; pass++) {
-            for (int k = 0; k < 4; k++) {
-                int o = (pass == 0 ? k : 3 - k) * 7;
-                vc.vertex(m, Q[o], Q[o + 1], Q[o + 2]).color(Q[o + 3], Q[o + 4], Q[o + 5], Q[o + 6])
-                        .uv(0.5f, 0.5f).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(FULL_BRIGHT)
-                        .normal(n, 0f, 1f, 0f).endVertex();
-            }
-        }
+        flushPC(vc, pose.pose());
     }
 
     // ---------------------------------------------------------------- primitives
 
-    private static final int ST = 14, SL = 24;
+    private static final int ST = 10, SL = 18;
     private static final float[][][] SPH = new float[ST + 1][SL + 1][3];
 
     static {
@@ -149,7 +137,7 @@ public final class Fx {
         float shimmer = 0.9f + 0.1f * Mth.sin(age * 0.35f);
         float a = alpha * shimmer;
         float R = 0.46f, r = 0.34f, h = 0.035f;
-        int seg = 40;
+        int seg = 28;
         for (int i = 0; i < seg; i++) {
             float t0 = i * Mth.TWO_PI / seg, t1 = (i + 1) * Mth.TWO_PI / seg;
             float c0 = Mth.cos(t0), s0 = Mth.sin(t0), c1 = Mth.cos(t1), s1 = Mth.sin(t1);
@@ -198,7 +186,7 @@ public final class Fx {
         if (alpha < 0.01f) return;
 
         Vec3 c = cam.getPosition();
-        VertexConsumer vc = buf.getBuffer(RenderType.lightning());
+        VertexConsumer vc = buf.getBuffer(FxRenderTypes.GLOW);
         ps.pushPose();
         ps.translate(px - c.x, -c.y, pz - c.z);
         Matrix4f m = ps.last().pose();
@@ -237,6 +225,7 @@ public final class Fx {
 
         Vec3 c = cam.getPosition();
         float rx = (float) (h.x - c.x), ry = (float) (h.y - c.y), rz = (float) (h.z - c.z);
+        if (rx * rx + ry * ry + rz * rz > 120f * 120f) return;
 
         float rmax = 2.4f;
         float appear = easeOutBack(age / 9f);
@@ -250,8 +239,8 @@ public final class Fx {
         float upx = up.x(), upy = up.y(), upz = up.z();
         float spin = age * 0.18f;
 
-        VertexConsumer core = buf.getBuffer(RenderType.entityTranslucent(white));
-        VertexConsumer add = buf.getBuffer(RenderType.lightning());
+        VertexConsumer core = buf.getBuffer(FxRenderTypes.CORE);
+        VertexConsumer add = buf.getBuffer(FxRenderTypes.GLOW);
 
         ps.pushPose();
         ps.translate(rx, ry, rz);

@@ -56,19 +56,19 @@ public final class ClientState {
 
     private static float[][] makeCracks(Random rnd) {
         List<float[]> out = new ArrayList<>();
-        int mainCount = 14;
+        int mainCount = 12;
         for (int i = 0; i < mainCount; i++) {
             float a = (i + rnd.nextFloat() * 0.6f) * (float) (Math.PI * 2) / mainCount;
             float r0 = 0.5f;
             float u = r0 * (float) Math.cos(a), v = r0 * (float) Math.sin(a);
-            int steps = 7 + rnd.nextInt(4);
+            int steps = 6 + rnd.nextInt(3);
             for (int s = 0; s < steps; s++) {
                 float len = 0.9f + rnd.nextFloat() * 1.6f;
                 a += (rnd.nextFloat() - 0.5f) * 0.7f;
                 float nu = u + len * (float) Math.cos(a), nv = v + len * (float) Math.sin(a);
                 float w = 0.09f * (1f - 0.6f * s / steps);
                 out.add(seg(u, v, nu, nv, w));
-                if (rnd.nextFloat() < 0.45f) {
+                if (rnd.nextFloat() < 0.35f) {
                     float ba = a + (rnd.nextBoolean() ? 1f : -1f) * (0.5f + rnd.nextFloat() * 0.7f);
                     float bu = u, bv = v;
                     for (int k = 0; k < 3; k++) {
@@ -101,12 +101,12 @@ public final class ClientState {
     public static void makeShatter(long seed) {
         Random rnd = new Random(seed);
         List<float[]> lines = new ArrayList<>();
-        int n = 20;
+        int n = 14;
         for (int i = 0; i < n; i++) {
             float a = (i + rnd.nextFloat() * 0.8f) * (float) (Math.PI * 2) / n;
             float len = 0.35f + rnd.nextFloat() * 0.85f;
             lines.add(new float[]{a, len, 1.5f, 0f, 0f});
-            int branches = 1 + rnd.nextInt(3);
+            int branches = 1 + rnd.nextInt(2);
             for (int b = 0; b < branches; b++) {
                 float off = len * (0.25f + rnd.nextFloat() * 0.55f);
                 float ba = a + (rnd.nextBoolean() ? 1f : -1f) * (0.45f + rnd.nextFloat() * 0.6f);
@@ -143,5 +143,6 @@ public final class ClientState {
         shake = prevShake = fovKick = prevFovKick = flashA = prevFlashA = 0f;
         impactStart = shatterStart = -1000;
         prevCamera = null;
+        punchCooldown = 0;
     }
 }
