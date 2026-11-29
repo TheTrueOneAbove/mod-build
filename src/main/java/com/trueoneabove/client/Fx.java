@@ -655,4 +655,197 @@ public final class Fx {
 
         ps.popPose();
     }
+
+    // ---------------------------------------------------------------- Unlimited Void (domain expansion)
+
+    public static final float DOMAIN_R = 40f;
+
+    /** Radius of the expanding barrier, in blocks, {@code age} ticks after the cast. */
+    public static float waveRadius(float age) { return DOMAIN_R * easeOutCubic(age / 50f); }
+
+    private static final int[] SKY_ST = {10, 14, 20}, SKY_SL = {16, 24, 36};
+    private static final float[][] SKY_DIR = new float[3][];
+    private static final float[] SKY_COL = new float[21 * 37 * 3];
+
+    static {
+        for (int l = 0; l < 3; l++) {
+            int st = SKY_ST[l], sl = SKY_SL[l];
+            float[] d = new float[(st + 1) * (sl + 1) * 3];
+            for (int i = 0; i <= st; i++) {
+                float phi = Mth.PI * i / st;
+                for (int j = 0; j <= sl; j++) {
+                    float th = Mth.TWO_PI * j / sl;
+                    int o = (i * (sl + 1) + j) * 3;
+                    d[o] = Mth.sin(phi) * Mth.cos(th);
+                    d[o + 1] = Mth.cos(phi);
+                    d[o + 2] = Mth.sin(phi) * Mth.sin(th);
+                }
+            }
+            SKY_DIR[l] = d;
+        }
+    }
+
+    /** Dark nebula: deep indigo with drifting violet and blue clouds and a faint galactic band. */
+    private static void skyColor(float dx, float dy, float dz, float t, float[] out, int o) {
+        float n1 = Mth.sin(dx * 3.1f + t * 0.010f) * Mth.sin(dy * 2.3f - t * 0.007f)
+                + 0.6f * Mth.sin(dz * 3.7f + dx * 1.9f + t * 0.006f);
+        float b1 = clamp01(0.5f + 0.5f * n1);
+        b1 *= b1;
+        float n2 = Mth.sin(dy * 4f + dz * 2f - t * 0.008f) * Mth.sin(dx * 2.7f + t * 0.005f);
+        float b2 = clamp01(0.5f + 0.5f * n2);
+        b2 = b2 * b2 * b2;
+        float d = dx * 0.30f + dy * 0.80f + dz * 0.50f;
+        float band = (float) Math.exp(-d * d * 14f) * (0.5f + 0.5f * Mth.sin(dx * 9f + dz * 7f + t * 0.004f));
+        out[o] = 0.010f + 0.20f * b1 + 0.03f * b2 + 0.34f * band;
+        out[o + 1] = 0.006f + 0.04f * b1 + 0.15f * b2 + 0.36f * band;
+        out[o + 2] = 0.035f + 0.30f * b1 + 0.42f * b2 + 0.46f * band;
+    }
+
+    private static void skyVertex(int q, int idx, float[] dir, float cx, float cy, float cz, float r, float a) {
+        int o = idx * 3;
+        set(q, cx + dir[o] * r, cy + dir[o + 1] * r, cz + dir[o + 2] * r,
+                SKY_COL[o], SKY_COL[o + 1], SKY_COL[o + 2], a);
+    }
+
+    private static void skySphere(VertexConsumer vc, Matrix4f m, float cx, float cy, float cz,
+                                  float r, float alpha, float t) {
+        int l = qi(), st = SKY_ST[l], sl = SKY_SL[l];
+        float[] dir = SKY_DIR[l];
+        int n = (st + 1) * (sl + 1);
+        for (int i = 0; i < n; i++) skyColor(dir[i * 3], dir[i * 3 + 1], dir[i * 3 + 2], t, SKY_COL, i * 3);
+        for (int i = 0; i < st; i++) {
+            for (int j = 0; j < sl; j++) {
+                int a = i * (sl + 1) + j, d = a + sl + 1;
+                skyVertex(0, a, dir, cx, cy, cz, r, alpha);
+                skyVertex(1, a + 1, dir, cx, cy, cz, r, alpha);
+                skyVertex(2, d + 1, dir, cx, cy, cz, r, alpha);
+                skyVertex(3, d, dir, cx, cy, cz, r, alpha);
+                flushPC(vc, m);
+            }
+        }
+    }
+
+    /** Twinkling starfield on a camera-centred sphere; one quad per star. */
+    private static void stars(VertexConsumer vc, Matrix4f m, float r, float t, float alpha) {
+        int ql = qi();
+        int n = ql == 0 ? 140 : (ql == 1 ? 320 : 600);
+        int glowN = ql == 0 ? 0 : (ql == 1 ? 8 : 16);
+        float ang = t * 0.0035f, ca = Mth.cos(ang), sa = Mth.sin(ang);
+        for (int i = 0; i < n; i++) {
+            float dx = hash(i * 3 + 1), dy = hash(i * 3 + 2), dz = hash(i * 3 + 3);
+            float l = Mth.sqrt(dx * dx + dy * dy + dz * dz) + 1e-4f;
+            dx /= l; dy /= l; dz /= l;
+            float x = (dx * ca - dz * sa) * r, y = dy * r, z = (dx * sa + dz * ca) * r;
+            float tw = 0.55f + 0.45f * Mth.sin(t * 0.08f * (0.5f + Math.abs(hash(i * 7 + 5))) + i);
+            float sz = 0.04f + 0.16f * Math.abs(hash(i * 11 + 2)) * Math.abs(hash(i * 5 + 9));
+            float cm = hash(i * 13 + 7) * 0.5f + 0.5f;
+            float cr = 0.75f + 0.25f * cm, cg = 0.85f, cb = 1f - 0.3f * cm;
+            float a = alpha * tw;
+            float sx = rx * sz, sy = ry * sz, sz2 = rz * sz, tx = ux * sz, ty = uy * sz, tz = uz * sz;
+            set(0, x - sx - tx, y - sy - ty, z - sz2 - tz, cr, cg, cb, a);
+            set(1, x + sx - tx, y + sy - ty, z + sz2 - tz, cr, cg, cb, a);
+            set(2, x + sx + tx, y + sy + ty, z + sz2 + tz, cr, cg, cb, a);
+            set(3, x - sx + tx, y - sy + ty, z - sz2 + tz, cr, cg, cb, a);
+            flushPC(vc, m);
+            if (i < glowN) {
+                hue(0.55f + 0.2f * cm, TMP);
+                ringAxes(vc, m, x, y, z, rx, ry, rz, ux, uy, uz, 0f, 0.7f + sz * 3f, 6, 0f, TMP, a * 0.45f, TMP, 0f);
+            }
+        }
+    }
+
+    /** Streams of "information" rushing past the viewer. */
+    private static void streaks(VertexConsumer vc, Matrix4f m, float t, float alpha) {
+        int ql = qi();
+        int n = ql == 0 ? 36 : (ql == 1 ? 80 : 150);
+        final float fx = 0.28f, fy = 0.12f, fz = 0.95f;
+        for (int i = 0; i < n; i++) {
+            float a = hash(i * 5 + 1) * Mth.PI;
+            float rad = 3f + 12f * Math.abs(hash(i * 7 + 2));
+            float sp = 0.9f + 1.6f * Math.abs(hash(i * 3 + 3));
+            float z = (((hash(i * 11 + 4) * 0.5f + 0.5f) * 60f + t * sp) % 60f) - 30f;
+            float x = Mth.cos(a) * rad, y = Mth.sin(a) * rad * 0.7f;
+            float len = 2.5f + 6f * Math.abs(hash(i * 13 + 6));
+            float fade = 1f - Math.abs(z) / 30f;
+            fade *= fade;
+            float x0 = x + fx * z, y0 = y + fy * z, z0 = fz * z;
+            float[] col = (i % 3 == 0) ? CYAN : (i % 3 == 1 ? WHITE : MAGENTA);
+            ribbon(vc, m, x0, y0, z0, x0 + fx * len, y0 + fy * len, z0 + fz * len,
+                    0.025f + 0.03f * Math.abs(hash(i * 17 + 8)), 0f, col, alpha * fade * 0.85f, col, 0f);
+        }
+    }
+
+    /**
+     * Draws the domain. Viewers inside see a void sky, stars and data streams around them; viewers outside see a
+     * dark sphere. Everyone sees the caster's rotating rings and ground sigil.
+     */
+    public static void drawDomain(PoseStack ps, MultiBufferSource.BufferSource buf, Camera cam,
+                                  double cx, double cy, double cz, float age, int duration, float insideK) {
+        camBasis(cam);
+        Vec3 c = cam.getPosition();
+        int ql = qi();
+        float wave = waveRadius(age);
+        float outFade = 1f - smooth((age - (duration - 25f)) / 25f);
+        float x0 = (float) (cx - c.x), y0 = (float) (cy - c.y), z0 = (float) (cz - c.z);
+        float camDist = Mth.sqrt(x0 * x0 + y0 * y0 + z0 * z0);
+        if (camDist > wave + 160f) return;
+
+        Matrix4f m = ps.last().pose();
+        VertexConsumer glow = buf.getBuffer(FxRenderTypes.GLOW);
+        VertexConsumer solid = buf.getBuffer(FxRenderTypes.VOID);
+
+        if (insideK > 0.01f) {
+            skySphere(solid, m, 0f, 0f, 0f, 22.5f, insideK, age);
+            stars(glow, m, 21.5f, age, insideK);
+            streaks(glow, m, age, insideK);
+        }
+        if (camDist > wave - 2f && wave > 1f) {
+            skySphere(solid, m, x0, y0, z0, wave, 0.92f * outFade, age);
+            ringAxes(glow, m, x0, y0 + 1f, z0, rx, ry, rz, ux, uy, uz, wave * 0.985f, wave * 1.03f, seg(64), 0f,
+                    WHITE, 0.5f * outFade, CYAN, 0f);
+        }
+
+        // ground shockwave while the barrier expands
+        if (age < 50f) {
+            float t = age / 50f;
+            ringAxes(glow, m, x0, y0 + 0.08f, z0, 1, 0, 0, 0, 0, 1, Math.max(0.1f, wave - 1f), wave + 0.5f, seg(64), 0f,
+                    CYAN, 0f, WHITE, (1f - t) * 0.85f);
+        }
+
+        // caster's gyroscope rings, sunburst and ground sigil
+        float g = smooth((age - 20f) / 30f) * outFade;
+        if (g > 0.01f) {
+            float cyy = y0 + 1.0f;
+            float s1 = age * 0.035f, s2 = age * 0.028f + 1f, s3 = age * 0.02f;
+            int rseg = seg(48);
+            float[] radii = {2.2f, 3.0f, 3.8f};
+            int rings = ql == 0 ? 1 : (ql == 1 ? 2 : 3);
+            for (int i = 0; i < rings; i++) {
+                float R = radii[i] * (0.4f + 0.6f * g);
+                if (i == 0) {
+                    ringAxes(glow, m, x0, cyy, z0, 1, 0, 0, 0, Mth.cos(s1), Mth.sin(s1), R, R + 0.07f, rseg, 0f, WHITE, g, CYAN, g);
+                    if (ql > 1) ringAxes(glow, m, x0, cyy, z0, 1, 0, 0, 0, Mth.cos(s1), Mth.sin(s1), R - 0.25f, R, rseg, 0f, CYAN, 0f, CYAN, 0.35f * g);
+                } else if (i == 1) {
+                    ringAxes(glow, m, x0, cyy, z0, 0, 0, 1, Mth.cos(s2), Mth.sin(s2), 0, R, R + 0.07f, rseg, 0f, WHITE, g, MAGENTA, g);
+                    if (ql > 1) ringAxes(glow, m, x0, cyy, z0, 0, 0, 1, Mth.cos(s2), Mth.sin(s2), 0, R - 0.25f, R, rseg, 0f, MAGENTA, 0f, MAGENTA, 0.3f * g);
+                } else {
+                    ringAxes(glow, m, x0, cyy, z0, 1, 0, 0, 0, 0, 1, R, R + 0.07f, rseg, s3, WHITE, g, CYAN, g);
+                }
+            }
+            sunburst(glow, m, x0 + lx * 0.8f, cyy + ly * 0.8f, z0 + lz * 0.8f, ql == 0 ? 10 : (ql == 1 ? 14 : 22),
+                    0.8f, 7f * g, age * 0.01f, CYAN, 0.28f * g);
+
+            float sy = y0 + 0.06f;
+            ringAxes(glow, m, x0, sy, z0, 1, 0, 0, 0, 0, 1, 5.8f, 6.0f, seg(48), 0f, WHITE, 0.9f * g, CYAN, 0.6f * g);
+            ringAxes(glow, m, x0, sy, z0, 1, 0, 0, 0, 0, 1, 4.2f, 4.3f, seg(40), 0f, CYAN, 0.8f * g, CYAN, 0.8f * g);
+            if (ql > 0) {
+                float spin = -age * 0.02f;
+                for (int k = 0; k < 3; k++) {
+                    float a0 = spin + k * Mth.TWO_PI / 3f, a1 = spin + (k + 1) * Mth.TWO_PI / 3f;
+                    flatLine(glow, m, x0 + Mth.cos(a0) * 5.8f, z0 + Mth.sin(a0) * 5.8f,
+                            x0 + Mth.cos(a1) * 5.8f, z0 + Mth.sin(a1) * 5.8f, sy, 0.06f, CYAN, 0.8f * g);
+                }
+            }
+        }
+    }
 }

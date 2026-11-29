@@ -158,6 +158,7 @@ public class ServerEvents {
         creativeTimers.remove(event.getEntity().getUUID());
         Reality.forget(event.getEntity().getUUID());
         Wonderland.forget(event.getEntity().getUUID());
+        Domain.forget(event.getEntity().getUUID());
     }
 
     /** Static fields outlive a world in singleplayer, so clear them whenever a world starts or stops. */
@@ -166,12 +167,14 @@ public class ServerEvents {
         creativeTimers.clear();
         Reality.reset();
         Wonderland.reset();
+        Domain.reset();
     }
 
     @SubscribeEvent
     public void onServerTick(TickEvent.ServerTickEvent event) {
         if (event.phase != TickEvent.Phase.END) return;
         Reality.tick();
+        Domain.tick();
         if (freezeTicks <= 0) return;
         freezeTicks--;
         for (ServerLevel level : event.getServer().getAllLevels()) {

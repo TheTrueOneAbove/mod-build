@@ -39,6 +39,11 @@ public final class ClientHooks {
         }
     }
 
+    public static void onDomain(UUID caster, double x, double y, double z, int duration) {
+        if (Minecraft.getInstance().level == null) return;
+        ClientState.startDomain(caster, x, y, z, duration);
+    }
+
     public static void onRealityBreak(double x, double y, double z, UUID puncher) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null || mc.player == null) return;
