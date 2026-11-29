@@ -1117,8 +1117,8 @@ public class ClientEvents {
             }
 
             // the caster's screen splits along the cut
-            float ct = ClientState.tick - ClientState.cutHudStart + pt;
-            if (ct >= 0f && ct < 56f) cutHud(g, w, h, ct);
+            float cutAge = ClientState.tick - ClientState.cutHudStart + pt;
+            if (cutAge >= 0f && cutAge < 56f) cutHud(g, w, h, cutAge);
 
             // dimension title card
             float at = ClientState.tick - ClientState.arrivalStart + pt;
