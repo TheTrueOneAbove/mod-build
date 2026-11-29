@@ -1,5 +1,11 @@
 {
   "key.categories.trueoneabove": "TheTrueOneAbove",
   "key.trueoneabove.reality_punch": "Tear Reality (punch)",
-  "key.trueoneabove.menu": "Open Mod Menu"
+  "key.trueoneabove.menu": "Open Mod Menu",
+  "item.trueoneabove.flarial": "Flarial",
+  "item.trueoneabove.atlas": "Atlas",
+  "itemGroup.trueoneabove": "TheTrueOneAbove",
+  "effect.trueoneabove.authority": "Divine Authority",
+  "biome.trueoneabove.jayrsky_horizon": "Atlas Horizon",
+  "dimension.trueoneabove.jayrsky": "JayRSky"
 }

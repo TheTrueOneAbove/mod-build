@@ -1036,4 +1036,107 @@ public final class Fx {
             }
         }
     }
+
+    // ---------------------------------------------------------------- borrowed authority (Flarial / Atlas)
+
+    private static final float[] FL_A = {1.00f, 0.55f, 0.15f}, FL_B = {1.00f, 0.22f, 0.62f};
+    private static final float[] AT_A = {0.30f, 0.85f, 1.00f}, AT_B = {0.48f, 0.36f, 1.00f};
+
+    private static float[] colA(int kind) { return kind == 0 ? FL_A : kind == 1 ? AT_A : GOLD; }
+
+    private static float[] colB(int kind) { return kind == 0 ? FL_B : kind == 1 ? AT_B : WHITE; }
+
+    public static final int EMPOWER_TICKS = 60;
+
+    /** The moment of empowerment: a beam slams down, light spirals in, then bursts out in rings and rays. */
+    public static void drawEmpower(PoseStack ps, MultiBufferSource.BufferSource buf, Camera cam,
+                                   double px, double py, double pz, float age, int kind) {
+        if (age < 0f || age > EMPOWER_TICKS) return;
+        camBasis(cam);
+        Vec3 c = cam.getPosition();
+        float x0 = (float) (px - c.x), y0 = (float) (py - c.y), z0 = (float) (pz - c.z);
+        if (x0 * x0 + y0 * y0 + z0 * z0 > 140f * 140f) return;
+        int ql = qi();
+        float[] A = colA(kind), Bc = colB(kind);
+        float out = 1f - smooth((age - 40f) / 20f);
+        VertexConsumer vc = buf.getBuffer(FxRenderTypes.GLOW);
+        ps.pushPose();
+        ps.translate(x0, y0, z0);
+        Matrix4f m = ps.last().pose();
+
+        // beam from the heavens
+        if (age < 22f) {
+            float t = age / 22f;
+            float r = Mth.lerp(easeOutCubic(t), 2.4f, 0.35f);
+            float a = (1f - t) * 0.9f;
+            column(vc, m, r, seg(18), 0f, 80f, A, a * 0.55f, 0f);
+            column(vc, m, r * 0.4f, seg(12), 0f, 80f, WHITE, a, 0f);
+        }
+        // light spiralling in
+        if (age < 24f) {
+            int strands = ql == 0 ? 2 : (ql == 1 ? 3 : 5);
+            int pts = ql == 0 ? 12 : 20;
+            float pull = easeOutCubic(age / 24f);
+            for (int s = 0; s < strands; s++) {
+                float ppx = 0, ppy = 0, ppz = 0;
+                for (int k = 0; k <= pts; k++) {
+                    float f = k / (float) pts;
+                    float rad = Mth.lerp(pull, 3.2f, 0.3f) * (0.4f + 0.6f * f);
+                    float ang = age * 0.35f + s * Mth.TWO_PI / strands + f * 4f;
+                    float x = Mth.cos(ang) * rad, z = Mth.sin(ang) * rad, y = 0.2f + f * 2.6f;
+                    if (k > 0) {
+                        float ta = (1f - pull * 0.6f) * Mth.sin(f * Mth.PI) * 0.9f;
+                        ribbon(vc, m, ppx, ppy, ppz, x, y, z, 0.06f, 0.06f, A, ta, Bc, ta);
+                    }
+                    ppx = x; ppy = y; ppz = z;
+                }
+            }
+        }
+        // burst
+        if (age > 14f) {
+            float t = (age - 14f) / 30f;
+            if (t < 1f) {
+                float e = easeOutCubic(t);
+                ringAxes(vc, m, 0f, 0.08f, 0f, 1, 0, 0, 0, 0, 1, 12f * e - 0.8f, 12f * e + 0.4f, seg(56), 0f,
+                        A, 0f, WHITE, (1f - t) * 0.9f);
+                if (ql > 0) {
+                    ringAxes(vc, m, 0f, 1.1f, 0f, rx, ry, rz, ux, uy, uz, 6f * e, 6f * e + 0.5f, seg(48), 0f,
+                            WHITE, (1f - t) * 0.8f, Bc, 0f);
+                    sphere(vc, m, 0f, 1.1f, 0f, 0.5f + 3.5f * e, Bc[0], Bc[1], Bc[2], (1f - t) * 0.25f);
+                }
+            }
+            float g = smooth((age - 14f) / 6f) * out;
+            sunburst(vc, m, lx * 0.6f, 1.1f + ly * 0.6f, lz * 0.6f, ql == 0 ? 10 : (ql == 1 ? 16 : 24),
+                    0.5f, 2f + 5f * easeOutCubic((age - 14f) / 20f), age * 0.03f, A, 0.45f * g);
+            float spin = age * 0.09f;
+            ringAxes(vc, m, 0f, 1.1f, 0f, 1, 0, 0, 0, Mth.cos(spin), Mth.sin(spin), 1.6f, 1.72f, seg(40), 0f, WHITE, g, A, g);
+            if (ql > 0) ringAxes(vc, m, 0f, 1.1f, 0f, 0, 0, 1, Mth.cos(spin * 0.8f), Mth.sin(spin * 0.8f), 0,
+                    1.9f, 2.0f, seg(40), 0f, WHITE, g * 0.8f, Bc, g * 0.8f);
+        }
+        ps.popPose();
+    }
+
+    /** Subtle ever-present aura on anyone holding borrowed authority. */
+    public static void drawAura(PoseStack ps, MultiBufferSource.BufferSource buf, Camera cam,
+                                double px, double py, double pz, float t, int kind, float fade) {
+        camBasis(cam);
+        Vec3 c = cam.getPosition();
+        float x0 = (float) (px - c.x), y0 = (float) (py - c.y), z0 = (float) (pz - c.z);
+        if (x0 * x0 + y0 * y0 + z0 * z0 > 64f * 64f || fade < 0.01f) return;
+        int ql = qi();
+        float[] A = colA(kind), Bc = colB(kind);
+        VertexConsumer vc = buf.getBuffer(FxRenderTypes.GLOW);
+        Matrix4f m = ps.last().pose();
+        float pulse = 0.75f + 0.25f * Mth.sin(t * 0.15f);
+        ringAxes(vc, m, x0, y0 + 0.05f, z0, 1, 0, 0, 0, 0, 1, 0.75f, 1.0f, seg(32), t * 0.05f, WHITE, 0.7f * fade * pulse, A, 0f);
+        ringAxes(vc, m, x0, y0 + 0.05f, z0, 1, 0, 0, 0, 0, 1, 0f, 0.8f, seg(24), 0f, A, 0.18f * fade, A, 0f);
+        int sparks = ql == 0 ? 2 : (ql == 1 ? 3 : 5);
+        for (int i = 0; i < sparks; i++) {
+            float a = t * 0.12f + i * Mth.TWO_PI / sparks;
+            float sy = y0 + 0.3f + 1.5f * (0.5f + 0.5f * Mth.sin(t * 0.07f + i * 1.7f));
+            ringAxes(vc, m, x0 + Mth.cos(a) * 0.85f, sy, z0 + Mth.sin(a) * 0.85f, rx, ry, rz, ux, uy, uz,
+                    0f, 0.14f, 6, 0f, WHITE, 0.9f * fade, Bc, 0f);
+        }
+        if (ql > 1) columnAt(vc, m, x0, z0, 0.55f, 16, y0, y0 + 2.4f, A, 0.12f * fade * pulse, 0f);
+    }
 }

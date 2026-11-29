@@ -10,6 +10,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.portal.PortalInfo;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.common.util.ITeleporter;
@@ -84,7 +85,8 @@ public final class Wonderland {
             }
         }
         List<ServerLevel> c = candidates(server);
-        return c.isEmpty() ? null : c.get(RNG.nextInt(c.size()));
+        // Without wonderland.jar, rifts lead to JayRSky instead.
+        return c.isEmpty() ? server.getLevel(ModContent.JAYRSKY) : c.get(RNG.nextInt(c.size()));
     }
 
     public static boolean isWonderland(Level level) {
@@ -92,16 +94,24 @@ public final class Wonderland {
     }
 
     /** Where a hole opened in {@code level} leads: out of wonderland back to the overworld, otherwise into it. */
+    /** Wonderland dimensions and JayRSky: rifts opened inside them can lead home. */
+    public static boolean isOtherworld(Level level) {
+        return isWonderland(level) || ModContent.isJayRSky(level);
+    }
+
     public static ServerLevel destinationFor(ServerLevel level, UUID who) {
-        if (isWonderland(level)) return level.getServer().overworld();
-        return pick(level.getServer(), who);
+        ServerLevel p = pick(level.getServer(), who);
+        boolean same = p != null && (p == level || (isWonderland(level) && isWonderland(p)));
+        // Already where the rift would lead: it leads home instead.
+        if (isOtherworld(level) && (p == null || same)) return level.getServer().overworld();
+        return same ? null : p;
     }
 
     /** Moves the entity to {@code dest}. Returns true if it actually went. */
     public static boolean send(Entity e, ServerLevel dest) {
         if (dest == null || !e.isAlive() || e.level() == dest) return false;
         double x = e.getX(), z = e.getZ();
-        if (e instanceof ServerPlayer p && isWonderland(p.level()) && !isWonderland(dest)) {
+        if (e instanceof ServerPlayer p && isOtherworld(p.level()) && !isOtherworld(dest)) {
             // Leaving wonderland: go back to the player's bed/spawn, not the same coordinates.
             BlockPos home = p.getRespawnPosition();
             if (home == null) home = dest.getSharedSpawnPos();
@@ -112,9 +122,9 @@ public final class Wonderland {
         if (e instanceof ServerPlayer sp) {
             sp.stopRiding();
             sp.teleportTo(dest, spot.x, spot.y, spot.z, sp.getYRot(), sp.getXRot());
-            sp.sendSystemMessage(Component.literal(isWonderland(dest)
-                    ? "§8§oReality gave way beneath you..."
-                    : "§7§oThe rift carried you home."));
+            sp.sendSystemMessage(Component.literal(ModContent.isJayRSky(dest)
+                    ? "§b§oThe horizon of JayRSky opens beneath you..."
+                    : isWonderland(dest) ? "§8§oReality gave way beneath you..." : "§7§oThe rift carried you home."));
             return true;
         }
         if (!e.canChangeDimensions()) return false;
@@ -141,9 +151,31 @@ public final class Wonderland {
                 return new Vec3(bx + 0.5D, y, bz + 0.5D);
             }
         }
+        if (ModContent.isJayRSky(dest)) return platform(dest, (int) Math.floor(x), (int) Math.floor(z));
         BlockPos s = dest.getSharedSpawnPos();
         return new Vec3(s.getX() + 0.5D, Math.max(s.getY(), dest.getMinBuildHeight() + 2), s.getZ() + 0.5D);
     }
+
+    /** JayRSky is mostly open sky: if no island is under the arrival point, build a small glass landing pad. */
+    private static Vec3 platform(ServerLevel dest, int bx, int bz) {
+        int y = 110;
+        BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos();
+        for (int dx = -3; dx <= 3; dx++) {
+            for (int dz = -3; dz <= 3; dz++) {
+                if (Math.abs(dx) == 3 && Math.abs(dz) == 3) continue;
+                p.set(bx + dx, y, bz + dz);
+                if (!dest.getBlockState(p).isAir()) continue;
+                boolean center = dx == 0 && dz == 0;
+                boolean rim = Math.abs(dx) == 3 || Math.abs(dz) == 3;
+                dest.setBlockAndUpdate(p, (center ? Blocks.SEA_LANTERN
+                        : rim ? Blocks.CYAN_STAINED_GLASS : Blocks.LIGHT_BLUE_STAINED_GLASS).defaultBlockState());
+            }
+        }
+        return new Vec3(bx + 0.5D, y + 1, bz + 0.5D);
+    }
+
+    /** Used by the CI smoke test. */
+    public static Vec3 probe(ServerLevel level) { return findSpot(level, 0.5D, 0.5D); }
 
     private static boolean free(ServerLevel level, BlockPos pos) {
         return level.getBlockState(pos).getCollisionShape(level, pos).isEmpty()
