@@ -62,7 +62,17 @@ public class ServerEvents {
         if (event.phase != TickEvent.Phase.END || event.player.level().isClientSide) return;
         ServerPlayer player = (ServerPlayer) event.player;
         Powers.tick(player);
-        if (!TrueOneAboveMod.isChosen(player)) return;
+        if (!TrueOneAboveMod.isTheOne(player)) {
+            // Power of JayRSky: a watered-down TheTrueOneAbove.
+            if (Powers.hasAuthority(player)) {
+                keep(player, MobEffects.DAMAGE_BOOST, 100, 40, 1);
+                keep(player, MobEffects.DAMAGE_RESISTANCE, 100, 40, 1);
+                keep(player, MobEffects.MOVEMENT_SPEED, 100, 40, 0);
+                keep(player, MobEffects.REGENERATION, 100, 40, 0);
+                keep(player, MobEffects.JUMP, 100, 40, 0);
+            }
+            return;
+        }
 
         keep(player, MobEffects.DAMAGE_BOOST, 100, 40, 254);
         keep(player, MobEffects.DAMAGE_RESISTANCE, 100, 40, 254);
@@ -93,7 +103,7 @@ public class ServerEvents {
 
     @SubscribeEvent
     public void onPlayerHurt(LivingAttackEvent event) {
-        if (event.getEntity() instanceof Player p && TrueOneAboveMod.isChosen(p)) {
+        if (event.getEntity() instanceof Player p && TrueOneAboveMod.isTheOne(p)) {
             event.setCanceled(true);
         }
     }
@@ -104,7 +114,7 @@ public class ServerEvents {
         if (!message.equalsIgnoreCase("Let there be light")) return;
 
         ServerPlayer player = event.getPlayer();
-        if (!TrueOneAboveMod.isChosen(player)) return;
+        if (!TrueOneAboveMod.isTheOne(player)) return;
         freezeTicks = LIGHT_TICKS;
         creativeTimers.put(player.getUUID(), LIGHT_TICKS);
         player.setGameMode(GameType.CREATIVE);

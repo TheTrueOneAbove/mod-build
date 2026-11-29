@@ -16,7 +16,10 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
-/** Borrowed authority: a Flarial or Atlas item gives anyone TheTrueOneAbove's powers for one minute. */
+/**
+ * The Power of JayRSky: a Flarial or Atlas item gives anyone a watered-down TheTrueOneAbove for one minute
+ * (a lesser reality break that leads to JayRSky, plus Strength II, Resistance II, Speed, Regeneration, Jump Boost).
+ */
 public final class Powers {
     public static final int DURATION = 1200;
 
@@ -49,7 +52,7 @@ public final class Powers {
         TrueOneAboveMod.PACKET_HANDLER.send(PacketDistributor.TRACKING_ENTITY_AND_SELF.with(() -> sp),
                 new Packets.Empower(sp.getUUID(), kind, DURATION));
         if (!TrueOneAboveMod.isTheOne(sp)) {
-            sp.sendSystemMessage(Component.literal("§e§oYou borrow the authority of §f§lTheTrueOneAbove§r§e§o for one minute."));
+            sp.sendSystemMessage(Component.literal("§b§oThe Power of JayRSky flows through you for one minute."));
         }
     }
 
@@ -65,15 +68,18 @@ public final class Powers {
         strip(sp, MobEffects.DAMAGE_RESISTANCE);
         strip(sp, MobEffects.REGENERATION);
         strip(sp, MobEffects.SATURATION);
+        strip(sp, MobEffects.MOVEMENT_SPEED);
+        strip(sp, MobEffects.JUMP);
         MobEffectInstance nv = sp.getEffect(MobEffects.NIGHT_VISION);
         if (nv != null && !nv.isVisible()) sp.removeEffect(MobEffects.NIGHT_VISION);
         sound(sp, SoundEvents.BEACON_DEACTIVATE, 1.5F, 1.0F);
-        sp.sendSystemMessage(Component.literal("§7§oThe borrowed authority fades..."));
+        sp.sendSystemMessage(Component.literal("§7§oThe Power of JayRSky fades..."));
     }
 
     private static void strip(ServerPlayer sp, MobEffect e) {
         MobEffectInstance i = sp.getEffect(e);
-        if (i != null && i.getAmplifier() >= 254) sp.removeEffect(e);
+        // Only remove the hidden ones this mod applied, never a potion the player drank.
+        if (i != null && !i.isVisible()) sp.removeEffect(e);
     }
 
     /** A holder logged back in: tell them and everyone around them. */

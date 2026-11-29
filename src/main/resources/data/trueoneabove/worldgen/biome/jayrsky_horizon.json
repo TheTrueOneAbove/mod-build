@@ -3,12 +3,12 @@
   "temperature": 0.8,
   "downfall": 0.4,
   "effects": {
-    "sky_color": 16752268,
-    "fog_color": 16752268,
-    "water_color": 4182271,
+    "sky_color": 3046312,
+    "fog_color": 3046312,
+    "water_color": 5220576,
     "water_fog_color": 1851258,
-    "grass_color": 7332788,
-    "foliage_color": 9429247,
+    "grass_color": 5228992,
+    "foliage_color": 7311334,
     "particle": {
       "options": {
         "type": "minecraft:end_rod"

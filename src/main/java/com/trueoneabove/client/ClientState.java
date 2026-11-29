@@ -52,6 +52,19 @@ public final class ClientState {
     public static int arrivalStart = -1000;
     public static String arrivalName = "";
     public static int arrivalKind;
+    public static boolean arrivalSovereign;
+
+    /** Entities being spaghettified into a rift, by entity id. */
+    public static final Map<Integer, Spag> SPAG = new HashMap<>();
+
+    public static final class Spag {
+        public final double x, y, z;
+        public final int start, ticks;
+
+        public Spag(double x, double y, double z, int start, int ticks) {
+            this.x = x; this.y = y; this.z = z; this.start = start; this.ticks = ticks;
+        }
+    }
     public static net.minecraft.resources.ResourceKey<net.minecraft.world.level.Level> lastDim;
 
     public static final class Empower {
@@ -84,11 +97,16 @@ public final class ClientState {
         public final double x, y, z;
         public final int start;
         public final UUID puncher;
-        /** Ground cracks, relative to the hole: x0,y0,z0,x1,y1,z1, dist0, dist1, width. Null if no ground nearby. */
-        public float[][] gcracks;
+        /** Lesser rift (Power of JayRSky): smaller, shorter-lived. */
+        public final boolean lesser;
+        public final int life;
+        public final float scale;
 
-        Hole(double x, double y, double z, int start, UUID puncher) {
+        Hole(double x, double y, double z, int start, UUID puncher, boolean lesser) {
             this.x = x; this.y = y; this.z = z; this.start = start; this.puncher = puncher;
+            this.lesser = lesser;
+            this.life = lesser ? 60 : 100;
+            this.scale = lesser ? 0.62f : 1f;
         }
     }
 
@@ -125,7 +143,7 @@ public final class ClientState {
                 if (t < DOMAIN_POSE_TICKS) return true;
                 continue;
             }
-            if (TrueOneAboveMod.isChosen(mc.player)) continue;
+            if (TrueOneAboveMod.isTheOne(mc.player)) continue;
             if (mc.player.position().distanceTo(new Vec3(d.x, d.y, d.z)) < Fx.waveRadius(t) - 1f) return true;
         }
         return false;
@@ -135,8 +153,8 @@ public final class ClientState {
         ASCENSIONS.put(id, new Ascension(tick, duration));
     }
 
-    public static Hole addHole(double x, double y, double z, UUID puncher) {
-        Hole h = new Hole(x, y, z, tick, puncher);
+    public static Hole addHole(double x, double y, double z, UUID puncher, boolean lesser) {
+        Hole h = new Hole(x, y, z, tick, puncher, lesser);
         HOLES.add(h);
         if (HOLES.size() > 4) HOLES.remove(0);
         return h;
@@ -167,6 +185,7 @@ public final class ClientState {
         HOLES.clear();
         DOMAINS.clear();
         EMPOWERS.clear();
+        SPAG.clear();
         AURA_KIND.clear();
         auraCount = 0;
         com.trueoneabove.Powers.REMOTE.clear();
