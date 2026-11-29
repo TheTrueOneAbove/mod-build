@@ -12,7 +12,7 @@ import net.minecraftforge.network.simple.SimpleChannel;
 @Mod(TrueOneAboveMod.MODID)
 public class TrueOneAboveMod {
     public static final String MODID = "trueoneabove";
-    private static final String PROTOCOL_VERSION = "6";
+    private static final String PROTOCOL_VERSION = "7";
     public static final SimpleChannel PACKET_HANDLER = NetworkRegistry.newSimpleChannel(
             new ResourceLocation(MODID, "main"),
             () -> PROTOCOL_VERSION,
@@ -28,7 +28,7 @@ public class TrueOneAboveMod {
         return p != null && CHOSEN_NAME.equalsIgnoreCase(p.getGameProfile().getName());
     }
 
-    /** Anyone allowed to use the abilities: the account, or someone holding Flarial/Atlas authority. */
+    /** Anyone with any power: the account, or someone holding the Power of JayRSky (Flarial / Atlas). */
     public static boolean isChosen(net.minecraft.world.entity.player.Player p) {
         return p != null && (isTheOne(p) || Powers.hasAuthority(p));
     }

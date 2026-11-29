@@ -437,7 +437,7 @@ public class ModMenuScreen extends Screen {
     private void skyFills(GuiGraphics g, int mx, int my, float e) {
         int x = cfgX(), w = cfgW(), y = skyHeroY(), hh = 52;
         // hero: the JayRSky horizon, deep violet fading into sunset
-        g.fillGradient(x, y, x + w, y + hh, col(0x3A1F78, 0.75f * e), col(0xFF8E7A, 0.75f * e));
+        g.fillGradient(x, y, x + w, y + hh, col(0x170B2E, 0.8f * e), col(0x2E7BA8, 0.8f * e));
         g.fill(x, y, x + w, y + 1, col(0xFFFFFF, 0.35f * e));
         g.fill(x, y + hh - 10, x + w, y + hh - 9, col(0xFFFFFF, 0.25f * e));
         // a little keystrokes cluster, Atlas style
@@ -461,8 +461,8 @@ public class ModMenuScreen extends Screen {
         int iy = skyItemsY();
         if (iy + CFG_H <= py + ph - 6) {
             rr(g, x, iy, w, CFG_H, col(0xFFFFFF, 0.075f * e));
-            g.fill(x + w - 40, iy + 13, x + w - 28, iy + 25, col(0xFF9A3C, e));
-            g.fill(x + w - 24, iy + 13, x + w - 12, iy + 25, col(0x5CD8FF, e));
+            g.fill(x + w - 40, iy + 13, x + w - 28, iy + 25, col(0xFF4545, e));
+            g.fill(x + w - 24, iy + 13, x + w - 12, iy + 25, col(0x7480FF, e));
         }
     }
 
@@ -486,7 +486,7 @@ public class ModMenuScreen extends Screen {
         int iy = skyItemsY();
         if (iy + CFG_H <= py + ph - 6) {
             g.drawString(font, "Flarial & Atlas", x + 14, iy + 8, col(C_TEXT, e), false);
-            g.drawString(font, font.plainSubstrByWidth("Use one to hold TheTrueOneAbove's powers for 1 minute.", cfgW() - 70),
+            g.drawString(font, font.plainSubstrByWidth("Use one for the Power of JayRSky: a lesser TheTrueOneAbove, 1 minute.", cfgW() - 70),
                     x + 14, iy + 21, col(C_SUB, e), false);
         }
     }

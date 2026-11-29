@@ -10,16 +10,21 @@ import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.blaze3d.vertex.VertexBuffer;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import net.minecraft.client.renderer.GameRenderer;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import org.joml.Matrix4f;
 
 /**
- * JayRSky's sky, themed on Atlas Client: a sunset "Horizon" gradient, a slowly turning wireframe globe,
+ * JayRSky's sky, themed on Atlas Client: a deep teal-and-indigo gradient behind the JayRSky emblem (the striped
+ * circle, slowly turning), a wireframe globe,
  * aurora curtains, a keystrokes/CPS HUD panel, a chunk-border grid in the void below and the JAYRSKY title.
  * The gradient, stars and grid never change, so they live in one GPU buffer; only ~700 quads are rebuilt a frame.
  */
 public final class JayRSkyRenderer {
     private JayRSkyRenderer() {}
+
+    private static final ResourceLocation EMBLEM = new ResourceLocation("trueoneabove", "textures/environment/jayrsky_circle.png");
+    private static final float EMBLEM_YAW = 200f, EMBLEM_EL = 24f, EMBLEM_SIZE = 30f;
 
     private static VertexBuffer statik;
     private static int statikQuality = -1;
@@ -133,8 +138,8 @@ public final class JayRSkyRenderer {
 
     private static final float[] EL = {-90f, -25f, -4f, 2f, 9f, 22f, 45f, 90f};
     private static final float[][] COL = {
-            {0.07f, 0.04f, 0.18f}, {0.30f, 0.10f, 0.42f}, {1.00f, 0.62f, 0.55f}, {1.00f, 0.62f, 0.55f},
-            {1.00f, 0.50f, 0.38f}, {0.86f, 0.34f, 0.58f}, {0.32f, 0.20f, 0.62f}, {0.04f, 0.05f, 0.20f}};
+            {0.03f, 0.02f, 0.08f}, {0.09f, 0.05f, 0.20f}, {0.18f, 0.48f, 0.66f}, {0.18f, 0.48f, 0.66f},
+            {0.15f, 0.58f, 0.68f}, {0.24f, 0.40f, 0.78f}, {0.11f, 0.07f, 0.28f}, {0.05f, 0.03f, 0.13f}};
     private static final float[] SC = new float[3];
 
     private static void skyCol(float elev) {
@@ -211,11 +216,6 @@ public final class JayRSkyRenderer {
 
     /** Opaque-ish things: the sun's disc and the keystrokes panel. */
     private static void alphaPass(float t, int q) {
-        dir(200f, 6.5f);
-        basis();
-        glow(94f, 0f, 6.5f, 24, 1f, 0.93f, 0.78f, 1f);
-        rect(94f, -6.6f, -0.25f, 6.6f, 0.25f, 1f, 0.75f, 0.55f, 0.6f);
-
         // keystrokes + CPS, the Atlas Client HUD, floating in the sky
         dir(32f, 21f);
         basis();
@@ -237,7 +237,7 @@ public final class JayRSkyRenderer {
 
     private static void panelKey(float dist, float u, float v, float w, float h, float press, String label, float px) {
         float x0 = u - w / 2f, x1 = u + w / 2f, y0 = v - h / 2f, y1 = v + h / 2f, b = 0.28f;
-        rect(dist, x0, y0, x1, y1, 0.05f + 0.30f * press, 0.07f + 0.75f * press, 0.14f + 0.86f * press, 0.55f + 0.3f * press);
+        rect(dist, x0, y0, x1, y1, 0.04f + 0.42f * press, 0.03f + 0.47f * press, 0.12f + 0.88f * press, 0.6f + 0.3f * press);
         rect(dist, x0, y1 - b, x1, y1, 1f, 1f, 1f, 0.7f);
         rect(dist, x0, y0, x1, y0 + b, 1f, 1f, 1f, 0.35f);
         rect(dist, x0, y0 + b, x0 + b, y1 - b, 1f, 1f, 1f, 0.5f);
@@ -247,20 +247,40 @@ public final class JayRSkyRenderer {
     }
 
     /** Additive light: sun glow, aurora, the Atlas globe, the title. */
-    private static void addPass(float t, int q) {
-        dir(200f, 6.5f);
+    /** Teal halo behind the emblem and a glowing horizon line beneath it. */
+    private static void emblemGlow(float t, int q) {
+        dir(EMBLEM_YAW, EMBLEM_EL);
         basis();
-        glow(95f, 5f, 26f, 28, 1f, 0.62f, 0.35f, 0.55f);
-        glow(95f, 0f, 48f, 28, 1f, 0.45f, 0.45f, 0.22f);
-        // horizon streak: brightest at the sun, fading sideways
+        float pulse = 0.85f + 0.15f * Mth.sin(t * 0.04f);
+        glow(101f, EMBLEM_SIZE * 0.8f, EMBLEM_SIZE * 1.55f, 32, 0.15f, 0.65f, 0.72f, 0.45f * pulse);
+        if (q > 0) glow(101f, EMBLEM_SIZE, EMBLEM_SIZE * 2.4f, 32, 0.32f, 0.45f, 0.85f, 0.18f * pulse);
+        dir(EMBLEM_YAW, 0.5f);
+        basis();
         float cx = D[0] * 95f, cy = D[1] * 95f, cz = D[2] * 95f;
         for (int side = -1; side <= 1; side += 2) {
-            float ex = cx + RT[0] * 70f * side, ez = cz + RT[2] * 70f * side;
-            v(cx, cy - 0.7f, cz, 1f, 0.8f, 0.55f, 0.55f);
-            v(cx, cy + 0.7f, cz, 1f, 0.8f, 0.55f, 0.55f);
-            v(ex, cy + 0.2f, ez, 1f, 0.8f, 0.55f, 0f);
-            v(ex, cy - 0.2f, ez, 1f, 0.8f, 0.55f, 0f);
+            float ex = cx + RT[0] * 80f * side, ez = cz + RT[2] * 80f * side;
+            v(cx, cy - 0.6f, cz, 0.35f, 0.85f, 0.95f, 0.5f);
+            v(cx, cy + 0.6f, cz, 0.35f, 0.85f, 0.95f, 0.5f);
+            v(ex, cy + 0.2f, ez, 0.35f, 0.85f, 0.95f, 0f);
+            v(ex, cy - 0.2f, ez, 0.35f, 0.85f, 0.95f, 0f);
         }
+    }
+
+    /** The JayRSky emblem, slowly turning. */
+    private static void emblem(float t) {
+        dir(EMBLEM_YAW, EMBLEM_EL);
+        basis();
+        float a = t * 0.0012f, co = Mth.cos(a) * EMBLEM_SIZE, si = Mth.sin(a) * EMBLEM_SIZE;
+        float cx = D[0] * 100f, cy = D[1] * 100f, cz = D[2] * 100f;
+        float[][] corner = {{-1, -1, 0, 1}, {1, -1, 1, 1}, {1, 1, 1, 0}, {-1, 1, 0, 0}};
+        for (float[] cn : corner) {
+            float u = cn[0] * co - cn[1] * si, w = cn[0] * si + cn[1] * co;
+            B.vertex(M, cx + RT[0] * u + UP[0] * w, cy + RT[1] * u + UP[1] * w, cz + RT[2] * u + UP[2] * w)
+                    .uv(cn[2], cn[3]).color(1f, 1f, 1f, 1f).endVertex();
+        }
+    }
+
+    private static void addPass(float t, int q) {
 
         // aurora curtains
         int bands = q == 0 ? 1 : (q == 1 ? 2 : 3);
@@ -278,7 +298,7 @@ public final class JayRSkyRenderer {
                 dir(yaw, el + h);
                 float tx = D[0] * 92f, ty = D[1] * 92f, tz = D[2] * 92f;
                 float a = 0.30f * Mth.sin(f * Mth.PI) * (0.65f + 0.35f * Mth.sin(t * 0.03f + f * 20f + bnd));
-                float cr = Mth.lerp(f, 0.25f, 0.95f), cg = Mth.lerp(f, 1f, 0.35f), cb = 1f;
+                float cr = Mth.lerp(f, 0.13f, 0.40f), cg = Mth.lerp(f, 0.75f, 0.45f), cb = Mth.lerp(f, 0.75f, 0.95f);
                 if (i > 0) {
                     v(px, py, pz, pr, pg, pb, pa);
                     v(bx, by, bz, cr, cg, cb, a);
@@ -315,8 +335,8 @@ public final class JayRSkyRenderer {
         dir(105f, 15f);
         basis();
         float pulse = 0.75f + 0.25f * Mth.sin(t * 0.05f);
-        text(104f, "JAYRSKY", 0f, 0f, 1.55f, 0.55f, 0.9f, 1f, 0.85f * pulse);
-        if (q > 0) text(104.5f, "JAYRSKY", 0.25f, -0.25f, 1.55f, 1f, 0.35f, 0.75f, 0.35f * pulse);
+        text(104f, "JAYRSKY", 0f, 0f, 1.55f, 0.35f, 0.85f, 0.95f, 0.85f * pulse);
+        if (q > 0) text(104.5f, "JAYRSKY", 0.25f, -0.25f, 1.55f, 0.45f, 0.45f, 1f, 0.4f * pulse);
     }
 
     /** Thin ring around (cx,cy,cz) in the plane of axes A and B, always facing the viewer at the origin. */
@@ -356,9 +376,22 @@ public final class JayRSkyRenderer {
         statik.drawWithShader(pose, projection, GameRenderer.getPositionColorShader());
         VertexBuffer.unbind();
 
-        RenderSystem.setShader(GameRenderer::getPositionColorShader);
         B = Tesselator.getInstance().getBuilder();
         M = pose;
+        RenderSystem.setShader(GameRenderer::getPositionColorShader);
+        RenderSystem.blendFunc(GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE);
+        B.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
+        emblemGlow(t, q);
+        BufferUploader.drawWithShader(B.end());
+
+        RenderSystem.defaultBlendFunc();
+        RenderSystem.setShader(GameRenderer::getPositionTexColorShader);
+        RenderSystem.setShaderTexture(0, EMBLEM);
+        B.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
+        emblem(t);
+        BufferUploader.drawWithShader(B.end());
+
+        RenderSystem.setShader(GameRenderer::getPositionColorShader);
         B.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
         alphaPass(t, q);
         BufferUploader.drawWithShader(B.end());

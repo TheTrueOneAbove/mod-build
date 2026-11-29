@@ -24,7 +24,7 @@ import org.jetbrains.annotations.Nullable;
 import java.util.List;
 import java.util.function.Consumer;
 
-/** Flarial / Atlas: hold use to channel, then gain TheTrueOneAbove's powers for one minute. */
+/** Flarial / Atlas: hold use to channel, then hold the Power of JayRSky for one minute. */
 public class PowerItem extends Item {
     public static final int FLARIAL = 0, ATLAS = 1;
     public static final int USE_TICKS = 32;
@@ -88,10 +88,11 @@ public class PowerItem extends Item {
 
     @Override
     public void appendHoverText(ItemStack stack, @Nullable Level level, List<Component> tip, TooltipFlag flag) {
-        tip.add(Component.literal(kind == FLARIAL ? "§6A shard of Flarial's light" : "§bThe weight of Atlas' sky"));
-        tip.add(Component.literal("§7Hold use to channel it. Grants the powers of"));
-        tip.add(Component.literal("§f§lTheTrueOneAbove§r§7 for §e1 minute§7."));
-        tip.add(Component.literal("§8Right Shift  ·  Crouch + Right Shift  ·  \"Let there be light\""));
+        tip.add(Component.literal(kind == FLARIAL ? "§cA shard of Flarial" : "§9The weight of Atlas"));
+        tip.add(Component.literal("§7Hold use to channel it. Grants the §bPower of JayRSky§7"));
+        tip.add(Component.literal("§7for §e1 minute§7: a lesser TheTrueOneAbove."));
+        tip.add(Component.literal("§8Right Shift: a lesser rift that leads to JayRSky"));
+        tip.add(Component.literal("§8Strength II · Resistance II · Speed · Regeneration · Jump"));
     }
 
     @Override

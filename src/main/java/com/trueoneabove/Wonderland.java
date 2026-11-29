@@ -94,6 +94,12 @@ public final class Wonderland {
     }
 
     /** Where a hole opened in {@code level} leads: out of wonderland back to the overworld, otherwise into it. */
+    /** Lesser rifts (Power of JayRSky) always lead to JayRSky, or home when opened inside it. */
+    public static ServerLevel jayrskyFor(ServerLevel level) {
+        if (ModContent.isJayRSky(level)) return level.getServer().overworld();
+        return level.getServer().getLevel(ModContent.JAYRSKY);
+    }
+
     /** Wonderland dimensions and JayRSky: rifts opened inside them can lead home. */
     public static boolean isOtherworld(Level level) {
         return isWonderland(level) || ModContent.isJayRSky(level);

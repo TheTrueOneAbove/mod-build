@@ -497,6 +497,8 @@ public final class Fx {
 
     public static void drawHole(PoseStack ps, MultiBufferSource.BufferSource buf, Camera cam,
                                 ClientState.Hole h, float age, Vec3 puncher) {
+        // Timings below are written for a 100-tick rift; lesser rifts play the same animation faster.
+        age = age * 100f / h.life;
         final float life = 100f;
         if (age < 0f || age > life + 2f) return;
 
@@ -521,6 +523,8 @@ public final class Fx {
 
         ps.pushPose();
         ps.translate(hx, hy, hz);
+        float sc = h.scale;
+        if (sc != 1f) ps.scale(sc, sc, sc);
         Matrix4f m = ps.last().pose();
 
         // 1. black event horizon
@@ -613,7 +617,7 @@ public final class Fx {
 
         // 6. the punch: a bolt from the fist into the wound
         if (puncher != null && age < 9f) {
-            float bx = (float) (puncher.x - h.x), by = (float) (puncher.y - h.y), bz = (float) (puncher.z - h.z);
+            float bx = (float) (puncher.x - h.x) / sc, by = (float) (puncher.y - h.y) / sc, bz = (float) (puncher.z - h.z) / sc;
             bolt(add, m, bx, by, bz, 0f, 0f, 0f, ql == 0 ? 5 : 9, 0.45f,
                     h.start * 7 + (int) (age * 2f), 0.05f, MAGENTA, (1f - age / 9f));
         }
@@ -666,30 +670,6 @@ public final class Fx {
             float gr = easeOutCubic(age / 30f);
             sunburst(add, m, lx * 0.9f, ly * 0.9f, lz * 0.9f, ql == 1 ? 12 : 22, R * 1.2f, (4f + 9f * gr) * (R / rmax),
                     age * 0.012f, MAGENTA, 0.30f * fade * intro);
-        }
-
-        // 10. cracks across the ground beneath the rift, pulsing with energy flowing into it
-        float[][] gc = h.gcracks;
-        if (gc != null && gc.length > 0) {
-            float greach = easeOutCubic(age / 26f) * 13f;
-            float gfade = 1f - smooth((age - 80f) / 20f);
-            int step = ql == 0 ? 2 : 1;
-            for (int i = 0; i < gc.length; i += step) {
-                float[] sg = gc[i];
-                float d0 = sg[6];
-                if (d0 >= greach) continue;
-                float t = sg[7] > greach ? (greach - d0) / (sg[7] - d0) : 1f;
-                float x0 = sg[0], y0 = sg[1] + 0.04f, z0 = sg[2];
-                float x1 = x0 + (sg[3] - x0) * t, y1 = y0 + (sg[4] + 0.04f - y0) * t, z1 = z0 + (sg[5] - z0) * t;
-                float w = sg[8];
-                float pulse = 0.65f + 0.35f * Mth.sin(age * 0.45f - d0 * 0.9f);
-                float a = gfade * pulse;
-                groundRibbon(core, m, x0, y0, z0, x1, y1, z1, w * 1.9f, 0f, 0f, 0f, 1f);
-                if (ql > 0) groundRibbon(add, m, x0, y0 + 0.01f, z0, x1, y1 + 0.01f, z1, w * 3.2f,
-                        PURPLE[0], PURPLE[1], PURPLE[2], 0.35f * a);
-                groundRibbon(add, m, x0, y0 + 0.02f, z0, x1, y1 + 0.02f, z1, w * 0.9f,
-                        1f, 0.55f + 0.45f * pulse, 1f, 0.95f * a);
-            }
         }
 
         ps.popPose();
@@ -1039,8 +1019,8 @@ public final class Fx {
 
     // ---------------------------------------------------------------- borrowed authority (Flarial / Atlas)
 
-    private static final float[] FL_A = {1.00f, 0.55f, 0.15f}, FL_B = {1.00f, 0.22f, 0.62f};
-    private static final float[] AT_A = {0.30f, 0.85f, 1.00f}, AT_B = {0.48f, 0.36f, 1.00f};
+    private static final float[] FL_A = {1.00f, 0.27f, 0.27f}, FL_B = {0.85f, 0.10f, 0.22f};
+    private static final float[] AT_A = {0.45f, 0.52f, 1.00f}, AT_B = {0.30f, 0.80f, 1.00f};
 
     private static float[] colA(int kind) { return kind == 0 ? FL_A : kind == 1 ? AT_A : GOLD; }
 
@@ -1138,5 +1118,52 @@ public final class Fx {
                     0f, 0.14f, 6, 0f, WHITE, 0.9f * fade, Bc, 0f);
         }
         if (ql > 1) columnAt(vc, m, x0, z0, 0.55f, 16, y0, y0 + 2.4f, A, 0.12f * fade * pulse, 0f);
+    }
+
+    // ---------------------------------------------------------------- spaghettification
+
+    /**
+     * Light being torn off an entity as it is stretched into a rift: tapering streams from the body into the
+     * centre, twisting as they go. The body itself is stretched in ClientEvents.
+     */
+    public static void drawSpaghetti(PoseStack ps, MultiBufferSource.BufferSource buf, Camera cam,
+                                     double ex, double ey, double ez, double hx, double hy, double hz, float k, float size) {
+        camBasis(cam);
+        Vec3 c = cam.getPosition();
+        float x0 = (float) (ex - c.x), y0 = (float) (ey - c.y), z0 = (float) (ez - c.z);
+        float x1 = (float) (hx - c.x), y1 = (float) (hy - c.y), z1 = (float) (hz - c.z);
+        if (x0 * x0 + y0 * y0 + z0 * z0 > 96f * 96f) return;
+        int ql = qi();
+        VertexConsumer vc = buf.getBuffer(FxRenderTypes.GLOW);
+        Matrix4f m = ps.last().pose();
+        float dx = x1 - x0, dy = y1 - y0, dz = z1 - z0;
+        float len = Mth.sqrt(dx * dx + dy * dy + dz * dz) + 1e-4f;
+        // two axes perpendicular to the stream, for the twist
+        float px = dy * lz - dz * ly, py = dz * lx - dx * lz, pz = dx * ly - dy * lx;
+        float pl = Mth.sqrt(px * px + py * py + pz * pz) + 1e-4f;
+        px /= pl; py /= pl; pz /= pl;
+        float qx = (dy * pz - dz * py) / len, qy = (dz * px - dx * pz) / len, qz = (dx * py - dy * px) / len;
+        int strands = ql == 0 ? 2 : (ql == 1 ? 4 : 6);
+        int segs = ql == 0 ? 6 : 10;
+        float a = Mth.sin(Mth.PI * clamp01(k * 1.1f)) * 0.9f;
+        for (int s = 0; s < strands; s++) {
+            float ph = s * Mth.TWO_PI / strands + k * 9f;
+            float ppx = 0, ppy = 0, ppz = 0;
+            for (int i = 0; i <= segs; i++) {
+                float f = i / (float) segs;
+                float r = size * 0.45f * (1f - f) * (1f - 0.5f * k);
+                float an = ph + f * 5f;
+                float co = Mth.cos(an) * r, si = Mth.sin(an) * r;
+                float x = x0 + dx * f + px * co + qx * si;
+                float y = y0 + dy * f + py * co + qy * si;
+                float z = z0 + dz * f + pz * co + qz * si;
+                if (i > 0) {
+                    float w0 = 0.07f * size * (1f - (f - 1f / segs)), w1 = 0.07f * size * (1f - f);
+                    ribbon(vc, m, ppx, ppy, ppz, x, y, z, w0, w1, WHITE, a * (1f - f * 0.3f), MAGENTA, a * 0.8f);
+                }
+                ppx = x; ppy = y; ppz = z;
+            }
+        }
+        ringAxes(vc, m, x0, y0, z0, rx, ry, rz, ux, uy, uz, 0f, size * (0.6f + 0.6f * k), 10, 0f, MAGENTA, a * 0.35f, PURPLE, 0f);
     }
 }
