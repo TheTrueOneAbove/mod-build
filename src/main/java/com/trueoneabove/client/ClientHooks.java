@@ -39,6 +39,35 @@ public final class ClientHooks {
         }
     }
 
+    public static void onEmpower(UUID id, int kind, int ticks) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.level == null || mc.player == null) return;
+        boolean local = mc.player.getUUID().equals(id);
+        if (ticks <= 0) {
+            com.trueoneabove.Powers.REMOTE.remove(id);
+            ClientState.AURA_KIND.remove(id);
+            return;
+        }
+        com.trueoneabove.Powers.REMOTE.put(id, System.currentTimeMillis() + ticks * 50L);
+        if (kind >= 0 || !ClientState.AURA_KIND.containsKey(id)) ClientState.AURA_KIND.put(id, kind);
+        if (kind < 0) return;
+        ClientState.startEmpower(id, kind);
+        if (local) {
+            net.minecraft.world.item.Item item = kind == 0 ? com.trueoneabove.ModContent.FLARIAL.get() : com.trueoneabove.ModContent.ATLAS.get();
+            mc.gameRenderer.displayItemActivation(new net.minecraft.world.item.ItemStack(item));
+            ClientState.addShake(0.9f);
+            ClientState.fovKick += 14f;
+            if (kind == 0) ClientState.flash(0.8f, 1f, 0.62f, 0.3f); else ClientState.flash(0.8f, 0.45f, 0.85f, 1f);
+            com.trueoneabove.TrueOneAboveMod.PACKET_HANDLER.sendToServer(
+                    new com.trueoneabove.Packets.SetDestination(effectiveDestination()));
+        }
+    }
+
+    /** What rifts should lead to: JayRSky if that tab's switch is on, otherwise the Config tab's choice. */
+    public static String effectiveDestination() {
+        return TOAConfig.RIFT_TO_JAYRSKY.get() ? com.trueoneabove.ModContent.JAYRSKY_ID.toString() : TOAConfig.DESTINATION.get();
+    }
+
     public static void onDomain(UUID caster, double x, double y, double z, int duration) {
         if (Minecraft.getInstance().level == null) return;
         ClientState.startDomain(caster, x, y, z, duration);

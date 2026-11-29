@@ -108,6 +108,11 @@ public class ClientEvents {
         }
 
         @SubscribeEvent
+        public static void registerDimensionEffects(net.minecraftforge.client.event.RegisterDimensionSpecialEffectsEvent event) {
+            event.register(com.trueoneabove.ModContent.JAYRSKY_ID, new JayRSkyEffects());
+        }
+
+        @SubscribeEvent
         public static void addLayers(EntityRenderersEvent.AddLayers event) {
             for (String skin : event.getSkins()) {
                 PlayerRenderer renderer = event.getSkin(skin);
@@ -177,9 +182,39 @@ public class ClientEvents {
             if (!ClientState.destSent && mc.getConnection() != null) {
                 ClientState.destSent = true;
                 if (TrueOneAboveMod.isChosen(mc.player)) {
-                    TrueOneAboveMod.PACKET_HANDLER.sendToServer(new Packets.SetDestination(TOAConfig.DESTINATION.get()));
+                    TrueOneAboveMod.PACKET_HANDLER.sendToServer(new Packets.SetDestination(ClientHooks.effectiveDestination()));
                 }
             }
+            // dimension title cards
+            var dim = mc.level.dimension();
+            if (ClientState.lastDim != null && !dim.equals(ClientState.lastDim)) {
+                var id = dim.location();
+                if (id.equals(com.trueoneabove.ModContent.JAYRSKY_ID)) {
+                    ClientState.arrivalName = "JayRSky"; ClientState.arrivalKind = 1; ClientState.arrivalStart = ClientState.tick;
+                } else if (id.getNamespace().equals(com.trueoneabove.Wonderland.NAMESPACE)) {
+                    StringBuilder nb = new StringBuilder();
+                    for (String part : id.getPath().split("_")) {
+                        if (part.isEmpty()) continue;
+                        if (nb.length() > 0) nb.append(' ');
+                        nb.append(Character.toUpperCase(part.charAt(0))).append(part.substring(1));
+                    }
+                    ClientState.arrivalName = nb.toString(); ClientState.arrivalKind = 2; ClientState.arrivalStart = ClientState.tick;
+                }
+            }
+            ClientState.lastDim = dim;
+
+            // empowerment bursts and auras
+            ClientState.EMPOWERS.removeIf(em -> ClientState.tick - em.start > Fx.EMPOWER_TICKS);
+            int auras = 0;
+            for (Player ap : mc.level.players()) {
+                if (!TrueOneAboveMod.isTheOne(ap) && com.trueoneabove.Powers.hasAuthority(ap)) auras++;
+            }
+            ClientState.auraCount = auras;
+            if ((ClientState.tick % 40) == 0 && !com.trueoneabove.Powers.REMOTE.isEmpty()) {
+                long nowMs = System.currentTimeMillis();
+                com.trueoneabove.Powers.REMOTE.values().removeIf(end -> end < nowMs);
+            }
+
             int ql = Mth.clamp(TOAConfig.QUALITY.get(), 0, 2);
             ClientState.quality = ql;
             Fx.q = ql;
@@ -401,6 +436,73 @@ public class ClientEvents {
             }
         }
 
+        private static void authorityHud(GuiGraphics g, int w, int ticks, float pt) {
+            Font font = Minecraft.getInstance().font;
+            Integer kind = ClientState.AURA_KIND.get(Minecraft.getInstance().player.getUUID());
+            int k = kind == null ? -1 : kind;
+            int accent = k == 0 ? 0xFFFF9A3C : k == 1 ? 0xFF5CD8FF : 0xFFFFD54A;
+            float frac = Mth.clamp(ticks / (float) com.trueoneabove.Powers.DURATION, 0f, 1f);
+            boolean low = ticks < 200;
+            float blink = low ? 0.6f + 0.4f * Mth.sin((ClientState.tick + pt) * 0.5f) : 1f;
+            int bw = 150, bx = (w - bw) / 2, by = 22;
+            int secs = (ticks + 19) / 20;
+            String label = "DIVINE AUTHORITY  " + (secs / 60) + ":" + String.format("%02d", secs % 60);
+            g.fill(bx - 4, by - 14, bx + bw + 4, by + 7, 0x66000000);
+            g.fill(bx - 4, by - 14, bx + bw + 4, by - 13, 0x40FFFFFF);
+            g.drawCenteredString(font, label, w / 2, by - 11, (low ? 0xFFFF6A6A : 0xFFFFFFFF));
+            g.fill(bx, by, bx + bw, by + 3, 0x40FFFFFF);
+            int fill = (int) (bw * frac);
+            int col = ((int) (255 * blink) << 24) | (accent & 0xFFFFFF);
+            g.fill(bx, by, bx + fill, by + 3, col);
+        }
+
+        /** Cinematic name card on entering JayRSky or a Wonderland dimension. */
+        private static void arrivalCard(GuiGraphics g, int w, int h, float t) {
+            Font font = Minecraft.getInstance().font;
+            float in = Fx.smooth(t / 14f), out = 1f - Fx.smooth((t - 80f) / 28f);
+            float k = in * out;
+            if (k < 0.01f) return;
+            boolean sky = ClientState.arrivalKind == 1;
+            float cr = sky ? 0.45f : 0.75f, cg = sky ? 0.85f : 0.55f, cb = 1f;
+            int bar = (int) (h * 0.09f * Fx.easeOutCubic(t / 12f) * out);
+            if (bar > 0) {
+                g.fill(0, 0, w, bar, 0xFF000000);
+                g.fill(0, h - bar, w, h, 0xFF000000);
+            }
+            int edge = h / 3;
+            g.fillGradient(0, 0, w, edge, argb(0.35f * k, cr * 0.2f, cg * 0.15f, cb * 0.3f), 0x00000000);
+            String name = ClientState.arrivalName;
+            int shown = Mth.clamp((int) ((t - 6f) / 2.5f) + 1, 0, name.length());
+            float s = Math.min(4f, w * 0.7f / Math.max(1, font.width(name)));
+            int tw = font.width(name);
+            g.pose().pushPose();
+            g.pose().translate(w / 2f, h * 0.36f, 0f);
+            g.pose().scale(s, s, 1f);
+            String part = name.substring(0, shown);
+            int glow = argb(0.3f * k, cr, cg, cb);
+            g.drawString(font, part, -tw / 2 - 1, 0, glow, false);
+            g.drawString(font, part, -tw / 2 + 1, 0, glow, false);
+            g.drawString(font, part, -tw / 2, 1, glow, false);
+            g.drawString(font, part, -tw / 2, 0, argb(k, 1f, 1f, 1f), false);
+            g.pose().popPose();
+            float line = Fx.easeOutCubic((t - 10f) / 25f);
+            int lw = (int) (tw * s * 0.6f * line);
+            int ly = (int) (h * 0.36f + 10f * s + 4f);
+            if (lw > 1) {
+                g.fillGradient(w / 2 - lw, ly, w / 2, ly + 1, 0x00FFFFFF, argb(0.9f * k, cr, cg, cb));
+                g.fillGradient(w / 2, ly, w / 2 + lw, ly + 1, argb(0.9f * k, cr, cg, cb), 0x00FFFFFF);
+            }
+            String sub = sky ? "ATLAS  HORIZON" : "WONDERLAND";
+            float sa = k * Fx.smooth((t - 22f) / 12f);
+            if (sa > 0.05f) {
+                g.pose().pushPose();
+                g.pose().translate(w / 2f, ly + 8f, 0f);
+                g.pose().scale(1.3f, 1.3f, 1f);
+                g.drawCenteredString(font, sub, 0, 0, argb(sa, cr, cg, cb));
+                g.pose().popPose();
+            }
+        }
+
         private static void restoreDomainCamera(Minecraft mc) {
             if (ClientState.domainPrevCam != null) {
                 mc.options.setCameraType(ClientState.domainPrevCam);
@@ -619,7 +721,8 @@ public class ClientEvents {
         @SubscribeEvent
         public static void onRenderLevel(RenderLevelStageEvent event) {
             if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_PARTICLES) return;
-            if (ClientState.HOLES.isEmpty() && ClientState.ASCENSIONS.isEmpty() && ClientState.DOMAINS.isEmpty()) return;
+            if (ClientState.HOLES.isEmpty() && ClientState.ASCENSIONS.isEmpty() && ClientState.DOMAINS.isEmpty()
+                    && ClientState.EMPOWERS.isEmpty() && ClientState.auraCount == 0) return;
             Minecraft mc = Minecraft.getInstance();
             if (mc.level == null) return;
 
@@ -649,6 +752,21 @@ public class ClientEvents {
                 if (!d.init) continue;
                 Fx.drawDomain(ps, buf, cam, d.x, d.y, d.z, ClientState.tick - d.start + pt, d.duration, dk);
             }
+            for (ClientState.Empower em : ClientState.EMPOWERS) {
+                Player ep = mc.level.getPlayerByUUID(em.id);
+                if (ep == null) continue;
+                Vec3 epos = ep.getPosition(pt);
+                Fx.drawEmpower(ps, buf, cam, epos.x, epos.y, epos.z, ClientState.tick - em.start + pt, em.kind);
+            }
+            if (ClientState.auraCount > 0) {
+                for (Player ap : mc.level.players()) {
+                    if (TrueOneAboveMod.isTheOne(ap) || !com.trueoneabove.Powers.hasAuthority(ap)) continue;
+                    if (ap == mc.player && mc.options.getCameraType().isFirstPerson()) continue;
+                    Vec3 apos = ap.getPosition(pt);
+                    Integer kind = ClientState.AURA_KIND.get(ap.getUUID());
+                    Fx.drawAura(ps, buf, cam, apos.x, apos.y, apos.z, ClientState.tick + pt, kind == null ? -1 : kind, 1f);
+                }
+            }
             buf.endBatch(FxRenderTypes.CORE);
             buf.endBatch(FxRenderTypes.VOID);
             buf.endBatch(FxRenderTypes.GLOW);
@@ -674,6 +792,17 @@ public class ClientEvents {
             if (a > 0.01f) {
                 g.fill(0, 0, w, h, argb(a, ClientState.flashR, ClientState.flashG, ClientState.flashB));
             }
+
+            // borrowed authority countdown
+            Minecraft mca = Minecraft.getInstance();
+            if (mca.player != null && !TrueOneAboveMod.isTheOne(mca.player) && com.trueoneabove.ModContent.AUTHORITY.isPresent()) {
+                var inst = mca.player.getEffect(com.trueoneabove.ModContent.AUTHORITY.get());
+                if (inst != null) authorityHud(g, w, inst.getDuration(), pt);
+            }
+
+            // dimension title card
+            float at = ClientState.tick - ClientState.arrivalStart + pt;
+            if (at >= 0f && at < 110f) arrivalCard(g, w, h, at);
 
             // caster's cutscene
             Minecraft mcs = Minecraft.getInstance();

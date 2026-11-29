@@ -41,12 +41,12 @@ public class ServerEvents {
 
     @SubscribeEvent
     public void onNameFormat(PlayerEvent.NameFormat event) {
-        if (TrueOneAboveMod.isChosen(event.getEntity())) event.setDisplayname(NAME);
+        if (TrueOneAboveMod.isTheOne(event.getEntity())) event.setDisplayname(NAME);
     }
 
     @SubscribeEvent
     public void onTabListName(PlayerEvent.TabListNameFormat event) {
-        if (TrueOneAboveMod.isChosen(event.getEntity())) event.setDisplayName(NAME);
+        if (TrueOneAboveMod.isTheOne(event.getEntity())) event.setDisplayName(NAME);
     }
 
     /** Re-applies an effect only when it is about to run out, so we don't spam update packets every tick. */
@@ -61,6 +61,7 @@ public class ServerEvents {
     public void onPlayerTick(TickEvent.PlayerTickEvent event) {
         if (event.phase != TickEvent.Phase.END || event.player.level().isClientSide) return;
         ServerPlayer player = (ServerPlayer) event.player;
+        Powers.tick(player);
         if (!TrueOneAboveMod.isChosen(player)) return;
 
         keep(player, MobEffects.DAMAGE_BOOST, 100, 40, 254);
@@ -159,6 +160,7 @@ public class ServerEvents {
         Reality.forget(event.getEntity().getUUID());
         Wonderland.forget(event.getEntity().getUUID());
         Domain.forget(event.getEntity().getUUID());
+        Powers.forget(event.getEntity().getUUID());
     }
 
     /** Static fields outlive a world in singleplayer, so clear them whenever a world starts or stops. */
@@ -168,6 +170,39 @@ public class ServerEvents {
         Reality.reset();
         Wonderland.reset();
         Domain.reset();
+        Powers.reset();
+    }
+
+    @SubscribeEvent
+    public void onLogin(PlayerEvent.PlayerLoggedInEvent event) {
+        if (event.getEntity() instanceof ServerPlayer sp) Powers.onLogin(sp);
+    }
+
+    @SubscribeEvent
+    public void onStartTracking(PlayerEvent.StartTracking event) {
+        if (event.getEntity() instanceof ServerPlayer sp && event.getTarget() instanceof Player target) {
+            Powers.onStartTracking(sp, target);
+        }
+    }
+
+    /**
+     * CI smoke test: with TOA_SMOKE=true the dedicated server generates part of JayRSky, finds a landing spot,
+     * prints TOA_SMOKE_OK and shuts down. Proves the dimension JSON loads and generates without crashing.
+     */
+    @SubscribeEvent
+    public void onServerStarted(net.minecraftforge.event.server.ServerStartedEvent event) {
+        if (!"true".equals(System.getenv("TOA_SMOKE"))) return;
+        var server = event.getServer();
+        var log = com.mojang.logging.LogUtils.getLogger();
+        ServerLevel sky = server.getLevel(ModContent.JAYRSKY);
+        if (sky == null) {
+            log.error("TOA_SMOKE_FAIL: JayRSky dimension missing");
+        } else {
+            for (int cx = -2; cx <= 2; cx++) for (int cz = -2; cz <= 2; cz++) sky.getChunk(cx, cz);
+            log.info("TOA_SMOKE_OK JayRSky generated; landing spot " + Wonderland.probe(sky)
+                    + "; levels " + server.levelKeys());
+        }
+        server.halt(false);
     }
 
     @SubscribeEvent
