@@ -32,6 +32,7 @@ public final class Powers {
 
     public static boolean hasAuthority(Player p) {
         if (ModContent.AUTHORITY.isPresent() && p.hasEffect(ModContent.AUTHORITY.get())) return true;
+        if (Armor.fullSet(p)) return true;
         if (p.level().isClientSide) {
             Long end = REMOTE.get(p.getUUID());
             return end != null && end > System.currentTimeMillis();
@@ -64,6 +65,21 @@ public final class Powers {
         TrueOneAboveMod.PACKET_HANDLER.send(PacketDistributor.TRACKING_ENTITY_AND_SELF.with(() -> sp),
                 new Packets.Empower(sp.getUUID(), -1, 0));
         if (TrueOneAboveMod.isTheOne(sp)) return;
+        stripBuffs(sp);
+        sound(sp, SoundEvents.BEACON_DEACTIVATE, 1.5F, 1.0F);
+        sp.sendSystemMessage(Component.literal("§7§oThe Power of JayRSky fades..."));
+    }
+
+    /** Re-applies an effect only when it is about to run out (no update-packet spam). Hidden, no particles. */
+    public static void keep(ServerPlayer player, MobEffect effect, int duration, int refreshBelow, int amp) {
+        MobEffectInstance current = player.getEffect(effect);
+        if (current == null || current.getDuration() < refreshBelow || current.getAmplifier() < amp) {
+            player.addEffect(new MobEffectInstance(effect, duration, amp, false, false));
+        }
+    }
+
+    /** Removes every hidden buff this mod applied (never potions the player drank). */
+    public static void stripBuffs(ServerPlayer sp) {
         strip(sp, MobEffects.DAMAGE_BOOST);
         strip(sp, MobEffects.DAMAGE_RESISTANCE);
         strip(sp, MobEffects.REGENERATION);
@@ -72,8 +88,6 @@ public final class Powers {
         strip(sp, MobEffects.JUMP);
         MobEffectInstance nv = sp.getEffect(MobEffects.NIGHT_VISION);
         if (nv != null && !nv.isVisible()) sp.removeEffect(MobEffects.NIGHT_VISION);
-        sound(sp, SoundEvents.BEACON_DEACTIVATE, 1.5F, 1.0F);
-        sp.sendSystemMessage(Component.literal("§7§oThe Power of JayRSky fades..."));
     }
 
     private static void strip(ServerPlayer sp, MobEffect e) {
