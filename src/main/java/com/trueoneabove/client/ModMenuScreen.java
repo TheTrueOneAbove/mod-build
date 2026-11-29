@@ -18,7 +18,10 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 
-/** Alt menu: every installed mod, plus this mod's settings. Frame-rate independent animations throughout. */
+/**
+ * Alt menu. Optimised for few draw calls: everything is drawn in one managed batch, fills first and text
+ * second, strings are measured/clipped once, and rounded corners cost 3 fills instead of ~10.
+ */
 public class ModMenuScreen extends Screen {
     private static final int ROW_H = 30;
     private static final int CFG_H = 38;
@@ -27,22 +30,42 @@ public class ModMenuScreen extends Screen {
     private static final int C_ACCENT = 0xFFC83C;
     private static final int C_TEXT = 0xF2F4FA;
     private static final int C_SUB = 0x8B93A8;
+    private static final Component TITLE_BOLD = Component.literal("TheTrueOneAbove").withStyle(ChatFormatting.BOLD);
 
     private enum Tab { MODS, CONFIG }
 
+    /** One precomputed list row. */
+    private static final class Row {
+        final IModInfo info;
+        final String key, name, sub;
+        String cname = "", csub = "";
+        float hover;
+
+        Row(IModInfo info) {
+            this.info = info;
+            this.name = info.getDisplayName();
+            this.sub = info.getModId() + "  ·  " + info.getVersion();
+            this.key = (name + " " + info.getModId()).toLowerCase(Locale.ROOT);
+        }
+    }
+
+    /** Cached text for the selected mod. */
+    private static final class Detail {
+        String title = "", idLine = "", fileLine = "";
+        List<FormattedCharSequence> lines = List.of();
+    }
+
     private Tab tab = Tab.MODS;
-    private final List<IModInfo> all = new ArrayList<>();
-    private final List<IModInfo> shown = new ArrayList<>();
-    private float[] hover = new float[0];
+    private final List<Row> all = new ArrayList<>();
+    private final List<Row> shown = new ArrayList<>();
     private int selected = -1;
+    private Detail detail;
 
     private EditBox search;
     private String lastSearch = "";
 
-    // layout
     private int px, py, pw, ph, listX, listY, listW, listH, detX, detW;
 
-    // animation state
     private long lastNanos = System.nanoTime();
     private float open = 0f;
     private float tabX = -1f;
@@ -50,14 +73,13 @@ public class ModMenuScreen extends Screen {
     private final float[] toggleAnim = new float[3];
     private boolean draggingScrollbar = false;
     private int draggingSlider = -1;
-    private int mouseXs, mouseYs;
+    private int hoverIdx = -1;
 
     public ModMenuScreen() {
         super(Component.literal("TheTrueOneAbove"));
-        for (IModInfo info : ModList.get().getMods()) all.add(info);
-        all.sort(Comparator.comparing(i -> i.getDisplayName().toLowerCase(Locale.ROOT)));
+        for (IModInfo info : ModList.get().getMods()) all.add(new Row(info));
+        all.sort(Comparator.comparing(r -> r.name.toLowerCase(Locale.ROOT)));
         shown.addAll(all);
-        hover = new float[all.size()];
         toggleAnim[0] = TOAConfig.CINEMATIC_CAMERA.get() ? 1f : 0f;
         toggleAnim[1] = TOAConfig.SHOW_HALO.get() ? 1f : 0f;
         toggleAnim[2] = TOAConfig.FLASH_EFFECTS.get() ? 1f : 0f;
@@ -78,6 +100,11 @@ public class ModMenuScreen extends Screen {
         detX = listX + listW + 10;
         detW = px + pw - 14 - detX;
 
+        for (Row r : all) {
+            r.cname = font.plainSubstrByWidth(r.name, listW - 40);
+            r.csub = font.plainSubstrByWidth(r.sub, listW - 40);
+        }
+
         String keep = search != null ? search.getValue() : "";
         search = new EditBox(font, listX + 8, py + 74 + 5, listW - 16, 12, Component.literal("Search"));
         search.setBordered(false);
@@ -86,20 +113,36 @@ public class ModMenuScreen extends Screen {
         search.setValue(keep);
         search.setResponder(s -> refilter());
         addRenderableWidget(search);
+
+        select(selected);
     }
 
     private void refilter() {
         String q = search.getValue().trim().toLowerCase(Locale.ROOT);
         if (q.equals(lastSearch)) return;
         lastSearch = q;
-        IModInfo prev = selected >= 0 && selected < shown.size() ? shown.get(selected) : null;
+        Row prev = selected >= 0 && selected < shown.size() ? shown.get(selected) : null;
         shown.clear();
-        for (IModInfo i : all) {
-            if (q.isEmpty() || i.getDisplayName().toLowerCase(Locale.ROOT).contains(q)
-                    || i.getModId().toLowerCase(Locale.ROOT).contains(q)) shown.add(i);
-        }
-        selected = prev == null ? -1 : shown.indexOf(prev);
+        for (Row r : all) if (q.isEmpty() || r.key.contains(q)) shown.add(r);
+        select(prev == null ? -1 : shown.indexOf(prev));
         scrollTarget = 0f;
+    }
+
+    private void select(int idx) {
+        selected = idx;
+        if (idx < 0 || idx >= shown.size()) { detail = null; return; }
+        IModInfo info = shown.get(idx).info;
+        int w = detW - 28;
+        Detail d = new Detail();
+        d.title = font.plainSubstrByWidth(info.getDisplayName(), w);
+        d.idLine = font.plainSubstrByWidth("ID: " + info.getModId() + "   v" + info.getVersion(), w);
+        try {
+            d.fileLine = font.plainSubstrByWidth(info.getOwningFile().getFile().getFileName(), w);
+        } catch (RuntimeException ignored) { }
+        String desc = info.getDescription() == null ? "" : info.getDescription().trim();
+        if (desc.isEmpty()) desc = "No description provided.";
+        d.lines = font.split(Component.literal(desc), w);
+        detail = d;
     }
 
     @Override
@@ -111,24 +154,17 @@ public class ModMenuScreen extends Screen {
         return cur + (target - cur) * (1f - (float) Math.exp(-speed * dt));
     }
 
+    /** Alpha is floored at 5/255: vanilla text renders fully opaque below that. */
     private static int col(int rgb, float a) {
         int ia = Mth.clamp((int) (a * 255f), 5, 255);
         return (ia << 24) | (rgb & 0xFFFFFF);
     }
 
-    private static void rr(GuiGraphics g, int x, int y, int w, int h, int r, int c) {
-        r = Math.min(r, Math.min(w, h) / 2);
-        for (int dy = 0; dy < r; dy++) {
-            double d = r - dy - 0.5;
-            int inset = (int) Math.round(r - Math.sqrt(r * r - d * d));
-            g.fill(x + inset, y + dy, x + w - inset, y + dy + 1, c);
-            g.fill(x + inset, y + h - 1 - dy, x + w - inset, y + h - dy, c);
-        }
-        g.fill(x, y + r, x + w, y + h - r, c);
-    }
-
-    private String clip(String s, int maxW) {
-        return font.plainSubstrByWidth(s, maxW);
+    /** Rounded rectangle with 1px corners: three fills. */
+    private static void rr(GuiGraphics g, int x, int y, int w, int h, int c) {
+        g.fill(x + 1, y, x + w - 1, y + 1, c);
+        g.fill(x, y + 1, x + w, y + h - 1, c);
+        g.fill(x + 1, y + h - 1, x + w - 1, y + h, c);
     }
 
     private float contentHeight() { return shown.size() * ROW_H; }
@@ -142,164 +178,152 @@ public class ModMenuScreen extends Screen {
         long now = System.nanoTime();
         float dt = Math.min(0.05f, (now - lastNanos) / 1.0e9f);
         lastNanos = now;
-        mouseXs = mouseX; mouseYs = mouseY;
 
         open = approach(open, 1f, dt, 11f);
         float e = Fx.easeOutCubic(Math.min(1f, open * 1.02f));
         scrollTarget = Mth.clamp(scrollTarget, 0f, maxScroll());
         scroll = approach(scroll, scrollTarget, dt, 16f);
         if (Math.abs(scroll - scrollTarget) < 0.05f) scroll = scrollTarget;
-
         float tabTarget = tab == Tab.MODS ? px + 18 : px + 18 + 74;
         tabX = tabX < 0 ? tabTarget : approach(tabX, tabTarget, dt, 18f);
 
-        // dim background with a soft vignette
-        g.fill(0, 0, width, height, col(0x05070C, 0.66f * e));
-        g.fillGradient(0, 0, width, height / 3, col(0x000000, 0.25f * e), col(0x000000, 0f));
+        hoverIdx = -1;
+        if (tab == Tab.MODS && mouseX >= listX && mouseX < listX + listW - 8
+                && mouseY >= listY && mouseY < listY + listH) {
+            hoverIdx = (int) ((mouseY - listY + scroll) / ROW_H);
+        }
+        for (int i = 0; i < shown.size(); i++) {
+            Row r = shown.get(i);
+            float target = i == hoverIdx ? 1f : 0f;
+            if (r.hover != target) {
+                r.hover = approach(r.hover, target, dt, 20f);
+                if (Math.abs(r.hover - target) < 0.01f) r.hover = target;
+            }
+        }
+        for (int i = 0; i < 3; i++) {
+            boolean v = i == 0 ? TOAConfig.CINEMATIC_CAMERA.get() : i == 1 ? TOAConfig.SHOW_HALO.get() : TOAConfig.FLASH_EFFECTS.get();
+            toggleAnim[i] = approach(toggleAnim[i], v ? 1f : 0f, dt, 16f);
+        }
 
-        g.pose().pushPose();
-        float sc = 0.965f + 0.035f * e;
-        g.pose().translate(width / 2f, height / 2f + (1f - e) * 12f, 0f);
-        g.pose().scale(sc, sc, 1f);
-        g.pose().translate(-width / 2f, -height / 2f, 0f);
+        final float ee = e;
+        g.drawManaged(() -> {
+            g.pose().pushPose();
+            float sc = 0.965f + 0.035f * ee;
+            g.pose().translate(width / 2f, height / 2f + (1f - ee) * 12f, 0f);
+            g.pose().scale(sc, sc, 1f);
+            g.pose().translate(-width / 2f, -height / 2f, 0f);
 
-        // panel
-        rr(g, px - 2, py - 2, pw + 4, ph + 4, 9, col(C_ACCENT, 0.10f * e));
-        rr(g, px, py, pw, ph, 8, col(C_PANEL, 0.97f * e));
-        g.fill(px + 12, py + 66, px + pw - 12, py + 67, col(0xFFFFFF, 0.06f * e));
+            // ---- pass 1: every rectangle ----
+            g.fill(0, 0, width, height, col(0x05070C, 0.66f * ee));
+            rr(g, px - 2, py - 2, pw + 4, ph + 4, col(C_ACCENT, 0.10f * ee));
+            rr(g, px, py, pw, ph, col(C_PANEL, 0.97f * ee));
+            g.fill(px + 12, py + 66, px + pw - 12, py + 67, col(0xFFFFFF, 0.06f * ee));
+            g.fill((int) tabX, py + 62, (int) tabX + 56, py + 64, col(C_ACCENT, ee));
+            if (tab == Tab.MODS) modsFills(g, ee); else configFills(g, mouseX, mouseY, ee);
 
-        // header
-        g.drawString(font, Component.literal("TheTrueOneAbove").withStyle(ChatFormatting.BOLD),
-                px + 18, py + 14, col(C_ACCENT, e), false);
-        g.drawString(font, "Installed mods and settings", px + 18, py + 28, col(C_SUB, e), false);
-        String count = all.size() + " mods loaded";
-        g.drawString(font, count, px + pw - 18 - font.width(count), py + 20, col(C_SUB, e), false);
+            // ---- pass 2: all text ----
+            g.drawString(font, TITLE_BOLD, px + 18, py + 14, col(C_ACCENT, ee), false);
+            g.drawString(font, "Installed mods and settings", px + 18, py + 28, col(C_SUB, ee), false);
+            String count = all.size() + " mods loaded";
+            g.drawString(font, count, px + pw - 18 - font.width(count), py + 20, col(C_SUB, ee), false);
+            tabLabel(g, "Mods", px + 18, Tab.MODS, mouseX, mouseY, ee);
+            tabLabel(g, "Config", px + 18 + 74, Tab.CONFIG, mouseX, mouseY, ee);
+            if (tab == Tab.MODS) modsText(g, ee); else configText(g, ee);
+            String hint = "Alt or Esc to close";
+            g.drawString(font, hint, px + pw - 18 - font.width(hint), py + ph - 12, col(C_SUB, 0.6f * ee), false);
 
-        // tabs
-        drawTab(g, "Mods", px + 18, Tab.MODS, e);
-        drawTab(g, "Config", px + 18 + 74, Tab.CONFIG, e);
-        g.fill((int) tabX, py + 62, (int) tabX + 56, py + 64, col(C_ACCENT, e));
-
-        if (tab == Tab.MODS) renderMods(g, mouseX, mouseY, dt, e);
-        else renderConfig(g, mouseX, mouseY, dt, e);
-
-        // footer hint
-        String hint = "Alt or Esc to close";
-        g.drawString(font, hint, px + pw - 18 - font.width(hint), py + ph - 12, col(C_SUB, 0.6f * e), false);
-
-        search.visible = tab == Tab.MODS;
-        search.active = tab == Tab.MODS;
-        super.render(g, mouseX, mouseY, partialTick);
-        g.pose().popPose();
+            search.visible = tab == Tab.MODS;
+            search.active = tab == Tab.MODS;
+            super.render(g, mouseX, mouseY, partialTick);
+            g.pose().popPose();
+        });
     }
 
-    private void drawTab(GuiGraphics g, String label, int x, Tab t, float e) {
-        boolean active = tab == t;
-        boolean hov = mouseXs >= x && mouseXs < x + 56 && mouseYs >= py + 42 && mouseYs < py + 66;
-        int c = active ? C_TEXT : (hov ? 0xC8CDDC : C_SUB);
+    private void tabLabel(GuiGraphics g, String label, int x, Tab t, int mx, int my, float e) {
+        boolean hov = mx >= x && mx < x + 56 && my >= py + 42 && my < py + 66;
+        int c = tab == t ? C_TEXT : (hov ? 0xC8CDDC : C_SUB);
         g.drawString(font, label, x + (56 - font.width(label)) / 2, py + 48, col(c, e), false);
     }
 
-    private void renderMods(GuiGraphics g, int mx, int my, float dt, float e) {
-        // search field
-        rr(g, listX, py + 74, listW, 22, 5, col(C_CARD, e));
+    // ---- mods tab
 
-        int clipX1 = listX + listW, clipY0 = listY, clipY1 = listY + listH;
-        g.enableScissor(listX, clipY0, clipX1, clipY1);
-        int hoverIdx = -1;
-        if (mx >= listX && mx < listX + listW - 8 && my >= listY && my < clipY1) {
-            hoverIdx = (int) ((my - listY + scroll) / ROW_H);
-        }
-        for (int i = 0; i < shown.size(); i++) {
-            int ry = listY + i * ROW_H - Math.round(scroll);
-            if (ry + ROW_H < clipY0 || ry > clipY1) continue;
-            if (i < hover.length) hover[i] = approach(hover[i], i == hoverIdx ? 1f : 0f, dt, 20f);
-            float hv = i < hover.length ? hover[i] : 0f;
+    private void modsFills(GuiGraphics g, float e) {
+        rr(g, listX, py + 74, listW, 22, col(C_CARD, e));
+
+        int y0 = listY, y1 = listY + listH, off = Math.round(scroll);
+        g.enableScissor(listX, y0, listX + listW, y1);
+        int first = Math.max(0, off / ROW_H), last = Math.min(shown.size() - 1, (off + listH) / ROW_H);
+        for (int i = first; i <= last; i++) {
+            Row r = shown.get(i);
+            int ry = listY + i * ROW_H - off;
             boolean sel = i == selected;
-            int bg = sel ? col(C_ACCENT, 0.16f * e) : col(C_CARD, (0.35f + 0.65f * hv) * e);
-            rr(g, listX, ry + 1, listW - 8, ROW_H - 3, 5, bg);
+            rr(g, listX, ry + 1, listW - 8, ROW_H - 3,
+                    sel ? col(C_ACCENT, 0.16f * e) : col(C_CARD, (0.35f + 0.65f * r.hover) * e));
             if (sel) g.fill(listX, ry + 7, listX + 2, ry + ROW_H - 9, col(C_ACCENT, e));
-            IModInfo info = shown.get(i);
-            int tx = listX + 11 + Math.round(hv * 2f);
-            g.drawString(font, clip(info.getDisplayName(), listW - 40), tx, ry + 5, col(C_TEXT, e), false);
-            g.drawString(font, clip(info.getModId() + "  ·  " + info.getVersion(), listW - 40), tx, ry + 16, col(C_SUB, e), false);
         }
         g.disableScissor();
 
-        // scrollbar
         if (maxScroll() > 0f) {
             int trackX = listX + listW - 5;
-            float frac = listH / contentHeight();
-            int barH = Math.max(24, (int) (listH * frac));
+            int barH = Math.max(24, (int) (listH * (listH / contentHeight())));
             int barY = listY + (int) ((listH - barH) * (scroll / maxScroll()));
-            rr(g, trackX, listY, 3, listH, 1, col(0xFFFFFF, 0.05f * e));
-            rr(g, trackX, barY, 3, barH, 1, col(draggingScrollbar ? C_ACCENT : 0x6B7388, e));
+            g.fill(trackX, listY, trackX + 3, listY + listH, col(0xFFFFFF, 0.05f * e));
+            g.fill(trackX, barY, trackX + 3, barY + barH, col(draggingScrollbar ? C_ACCENT : 0x6B7388, e));
         }
-        if (shown.isEmpty()) {
-            g.drawString(font, "No mods match.", listX + 12, listY + 10, col(C_SUB, e), false);
+        rr(g, detX, py + 74, detW, ph - 74 - 14, col(C_CARD, e));
+        if (detail != null) {
+            int ly = py + 88 + 14 + 14 + (detail.fileLine.isEmpty() ? 0 : 14) + 2;
+            g.fill(detX + 14, ly, detX + detW - 14, ly + 1, col(0xFFFFFF, 0.06f * e));
         }
-
-        // detail pane
-        rr(g, detX, py + 74, detW, ph - 74 - 14, 6, col(C_CARD, e));
-        if (selected >= 0 && selected < shown.size()) renderDetail(g, shown.get(selected), e);
-        else g.drawString(font, "Select a mod to see details.", detX + 14, py + 90, col(C_SUB, e), false);
     }
 
-    private void renderDetail(GuiGraphics g, IModInfo info, float e) {
-        int x = detX + 14, y = py + 88, w = detW - 28;
-        g.drawString(font, Component.literal(clip(info.getDisplayName(), w)).withStyle(ChatFormatting.BOLD),
-                x, y, col(C_TEXT, e), false);
-        y += 14;
-        g.drawString(font, clip("ID: " + info.getModId() + "   v" + info.getVersion(), w), x, y, col(C_ACCENT, e), false);
-        y += 14;
-        try {
-            String file = info.getOwningFile().getFile().getFileName();
-            g.drawString(font, clip(file, w), x, y, col(C_SUB, e), false);
-            y += 14;
-        } catch (RuntimeException ignored) { }
+    private void modsText(GuiGraphics g, float e) {
+        int y0 = listY, y1 = listY + listH, off = Math.round(scroll);
+        g.enableScissor(listX, y0, listX + listW, y1);
+        int first = Math.max(0, off / ROW_H), last = Math.min(shown.size() - 1, (off + listH) / ROW_H);
+        for (int i = first; i <= last; i++) {
+            Row r = shown.get(i);
+            int ry = listY + i * ROW_H - off;
+            int tx = listX + 11 + Math.round(r.hover * 2f);
+            g.drawString(font, r.cname, tx, ry + 5, col(C_TEXT, e), false);
+            g.drawString(font, r.csub, tx, ry + 16, col(C_SUB, e), false);
+        }
+        g.disableScissor();
+        if (shown.isEmpty()) g.drawString(font, "No mods match.", listX + 12, listY + 10, col(C_SUB, e), false);
 
-        g.fill(x, y, x + w, y + 1, col(0xFFFFFF, 0.06f * e));
+        if (detail == null) {
+            g.drawString(font, "Select a mod to see details.", detX + 14, py + 90, col(C_SUB, e), false);
+            return;
+        }
+        int x = detX + 14, y = py + 88;
+        g.drawString(font, detail.title, x, y, col(C_TEXT, e), false);
+        y += 14;
+        g.drawString(font, detail.idLine, x, y, col(C_ACCENT, e), false);
+        y += 14;
+        if (!detail.fileLine.isEmpty()) {
+            g.drawString(font, detail.fileLine, x, y, col(C_SUB, e), false);
+            y += 14;
+        }
         y += 8;
-        String desc = info.getDescription() == null ? "" : info.getDescription().trim();
-        if (desc.isEmpty()) desc = "No description provided.";
-        List<FormattedCharSequence> lines = font.split(Component.literal(desc), w);
         int maxY = py + ph - 24;
-        for (FormattedCharSequence line : lines) {
+        for (FormattedCharSequence line : detail.lines) {
             if (y + 9 > maxY) break;
             g.drawString(font, line, x, y, col(0xC9CEDB, e), false);
             y += 11;
         }
     }
 
-    // ------------------------------------------------------------------ config tab
+    // ---- config tab
+
+    private static final String[] NAMES = {"Cinematic camera", "Golden halo", "Flashing effects"};
+    private static final String[] DESCS = {"Front-facing camera during Let there be light.",
+            "Show the halo while ascending.",
+            "Impact frames and screen flashes. Turn off if flashing bothers you."};
 
     private int cfgX() { return px + 18; }
     private int cfgW() { return pw - 36; }
     private int cfgY(int i) { return py + 78 + i * (CFG_H + 4); }
-
-    private void renderConfig(GuiGraphics g, int mx, int my, float dt, float e) {
-        String[] names = {"Cinematic camera", "Golden halo", "Flashing effects"};
-        String[] descs = {"Front-facing camera during Let there be light.",
-                "Show the halo while ascending.",
-                "Impact frames and screen flashes. Turn off if flashing bothers you."};
-        boolean[] values = {TOAConfig.CINEMATIC_CAMERA.get(), TOAConfig.SHOW_HALO.get(), TOAConfig.FLASH_EFFECTS.get()};
-        for (int i = 0; i < 3; i++) {
-            int y = cfgY(i);
-            boolean hov = mx >= cfgX() && mx < cfgX() + cfgW() && my >= y && my < y + CFG_H;
-            rr(g, cfgX(), y, cfgW(), CFG_H, 6, col(C_CARD, (hov ? 1f : 0.8f) * e));
-            g.drawString(font, names[i], cfgX() + 14, y + 8, col(C_TEXT, e), false);
-            g.drawString(font, clip(descs[i], cfgW() - 90), cfgX() + 14, y + 21, col(C_SUB, e), false);
-            toggleAnim[i] = approach(toggleAnim[i], values[i] ? 1f : 0f, dt, 16f);
-            int tx = cfgX() + cfgW() - 14 - 34, ty = y + (CFG_H - 16) / 2;
-            float t = toggleAnim[i];
-            int track = lerpColor(0x3A4156, C_ACCENT, t);
-            rr(g, tx, ty, 34, 16, 8, col(track, e));
-            int kx = tx + 2 + Math.round(t * 18f);
-            rr(g, kx, ty + 2, 12, 12, 6, col(0xFFFFFF, e));
-        }
-        renderSlider(g, 3, "Screen shake", TOAConfig.SHAKE.get().floatValue(), mx, my, e);
-        renderSlider(g, 4, "Particle density", TOAConfig.PARTICLES.get().floatValue(), mx, my, e);
-    }
+    private int sliderX() { return cfgX() + cfgW() - 14 - 150; }
 
     private static int lerpColor(int a, int b, float t) {
         int r = (int) Mth.lerp(t, (a >> 16) & 255, (b >> 16) & 255);
@@ -308,19 +332,38 @@ public class ModMenuScreen extends Screen {
         return (r << 16) | (gg << 8) | bl;
     }
 
-    private int sliderX() { return cfgX() + cfgW() - 14 - 150; }
+    private void configFills(GuiGraphics g, int mx, int my, float e) {
+        for (int i = 0; i < 5; i++) {
+            int y = cfgY(i);
+            boolean hov = mx >= cfgX() && mx < cfgX() + cfgW() && my >= y && my < y + CFG_H;
+            rr(g, cfgX(), y, cfgW(), CFG_H, col(C_CARD, ((hov || draggingSlider == i) ? 1f : 0.8f) * e));
+            if (i < 3) {
+                int tx = cfgX() + cfgW() - 14 - 34, ty = y + (CFG_H - 16) / 2;
+                float t = toggleAnim[i];
+                rr(g, tx, ty, 34, 16, col(lerpColor(0x3A4156, C_ACCENT, t), e));
+                rr(g, tx + 2 + Math.round(t * 18f), ty + 2, 12, 12, col(0xFFFFFF, e));
+            } else {
+                float v = (i == 3 ? TOAConfig.SHAKE : TOAConfig.PARTICLES).get().floatValue();
+                int sx = sliderX(), sy = y + CFG_H / 2 - 2;
+                g.fill(sx, sy, sx + 150, sy + 4, col(0x3A4156, e));
+                g.fill(sx, sy, sx + Math.max(4, (int) (150 * v)), sy + 4, col(C_ACCENT, e));
+                rr(g, sx + (int) (150 * v) - 5, sy - 4, 10, 12, col(0xFFFFFF, e));
+            }
+        }
+    }
 
-    private void renderSlider(GuiGraphics g, int idx, String name, float v, int mx, int my, float e) {
-        int y = cfgY(idx);
-        boolean hov = mx >= cfgX() && mx < cfgX() + cfgW() && my >= y && my < y + CFG_H;
-        rr(g, cfgX(), y, cfgW(), CFG_H, 6, col(C_CARD, (hov || draggingSlider == idx ? 1f : 0.8f) * e));
-        g.drawString(font, name, cfgX() + 14, y + 8, col(C_TEXT, e), false);
-        g.drawString(font, Math.round(v * 100f) + "%", cfgX() + 14, y + 21, col(C_SUB, e), false);
-        int sx = sliderX(), sy = y + CFG_H / 2 - 2;
-        rr(g, sx, sy, 150, 4, 2, col(0x3A4156, e));
-        rr(g, sx, sy, Math.max(4, (int) (150 * v)), 4, 2, col(C_ACCENT, e));
-        int kx = sx + (int) (150 * v) - 5;
-        rr(g, kx, sy - 4, 10, 12, 5, col(0xFFFFFF, e));
+    private void configText(GuiGraphics g, float e) {
+        for (int i = 0; i < 5; i++) {
+            int y = cfgY(i);
+            if (i < 3) {
+                g.drawString(font, NAMES[i], cfgX() + 14, y + 8, col(C_TEXT, e), false);
+                g.drawString(font, DESCS[i], cfgX() + 14, y + 21, col(C_SUB, e), false);
+            } else {
+                float v = (i == 3 ? TOAConfig.SHAKE : TOAConfig.PARTICLES).get().floatValue();
+                g.drawString(font, i == 3 ? "Screen shake" : "Particle density", cfgX() + 14, y + 8, col(C_TEXT, e), false);
+                g.drawString(font, Math.round(v * 100f) + "%", cfgX() + 14, y + 21, col(C_SUB, e), false);
+            }
+        }
     }
 
     private void setSlider(int idx, double mx) {
@@ -362,7 +405,7 @@ public class ModMenuScreen extends Screen {
                 }
                 if (mx >= listX && mx < listX + listW - 8 && my >= listY && my < listY + listH) {
                     int idx = (int) ((my - listY + scroll) / ROW_H);
-                    if (idx >= 0 && idx < shown.size()) selected = idx;
+                    if (idx >= 0 && idx < shown.size()) select(idx);
                     return true;
                 }
             } else {
@@ -382,12 +425,10 @@ public class ModMenuScreen extends Screen {
     }
 
     private void dragScrollbarTo(double my) {
-        float frac = listH / contentHeight();
-        int barH = Math.max(24, (int) (listH * frac));
+        int barH = Math.max(24, (int) (listH * (listH / contentHeight())));
         float t = (float) ((my - listY - barH / 2.0) / (listH - barH));
-        float target = Mth.clamp(t, 0f, 1f) * maxScroll();
-        scrollTarget = target;
-        scroll = target;
+        scrollTarget = Mth.clamp(t, 0f, 1f) * maxScroll();
+        scroll = scrollTarget;
     }
 
     @Override
