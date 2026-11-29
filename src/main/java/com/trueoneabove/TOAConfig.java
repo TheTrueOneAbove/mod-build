@@ -13,6 +13,7 @@ public final class TOAConfig {
     public static final ForgeConfigSpec.IntValue QUALITY;
     public static final ForgeConfigSpec.BooleanValue MENU_BLUR;
     public static final ForgeConfigSpec.ConfigValue<String> DESTINATION;
+    public static final ForgeConfigSpec.BooleanValue RIFT_TO_JAYRSKY;
 
     /** Phones and other ARM devices default to Medium effects. */
     private static boolean isMobile() {
@@ -38,6 +39,8 @@ public final class TOAConfig {
                 .define("menuBlur", !isMobile());
         DESTINATION = b.comment("Dimension the reality break sends you to, e.g. the_wonderland:winter_wonderland. Empty = automatic.")
                 .define("wonderlandDestination", "");
+        RIFT_TO_JAYRSKY = b.comment("Make the reality break lead to JayRSky (overrides wonderlandDestination).")
+                .define("riftToJayRSky", false);
         SPEC = b.build();
     }
 

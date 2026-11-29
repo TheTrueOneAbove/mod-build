@@ -37,7 +37,7 @@ public class ModMenuScreen extends Screen {
     private static final int C_SUB = 0xB4C0D8;
     private static final Component TITLE_BOLD = Component.literal("TheTrueOneAbove").withStyle(ChatFormatting.BOLD);
 
-    private enum Tab { MODS, CONFIG }
+    private enum Tab { MODS, CONFIG, SKY }
 
     /** One precomputed list row. */
     private static final class Row {
@@ -82,6 +82,8 @@ public class ModMenuScreen extends Screen {
     private boolean cCam, cHalo, cFlash, dirty;
     private float cShake, cPart;
     private int cQual;
+    private boolean cSky;
+    private float skyAnim;
     private boolean cBlur;
     private PostChain blur;
     /** Frost speckles: x fraction, y fraction, alpha (precomputed once). */
@@ -110,6 +112,8 @@ public class ModMenuScreen extends Screen {
         cPart = TOAConfig.PARTICLES.get().floatValue();
         cQual = Mth.clamp(TOAConfig.QUALITY.get(), 0, 2);
         cBlur = TOAConfig.MENU_BLUR.get();
+        cSky = TOAConfig.RIFT_TO_JAYRSKY.get();
+        skyAnim = cSky ? 1f : 0f;
         dims.add("");
         var conn = Minecraft.getInstance().getConnection();
         if (conn != null) {
@@ -250,7 +254,8 @@ public class ModMenuScreen extends Screen {
         scrollTarget = Mth.clamp(scrollTarget, 0f, maxScroll());
         scroll = approach(scroll, scrollTarget, dt, 16f);
         if (Math.abs(scroll - scrollTarget) < 0.05f) scroll = scrollTarget;
-        float tabTarget = tab == Tab.MODS ? px + 18 : px + 18 + 74;
+        float tabTarget = tab == Tab.MODS ? px + 18 : tab == Tab.CONFIG ? px + 18 + 74 : px + 18 + 148;
+        skyAnim = approach(skyAnim, cSky ? 1f : 0f, dt, 16f);
         tabX = tabX < 0 ? tabTarget : approach(tabX, tabTarget, dt, 18f);
 
         hoverIdx = -1;
@@ -311,7 +316,7 @@ public class ModMenuScreen extends Screen {
             }
             g.fill(px + 12, py + 66, px + pw - 12, py + 67, col(0xFFFFFF, 0.14f * ee));
             g.fill((int) tabX, py + 62, (int) tabX + 56, py + 64, col(C_ACCENT, ee));
-            if (tab == Tab.MODS) modsFills(g, ee); else configFills(g, mouseX, mouseY, ee);
+            if (tab == Tab.MODS) modsFills(g, ee); else if (tab == Tab.CONFIG) configFills(g, mouseX, mouseY, ee); else skyFills(g, mouseX, mouseY, ee);
 
             // ---- pass 2: all text ----
             g.drawString(font, TITLE_BOLD, px + 18, py + 14, col(C_ACCENT, ee), false);
@@ -319,7 +324,8 @@ public class ModMenuScreen extends Screen {
             g.drawString(font, countStr, px + pw - 18 - font.width(countStr), py + 20, col(C_SUB, ee), false);
             tabLabel(g, "Mods", px + 18, Tab.MODS, mouseX, mouseY, ee);
             tabLabel(g, "Config", px + 18 + 74, Tab.CONFIG, mouseX, mouseY, ee);
-            if (tab == Tab.MODS) modsText(g, ee); else configText(g, ee);
+            tabLabel(g, "JayRSky", px + 18 + 148, Tab.SKY, mouseX, mouseY, ee);
+            if (tab == Tab.MODS) modsText(g, ee); else if (tab == Tab.CONFIG) configText(g, ee); else skyText(g, ee);
             String hint = "Alt or Esc to close";
             g.drawString(font, hint, px + pw - 18 - font.width(hint), py + ph - 12, col(C_SUB, 0.6f * ee), false);
 
@@ -416,6 +422,75 @@ public class ModMenuScreen extends Screen {
         }
     }
 
+    // ---- JayRSky tab
+
+    private int skyHeroY() { return py + 74; }
+    private int skyToggleY() { return py + 74 + 58; }
+    private int skyItemsY() { return skyToggleY() + CFG_H + 4; }
+
+    private void sendDestination() {
+        if (TrueOneAboveMod.isChosen(Minecraft.getInstance().player)) {
+            TrueOneAboveMod.PACKET_HANDLER.sendToServer(new Packets.SetDestination(ClientHooks.effectiveDestination()));
+        }
+    }
+
+    private void skyFills(GuiGraphics g, int mx, int my, float e) {
+        int x = cfgX(), w = cfgW(), y = skyHeroY(), hh = 52;
+        // hero: the JayRSky horizon, deep violet fading into sunset
+        g.fillGradient(x, y, x + w, y + hh, col(0x3A1F78, 0.75f * e), col(0xFF8E7A, 0.75f * e));
+        g.fill(x, y, x + w, y + 1, col(0xFFFFFF, 0.35f * e));
+        g.fill(x, y + hh - 10, x + w, y + hh - 9, col(0xFFFFFF, 0.25f * e));
+        // a little keystrokes cluster, Atlas style
+        int k = 10, gx = x + w - 52, gy = y + 9;
+        long ms = System.currentTimeMillis() / 180L;
+        int[][] keys = {{1, 0}, {0, 1}, {1, 1}, {2, 1}};
+        for (int i = 0; i < 4; i++) {
+            boolean down = ((ms * 31 + i * 17) % 5) == 0;
+            int kx = gx + keys[i][0] * (k + 2), ky = gy + keys[i][1] * (k + 2);
+            g.fill(kx, ky, kx + k, ky + k, down ? col(C_ACCENT, 0.9f * e) : col(0x000000, 0.45f * e));
+            g.fill(kx, ky, kx + k, ky + 1, col(0xFFFFFF, 0.6f * e));
+        }
+
+        int ty = skyToggleY();
+        boolean hov = mx >= x && mx < x + w && my >= ty && my < ty + CFG_H;
+        rr(g, x, ty, w, CFG_H, col(0xFFFFFF, (hov ? 0.14f : 0.075f) * e));
+        int tx = x + w - 14 - 34, tyy = ty + (CFG_H - 16) / 2;
+        rr(g, tx, tyy, 34, 16, col(lerpColor(0x6B7A99, C_ACCENT, skyAnim), e));
+        rr(g, tx + 2 + Math.round(skyAnim * 18f), tyy + 2, 12, 12, col(0xFFFFFF, e));
+
+        int iy = skyItemsY();
+        if (iy + CFG_H <= py + ph - 6) {
+            rr(g, x, iy, w, CFG_H, col(0xFFFFFF, 0.075f * e));
+            g.fill(x + w - 40, iy + 13, x + w - 28, iy + 25, col(0xFF9A3C, e));
+            g.fill(x + w - 24, iy + 13, x + w - 12, iy + 25, col(0x5CD8FF, e));
+        }
+    }
+
+    private void skyText(GuiGraphics g, float e) {
+        int x = cfgX(), y = skyHeroY();
+        g.pose().pushPose();
+        g.pose().translate(x + 12, y + 8, 0f);
+        g.pose().scale(2f, 2f, 1f);
+        g.drawString(font, "JayRSky", 0, 0, col(0xFFFFFF, e), true);
+        g.pose().popPose();
+        g.drawString(font, "A sky realm built around Atlas Client.", x + 12, y + 29, col(0xF2E8FF, e), false);
+        String dest = ClientHooks.effectiveDestination();
+        String now = dest.isEmpty() ? "Auto" : dest.substring(dest.indexOf(':') + 1);
+        g.drawString(font, font.plainSubstrByWidth("Rifts lead to: " + now, cfgW() - 24), x + 12, y + 43, col(0xFFFFFF, 0.85f * e), false);
+
+        int ty = skyToggleY();
+        g.drawString(font, "Rift leads to JayRSky", x + 14, ty + 8, col(C_TEXT, e), false);
+        g.drawString(font, font.plainSubstrByWidth("Your reality break opens straight into JayRSky.", cfgW() - 80),
+                x + 14, ty + 21, col(C_SUB, e), false);
+
+        int iy = skyItemsY();
+        if (iy + CFG_H <= py + ph - 6) {
+            g.drawString(font, "Flarial & Atlas", x + 14, iy + 8, col(C_TEXT, e), false);
+            g.drawString(font, font.plainSubstrByWidth("Use one to hold TheTrueOneAbove's powers for 1 minute.", cfgW() - 70),
+                    x + 14, iy + 21, col(C_SUB, e), false);
+        }
+    }
+
     // ---- config tab
 
     private static final String[] NAMES = {"Cinematic camera", "Golden halo", "Flashing effects"};
@@ -491,6 +566,7 @@ public class ModMenuScreen extends Screen {
                         cfgX() + 14, y + 21, col(C_SUB, e), false);
                 String dn = cDest == 0 ? "Auto (random)" : dims.get(cDest);
                 if (cDest != 0) dn = dn.substring(dn.indexOf(':') + 1);
+                if (cSky) dn = "JayRSky (tab)";
                 dn = font.plainSubstrByWidth(dn, 140);
                 int bx = cfgX() + cfgW() - 14 - 150, by = y + (CFG_H - 18) / 2;
                 g.drawString(font, dn, bx + (150 - font.width(dn)) / 2, by + 5, col(0xFFFFFF, e), false);
@@ -563,6 +639,18 @@ public class ModMenuScreen extends Screen {
             if (my >= py + 42 && my < py + 66) {
                 if (mx >= px + 18 && mx < px + 74) { tab = Tab.MODS; return true; }
                 if (mx >= px + 18 + 74 && mx < px + 18 + 74 + 56) { tab = Tab.CONFIG; cfgScroll = 0f; return true; }
+                if (mx >= px + 18 + 148 && mx < px + 18 + 148 + 56) { tab = Tab.SKY; return true; }
+            }
+            if (tab == Tab.SKY) {
+                int y = skyToggleY();
+                if (mx >= cfgX() && mx < cfgX() + cfgW() && my >= y && my < y + CFG_H) {
+                    cSky = !cSky;
+                    save(TOAConfig.RIFT_TO_JAYRSKY, cSky);
+                    flush();
+                    sendDestination();
+                    return true;
+                }
+                return super.mouseClicked(mx, my, button);
             }
             if (tab == Tab.MODS) {
                 if (maxScroll() > 0f && mx >= listX + listW - 9 && mx < listX + listW && my >= listY && my < listY + listH) {
@@ -595,9 +683,7 @@ public class ModMenuScreen extends Screen {
                                 String v = dims.get(cDest);
                                 save(TOAConfig.DESTINATION, v);
                                 flush();
-                                if (TrueOneAboveMod.isChosen(Minecraft.getInstance().player)) {
-                                    TrueOneAboveMod.PACKET_HANDLER.sendToServer(new Packets.SetDestination(v));
-                                }
+                                sendDestination();
                             }
                         }
                         else if (i == 5) { cQual = (cQual + 1) % 3; save(TOAConfig.QUALITY, cQual); flush(); }
@@ -634,6 +720,7 @@ public class ModMenuScreen extends Screen {
 
     @Override
     public boolean mouseScrolled(double mx, double my, double delta) {
+        if (tab == Tab.SKY) return true;
         if (tab == Tab.MODS) {
             scrollTarget = Mth.clamp(scrollTarget - (float) delta * ROW_H * 1.6f, 0f, maxScroll());
             return true;

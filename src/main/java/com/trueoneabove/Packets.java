@@ -29,6 +29,28 @@ public final class Packets {
                 DomainCast::handle, Optional.of(NetworkDirection.PLAY_TO_SERVER));
         ch.registerMessage(5, DomainStart.class, DomainStart::encode, DomainStart::decode,
                 DomainStart::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT));
+        ch.registerMessage(6, Empower.class, Empower::encode, Empower::decode,
+                Empower::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT));
+    }
+
+    /** Server -> clients: this player gained (ticks > 0) or lost (ticks = 0) borrowed authority. kind -1 = no burst. */
+    public static class Empower {
+        public final UUID id;
+        public final int kind, ticks;
+
+        public Empower(UUID id, int kind, int ticks) { this.id = id; this.kind = kind; this.ticks = ticks; }
+
+        public static void encode(Empower m, FriendlyByteBuf b) { b.writeUUID(m.id); b.writeVarInt(m.kind + 1); b.writeVarInt(m.ticks); }
+
+        public static Empower decode(FriendlyByteBuf b) { return new Empower(b.readUUID(), b.readVarInt() - 1, b.readVarInt()); }
+
+        public static void handle(Empower m, Supplier<NetworkEvent.Context> ctx) {
+            final UUID id = m.id;
+            final int kind = m.kind, ticks = m.ticks;
+            ctx.get().enqueueWork(() ->
+                    DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> ClientHooks.onEmpower(id, kind, ticks)));
+            ctx.get().setPacketHandled(true);
+        }
     }
 
     /** Client -> server: Crouch + Right Shift. */

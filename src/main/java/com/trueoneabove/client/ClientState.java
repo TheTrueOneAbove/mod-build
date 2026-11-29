@@ -42,6 +42,31 @@ public final class ClientState {
     /** Ticks during which the caster is locked in the hand-sign animation. */
     public static final int DOMAIN_POSE_TICKS = 90;
 
+    /** Flarial / Atlas empowerment bursts in progress. */
+    public static final List<Empower> EMPOWERS = new ArrayList<>();
+    /** Which item each authority holder used (0 Flarial, 1 Atlas, -1 unknown): drives the aura colour. */
+    public static final Map<UUID, Integer> AURA_KIND = new HashMap<>();
+    public static int auraCount;
+
+    /** Dimension title card ("JayRSky", "Wonderland"...). */
+    public static int arrivalStart = -1000;
+    public static String arrivalName = "";
+    public static int arrivalKind;
+    public static net.minecraft.resources.ResourceKey<net.minecraft.world.level.Level> lastDim;
+
+    public static final class Empower {
+        public final UUID id;
+        public final int start, kind;
+
+        Empower(UUID id, int start, int kind) { this.id = id; this.start = start; this.kind = kind; }
+    }
+
+    public static void startEmpower(UUID id, int kind) {
+        EMPOWERS.removeIf(e -> e.id.equals(id));
+        EMPOWERS.add(new Empower(id, tick, kind));
+        if (EMPOWERS.size() > 6) EMPOWERS.remove(0);
+    }
+
     public static int punchCooldown;
     public static CameraType prevCamera;
 
@@ -141,6 +166,12 @@ public final class ClientState {
         ASCENSIONS.clear();
         HOLES.clear();
         DOMAINS.clear();
+        EMPOWERS.clear();
+        AURA_KIND.clear();
+        auraCount = 0;
+        com.trueoneabove.Powers.REMOTE.clear();
+        arrivalStart = -1000;
+        lastDim = null;
         domainK = prevDomainK = 0f;
         domainPrevCam = null;
         shake = prevShake = fovKick = prevFovKick = flashA = prevFlashA = 0f;
