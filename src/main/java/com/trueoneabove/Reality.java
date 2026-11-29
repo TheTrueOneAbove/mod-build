@@ -28,7 +28,7 @@ import java.util.UUID;
 /** Server side of the Right Shift "tear a hole in reality" punch. */
 public final class Reality {
     private static final int LIFE = 100;
-    private static final int MAX_HOLES = 6;
+    private static final int MAX_HOLES = 4;
     private static final double RANGE = 14.0D;
 
     private static final class Hole {
@@ -41,7 +41,7 @@ public final class Reality {
         Hole(ServerLevel level, Vec3 pos) {
             this.level = level;
             this.pos = pos;
-            this.dest = Wonderland.pick(level.getServer());
+            this.dest = Wonderland.destinationFor(level);
         }
     }
 
@@ -103,7 +103,7 @@ public final class Reality {
         TrueOneAboveMod.PACKET_HANDLER.send(
                 PacketDistributor.NEAR.with(() -> new PacketDistributor.TargetPoint(
                         center.x, center.y, center.z, 192.0D, level.dimension())),
-                new Packets.RealityBreak(center.x, center.y, center.z));
+                new Packets.RealityBreak(center.x, center.y, center.z, player.getUUID()));
 
         sound(level, center, SoundEvents.GLASS_BREAK, 4.0F, 0.6F);
         sound(level, center, SoundEvents.WARDEN_SONIC_BOOM, 3.0F, 0.8F);
@@ -132,9 +132,14 @@ public final class Reality {
             if (h.age < 86 && (h.age & 1) == 0) {
                 AABB box = new AABB(h.pos, h.pos).inflate(12.0D);
                 for (Entity e : h.level.getEntitiesOfClass(Entity.class, box,
-                        e -> !e.isSpectator() && !(e instanceof Player p && TrueOneAboveMod.isChosen(p)))) {
+                        e -> !e.isSpectator())) {
                     Vec3 to = h.pos.subtract(e.position().add(0, e.getBbHeight() * 0.5D, 0));
                     double dist = to.length();
+                    // The chosen one is never pulled or hurt, but may step into the rift on purpose.
+                    if (e instanceof Player cp && TrueOneAboveMod.isChosen(cp)) {
+                        if (dist < 2.2D && h.age > 8) Wonderland.send(e, h.dest);
+                        continue;
+                    }
                     if (dist < 3.2D && e instanceof LivingEntity le) {
                         // Swallowed: sent to wonderland.jar's dimension. Only if that mod is missing do mobs die.
                         if (!Wonderland.send(e, h.dest) && h.dest == null && !(e instanceof Player)) {

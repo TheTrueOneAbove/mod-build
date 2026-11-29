@@ -38,7 +38,9 @@ public final class Wonderland {
             else if (!id.getNamespace().equals("minecraft") && id.getPath().contains("wonderland")) byName.add(level);
         }
         if (!byNamespace.isEmpty()) {
-            // Prefer dimensions literally called "wonderland" if there are several.
+            for (ServerLevel l : byNamespace) {
+                if (l.dimension().location().getPath().equals("wonderland")) return List.of(l);
+            }
             List<ServerLevel> named = new ArrayList<>();
             for (ServerLevel l : byNamespace) if (l.dimension().location().getPath().contains("wonderland")) named.add(l);
             return named.isEmpty() ? byNamespace : named;
@@ -65,14 +67,34 @@ public final class Wonderland {
         return c.isEmpty() ? null : c.get(RNG.nextInt(c.size()));
     }
 
+    public static boolean isWonderland(Level level) {
+        return level.dimension().location().getNamespace().equals(NAMESPACE);
+    }
+
+    /** Where a hole opened in {@code level} leads: out of wonderland back to the overworld, otherwise into it. */
+    public static ServerLevel destinationFor(ServerLevel level) {
+        if (isWonderland(level)) return level.getServer().overworld();
+        return pick(level.getServer());
+    }
+
     /** Moves the entity to {@code dest}. Returns true if it actually went. */
     public static boolean send(Entity e, ServerLevel dest) {
         if (dest == null || !e.isAlive() || e.level() == dest) return false;
-        Vec3 spot = findSpot(dest, e.getX(), e.getZ());
+        double x = e.getX(), z = e.getZ();
+        if (e instanceof ServerPlayer p && isWonderland(p.level()) && !isWonderland(dest)) {
+            // Leaving wonderland: go back to the player's bed/spawn, not the same coordinates.
+            BlockPos home = p.getRespawnPosition();
+            if (home == null) home = dest.getSharedSpawnPos();
+            x = home.getX() + 0.5D;
+            z = home.getZ() + 0.5D;
+        }
+        Vec3 spot = findSpot(dest, x, z);
         if (e instanceof ServerPlayer sp) {
             sp.stopRiding();
             sp.teleportTo(dest, spot.x, spot.y, spot.z, sp.getYRot(), sp.getXRot());
-            sp.sendSystemMessage(Component.literal("§8§oReality gave way beneath you..."));
+            sp.sendSystemMessage(Component.literal(isWonderland(dest)
+                    ? "§8§oReality gave way beneath you..."
+                    : "§7§oThe rift carried you home."));
             return true;
         }
         if (!e.canChangeDimensions()) return false;

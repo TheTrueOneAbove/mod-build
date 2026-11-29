@@ -76,6 +76,9 @@ public class ModMenuScreen extends Screen {
     private int hoverIdx = -1;
     private boolean cCam, cHalo, cFlash, dirty;
     private float cShake, cPart;
+    private int cQual;
+    private float cfgScroll = 0f;
+    private static final String[] QUAL = {"Low", "Medium", "High"};
     private final String countStr;
 
     public ModMenuScreen() {
@@ -89,6 +92,7 @@ public class ModMenuScreen extends Screen {
         cFlash = TOAConfig.FLASH_EFFECTS.get();
         cShake = TOAConfig.SHAKE.get().floatValue();
         cPart = TOAConfig.PARTICLES.get().floatValue();
+        cQual = Mth.clamp(TOAConfig.QUALITY.get(), 0, 2);
         toggleAnim[0] = cCam ? 1f : 0f;
         toggleAnim[1] = cHalo ? 1f : 0f;
         toggleAnim[2] = cFlash ? 1f : 0f;
@@ -333,7 +337,10 @@ public class ModMenuScreen extends Screen {
 
     private int cfgX() { return px + 18; }
     private int cfgW() { return pw - 36; }
-    private int cfgY(int i) { return py + 78 + i * (CFG_H + 4); }
+    private int cfgY(int i) { return py + 78 + i * (CFG_H + 4) - Math.round(cfgScroll); }
+    private int cfgTop() { return py + 72; }
+    private int cfgBottom() { return py + ph - 8; }
+    private float maxCfgScroll() { return Math.max(0f, 6 * (CFG_H + 4) - (cfgBottom() - (py + 78))); }
     private int sliderX() { return cfgX() + cfgW() - 14 - 150; }
 
     private static int lerpColor(int a, int b, float t) {
@@ -344,15 +351,20 @@ public class ModMenuScreen extends Screen {
     }
 
     private void configFills(GuiGraphics g, int mx, int my, float e) {
-        for (int i = 0; i < 5; i++) {
+        g.enableScissor(px, cfgTop(), px + pw, cfgBottom());
+        for (int i = 0; i < 6; i++) {
             int y = cfgY(i);
-            boolean hov = mx >= cfgX() && mx < cfgX() + cfgW() && my >= y && my < y + CFG_H;
+            if (y + CFG_H < cfgTop() || y > cfgBottom()) continue;
+            boolean hov = my >= cfgTop() && my < cfgBottom() && mx >= cfgX() && mx < cfgX() + cfgW() && my >= y && my < y + CFG_H;
             rr(g, cfgX(), y, cfgW(), CFG_H, col(C_CARD, ((hov || draggingSlider == i) ? 1f : 0.8f) * e));
             if (i < 3) {
                 int tx = cfgX() + cfgW() - 14 - 34, ty = y + (CFG_H - 16) / 2;
                 float t = toggleAnim[i];
                 rr(g, tx, ty, 34, 16, col(lerpColor(0x3A4156, C_ACCENT, t), e));
                 rr(g, tx + 2 + Math.round(t * 18f), ty + 2, 12, 12, col(0xFFFFFF, e));
+            } else if (i == 5) {
+                int bx = cfgX() + cfgW() - 14 - 84, by = y + (CFG_H - 18) / 2;
+                rr(g, bx, by, 84, 18, col(C_ACCENT, e));
             } else {
                 float v = i == 3 ? cShake : cPart;
                 int sx = sliderX(), sy = y + CFG_H / 2 - 2;
@@ -361,11 +373,29 @@ public class ModMenuScreen extends Screen {
                 rr(g, sx + (int) (150 * v) - 5, sy - 4, 10, 12, col(0xFFFFFF, e));
             }
         }
+        float ms = maxCfgScroll();
+        if (ms > 0f) {
+            int th = cfgBottom() - (py + 78);
+            int barH = Math.max(24, (int) (th * (th / (th + ms))));
+            int barY = py + 78 + (int) ((th - barH) * (cfgScroll / ms));
+            g.fill(px + pw - 12, barY, px + pw - 9, barY + barH, col(C_ACCENT, 0.8f * e));
+        }
+        g.disableScissor();
     }
 
     private void configText(GuiGraphics g, float e) {
-        for (int i = 0; i < 5; i++) {
+        g.enableScissor(px, cfgTop(), px + pw, cfgBottom());
+        for (int i = 0; i < 6; i++) {
             int y = cfgY(i);
+            if (y + CFG_H < cfgTop() || y > cfgBottom()) continue;
+            if (i == 5) {
+                g.drawString(font, "Graphics quality", cfgX() + 14, y + 8, col(C_TEXT, e), false);
+                g.drawString(font, "Tuned for phones (Low/Medium) and desktop GPUs (High).", cfgX() + 14, y + 21, col(C_SUB, e), false);
+                String qn = QUAL[cQual];
+                int bx = cfgX() + cfgW() - 14 - 84, by = y + (CFG_H - 18) / 2;
+                g.drawString(font, qn, bx + (84 - font.width(qn)) / 2, by + 5, col(0xFFFFFF, e), false);
+                continue;
+            }
             if (i < 3) {
                 g.drawString(font, NAMES[i], cfgX() + 14, y + 8, col(C_TEXT, e), false);
                 g.drawString(font, DESCS[i], cfgX() + 14, y + 21, col(C_SUB, e), false);
@@ -375,6 +405,7 @@ public class ModMenuScreen extends Screen {
                 g.drawString(font, Math.round(v * 100f) + "%", cfgX() + 14, y + 21, col(C_SUB, e), false);
             }
         }
+        g.disableScissor();
     }
 
     private void setSlider(int idx, double mx) {
@@ -396,7 +427,7 @@ public class ModMenuScreen extends Screen {
         if (!dirty) return;
         dirty = false;
         try {
-            TOAConfig.SHAKE.save();
+            TOAConfig.QUALITY.save();
         } catch (RuntimeException ignored) { }
     }
 
@@ -422,7 +453,7 @@ public class ModMenuScreen extends Screen {
         if (button == 0) {
             if (my >= py + 42 && my < py + 66) {
                 if (mx >= px + 18 && mx < px + 74) { tab = Tab.MODS; return true; }
-                if (mx >= px + 18 + 74 && mx < px + 18 + 74 + 56) { tab = Tab.CONFIG; return true; }
+                if (mx >= px + 18 + 74 && mx < px + 18 + 74 + 56) { tab = Tab.CONFIG; cfgScroll = 0f; return true; }
             }
             if (tab == Tab.MODS) {
                 if (maxScroll() > 0f && mx >= listX + listW - 9 && mx < listX + listW && my >= listY && my < listY + listH) {
@@ -436,12 +467,14 @@ public class ModMenuScreen extends Screen {
                     return true;
                 }
             } else {
-                for (int i = 0; i < 5; i++) {
+                for (int i = 0; i < 6; i++) {
                     int y = cfgY(i);
+                    if (my < cfgTop() || my >= cfgBottom()) break;
                     if (mx >= cfgX() && mx < cfgX() + cfgW() && my >= y && my < y + CFG_H) {
                         if (i == 0) { cCam = !cCam; save(TOAConfig.CINEMATIC_CAMERA, cCam); flush(); }
                         else if (i == 1) { cHalo = !cHalo; save(TOAConfig.SHOW_HALO, cHalo); flush(); }
                         else if (i == 2) { cFlash = !cFlash; save(TOAConfig.FLASH_EFFECTS, cFlash); flush(); }
+                        else if (i == 5) { cQual = (cQual + 1) % 3; save(TOAConfig.QUALITY, cQual); flush(); }
                         else if (mx >= sliderX() - 8) { draggingSlider = i; setSlider(i, mx); }
                         return true;
                     }
@@ -479,6 +512,7 @@ public class ModMenuScreen extends Screen {
             scrollTarget = Mth.clamp(scrollTarget - (float) delta * ROW_H * 1.6f, 0f, maxScroll());
             return true;
         }
-        return super.mouseScrolled(mx, my, delta);
+        cfgScroll = Mth.clamp(cfgScroll - (float) delta * 24f, 0f, maxCfgScroll());
+        return true;
     }
 }
