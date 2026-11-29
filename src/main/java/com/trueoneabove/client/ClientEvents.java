@@ -20,6 +20,7 @@ import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.entity.RenderLayerParent;
 import net.minecraft.client.renderer.entity.layers.RenderLayer;
 import net.minecraft.client.renderer.entity.player.PlayerRenderer;
+import com.mojang.blaze3d.shaders.FogShape;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.core.particles.ParticleTypes;
@@ -127,7 +128,14 @@ public class ClientEvents {
                 mc.setScreen(new ModMenuScreen());
             }
             while (PUNCH_KEY.consumeClick()) {
-                if (ClientState.punchCooldown <= 0 && TrueOneAboveMod.isChosen(mc.player)) {
+                if (!TrueOneAboveMod.isChosen(mc.player)) continue;
+                if (mc.player.isShiftKeyDown()) {
+                    if (ClientState.domainOf(mc.player.getUUID()) == null) {
+                        TrueOneAboveMod.PACKET_HANDLER.sendToServer(new Packets.DomainCast());
+                    }
+                    continue;
+                }
+                if (ClientState.punchCooldown <= 0) {
                     ClientState.punchCooldown = 20;
                     mc.player.swing(InteractionHand.MAIN_HAND);
                     TrueOneAboveMod.PACKET_HANDLER.sendToServer(new Packets.RealityPunch());
@@ -138,7 +146,7 @@ public class ClientEvents {
         @SubscribeEvent
         public static void onMovementInput(MovementInputUpdateEvent event) {
             Minecraft mc = Minecraft.getInstance();
-            if (ClientState.localAscension(mc) == null) return;
+            if (ClientState.localAscension(mc) == null && !ClientState.domainLocks(mc)) return;
             Input in = event.getInput();
             in.up = false; in.down = false; in.left = false; in.right = false;
             in.jumping = false; in.shiftKeyDown = false;
@@ -204,6 +212,43 @@ public class ClientEvents {
                 }
             }
 
+            // domains
+            ClientState.prevDomainK = ClientState.domainK;
+            float bestK = 0f;
+            Iterator<ClientState.Domain> di = ClientState.DOMAINS.iterator();
+            while (di.hasNext()) {
+                ClientState.Domain d = di.next();
+                int dt = ClientState.tick - d.start;
+                boolean mine = d.caster.equals(mc.player.getUUID());
+                if (dt >= d.duration) {
+                    if (mine) restoreDomainCamera(mc);
+                    di.remove();
+                    continue;
+                }
+                if (!d.init) {
+                    d.init = true;
+                    Player cp = mc.level.getPlayerByUUID(d.caster);
+                    d.bodyYaw = cp != null ? cp.yBodyRot : mc.player.yBodyRot;
+                    if (mine) {
+                        ClientState.addShake(0.4f);
+                        if (TOAConfig.CINEMATIC_CAMERA.get() && ClientState.domainPrevCam == null) {
+                            ClientState.domainPrevCam = mc.options.getCameraType();
+                            mc.options.setCameraType(CameraType.THIRD_PERSON_FRONT);
+                        }
+                    }
+                }
+                if (mine && dt == ClientState.DOMAIN_POSE_TICKS) restoreDomainCamera(mc);
+                float dist = (float) mc.player.getEyePosition().distanceTo(new Vec3(d.x, d.y, d.z));
+                float in = Fx.smooth((Fx.waveRadius(dt) - dist) / 6f);
+                float out = 1f - Fx.smooth((dt - (d.duration - 25f)) / 25f);
+                bestK = Math.max(bestK, in * out);
+                if (dt == 40 && in > 0.3f) {
+                    ClientState.addShake(1.5f * in);
+                    ClientState.flash(1f, 1f, 1f, 1f);
+                }
+            }
+            ClientState.domainK = bestK;
+
             // ascensions
             Iterator<Map.Entry<UUID, ClientState.Ascension>> it = ClientState.ASCENSIONS.entrySet().iterator();
             while (it.hasNext()) {
@@ -255,6 +300,13 @@ public class ClientEvents {
             }
         }
 
+        private static void restoreDomainCamera(Minecraft mc) {
+            if (ClientState.domainPrevCam != null) {
+                mc.options.setCameraType(ClientState.domainPrevCam);
+                ClientState.domainPrevCam = null;
+            }
+        }
+
         private static void endLocalAscension(Minecraft mc) {
             if (mc.player != null) mc.player.setNoGravity(false);
             if (ClientState.prevCamera != null) {
@@ -274,6 +326,25 @@ public class ClientEvents {
             event.setPitch(event.getPitch() + Mth.sin(t * 1.7f) * s * 1.6f);
             event.setYaw(event.getYaw() + Mth.cos(t * 1.3f) * s * 1.6f);
             event.setRoll(event.getRoll() + Mth.sin(t * 2.3f) * s * 2.4f);
+        }
+
+        @SubscribeEvent
+        public static void onFog(ViewportEvent.RenderFog event) {
+            float k = Mth.lerp((float) event.getPartialTick(), ClientState.prevDomainK, ClientState.domainK);
+            if (k < 0.02f) return;
+            event.setNearPlaneDistance(Mth.lerp(k, event.getNearPlaneDistance(), 0f));
+            event.setFarPlaneDistance(Mth.lerp(k, event.getFarPlaneDistance(), 21f));
+            event.setFogShape(FogShape.SPHERE);
+            event.setCanceled(true);
+        }
+
+        @SubscribeEvent
+        public static void onFogColor(ViewportEvent.ComputeFogColor event) {
+            float k = Mth.lerp((float) event.getPartialTick(), ClientState.prevDomainK, ClientState.domainK);
+            if (k < 0.02f) return;
+            event.setRed(Mth.lerp(k, event.getRed(), 0.01f));
+            event.setGreen(Mth.lerp(k, event.getGreen(), 0.006f));
+            event.setBlue(Mth.lerp(k, event.getBlue(), 0.035f));
         }
 
         @SubscribeEvent
@@ -297,7 +368,14 @@ public class ClientEvents {
         public static void onRenderPlayer(RenderPlayerEvent.Pre event) {
             AbstractClientPlayer player = (AbstractClientPlayer) event.getEntity();
             ClientState.Ascension asc = ClientState.ASCENSIONS.get(player.getUUID());
-            if (asc == null || !asc.init) return;
+            if (asc == null) {
+                ClientState.Domain dom = ClientState.domainOf(player.getUUID());
+                if (dom != null && dom.init && ClientState.tick - dom.start < ClientState.DOMAIN_POSE_TICKS + 2) {
+                    renderDomainPose(event, player, dom);
+                }
+                return;
+            }
+            if (!asc.init) return;
             event.setCanceled(true);
 
             float pt = event.getPartialTick();
@@ -368,12 +446,68 @@ public class ClientEvents {
             ps.popPose();
         }
 
+        /** The caster's hand sign, then arms thrown wide while hovering as the void opens. */
+        private static void renderDomainPose(RenderPlayerEvent.Pre event, AbstractClientPlayer player, ClientState.Domain dom) {
+            event.setCanceled(true);
+            float pt = event.getPartialTick();
+            float age = ClientState.tick - dom.start + pt;
+            float sign = Fx.smooth(age / 18f) * (1f - Fx.smooth((age - 46f) / 14f));
+            float open = Fx.smooth((age - 44f) / 16f);
+            float k = Fx.smooth(age / 10f) * (1f - Fx.smooth((age - 84f) / 6f));
+            float hover = open * (1f - Fx.smooth((age - 84f) / 6f)) * 0.35f;
+
+            PlayerModel<AbstractClientPlayer> model = event.getRenderer().getModel();
+            PoseStack ps = event.getPoseStack();
+            MultiBufferSource buffer = event.getMultiBufferSource();
+            float bodyRot = dom.bodyYaw;
+
+            ps.pushPose();
+            ps.translate(0.0D, hover + Mth.sin(age * 0.12f) * 0.04f * open, 0.0D);
+            ps.pushPose();
+            ps.mulPose(Axis.YP.rotationDegrees(180.0F - bodyRot));
+            ps.scale(-0.9375F, -0.9375F, 0.9375F);
+            ps.translate(0.0F, -1.501F, 0.0F);
+
+            model.attackTime = 0f;
+            model.riding = false;
+            model.young = false;
+            model.crouching = false;
+            model.setAllVisible(true);
+            model.setupAnim(player, 0f, 0f, player.tickCount + pt, 0f, 0f);
+
+            float tremble = Mth.sin(age * 2.6f) * 0.02f * sign;
+            float ax = -1.28f * sign - 0.2f * open;
+            float az = -0.5f * sign + 1.2f * open;
+            model.rightArm.xRot = Mth.lerp(k, model.rightArm.xRot, ax + tremble);
+            model.leftArm.xRot = Mth.lerp(k, model.leftArm.xRot, ax - tremble);
+            model.rightArm.yRot = Mth.lerp(k, model.rightArm.yRot, 0f);
+            model.leftArm.yRot = Mth.lerp(k, model.leftArm.yRot, 0f);
+            model.rightArm.zRot = Mth.lerp(k, model.rightArm.zRot, az);
+            model.leftArm.zRot = Mth.lerp(k, model.leftArm.zRot, -az);
+            model.rightLeg.zRot = Mth.lerp(k, model.rightLeg.zRot, -0.06f);
+            model.leftLeg.zRot = Mth.lerp(k, model.leftLeg.zRot, 0.06f);
+            model.head.xRot = Mth.lerp(k, model.head.xRot, 0.4f * sign - 0.15f * open);
+            model.head.yRot = Mth.lerp(k, model.head.yRot, 0f);
+            model.head.zRot = Mth.lerp(k, model.head.zRot, 0.1f * sign);
+            model.hat.copyFrom(model.head);
+            model.rightSleeve.copyFrom(model.rightArm);
+            model.leftSleeve.copyFrom(model.leftArm);
+            model.rightPants.copyFrom(model.rightLeg);
+            model.leftPants.copyFrom(model.leftLeg);
+            model.jacket.copyFrom(model.body);
+
+            VertexConsumer vc = buffer.getBuffer(RenderType.eyes(getWhiteTexture()));
+            model.renderToBuffer(ps, vc, Fx.FULL_BRIGHT, OverlayTexture.NO_OVERLAY, 1.0F, 1.0F, 1.0F, 1.0F);
+            ps.popPose();
+            ps.popPose();
+        }
+
         // ------------------------------------------------------------ world-space effects
 
         @SubscribeEvent
         public static void onRenderLevel(RenderLevelStageEvent event) {
             if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_PARTICLES) return;
-            if (ClientState.HOLES.isEmpty() && ClientState.ASCENSIONS.isEmpty()) return;
+            if (ClientState.HOLES.isEmpty() && ClientState.ASCENSIONS.isEmpty() && ClientState.DOMAINS.isEmpty()) return;
             Minecraft mc = Minecraft.getInstance();
             if (mc.level == null) return;
 
@@ -398,7 +532,13 @@ public class ClientEvents {
                 Vec3 pos = p.getPosition(pt);
                 Fx.drawAscension(ps, buf, cam, pos.x, pos.y, pos.z, a.startY, ClientState.tick - a.start + pt, a.duration);
             }
+            float dk = Mth.lerp(pt, ClientState.prevDomainK, ClientState.domainK);
+            for (ClientState.Domain d : ClientState.DOMAINS) {
+                if (!d.init) continue;
+                Fx.drawDomain(ps, buf, cam, d.x, d.y, d.z, ClientState.tick - d.start + pt, d.duration, dk);
+            }
             buf.endBatch(FxRenderTypes.CORE);
+            buf.endBatch(FxRenderTypes.VOID);
             buf.endBatch(FxRenderTypes.GLOW);
         }
 
@@ -421,6 +561,28 @@ public class ClientEvents {
             float a = Mth.lerp(pt, ClientState.prevFlashA, ClientState.flashA) * (flashing ? 1f : 0.2f);
             if (a > 0.01f) {
                 g.fill(0, 0, w, h, argb(a, ClientState.flashR, ClientState.flashG, ClientState.flashB));
+            }
+
+            // domain title card
+            if (ClientState.domainK > 0.3f) {
+                for (ClientState.Domain d : ClientState.DOMAINS) {
+                    float tt = ClientState.tick - d.start + pt;
+                    float ta = Fx.smooth((tt - 40f) / 10f) * (1f - Fx.smooth((tt - 110f) / 30f));
+                    if (ta > 0.05f) {
+                        net.minecraft.client.gui.Font f = Minecraft.getInstance().font;
+                        g.pose().pushPose();
+                        g.pose().translate(w / 2f, h * 0.28f, 0f);
+                        g.pose().scale(2.6f, 2.6f, 1f);
+                        g.drawCenteredString(f, "DOMAIN EXPANSION", 0, 0, argb(ta, 1f, 1f, 1f));
+                        g.pose().popPose();
+                        g.pose().pushPose();
+                        g.pose().translate(w / 2f, h * 0.28f + 30f, 0f);
+                        g.pose().scale(1.6f, 1.6f, 1f);
+                        g.drawCenteredString(f, "Unlimited Void", 0, 0, argb(ta, 0.55f, 0.85f, 1f));
+                        g.pose().popPose();
+                        break;
+                    }
+                }
             }
 
             // dark-purple vignette while a rift is close to the camera

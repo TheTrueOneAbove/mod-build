@@ -25,6 +25,53 @@ public final class Packets {
                 RealityBreak::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT));
         ch.registerMessage(3, SetDestination.class, SetDestination::encode, SetDestination::decode,
                 SetDestination::handle, Optional.of(NetworkDirection.PLAY_TO_SERVER));
+        ch.registerMessage(4, DomainCast.class, DomainCast::encode, DomainCast::decode,
+                DomainCast::handle, Optional.of(NetworkDirection.PLAY_TO_SERVER));
+        ch.registerMessage(5, DomainStart.class, DomainStart::encode, DomainStart::decode,
+                DomainStart::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT));
+    }
+
+    /** Client -> server: Crouch + Right Shift. */
+    public static class DomainCast {
+        public static void encode(DomainCast m, FriendlyByteBuf b) {}
+
+        public static DomainCast decode(FriendlyByteBuf b) { return new DomainCast(); }
+
+        public static void handle(DomainCast m, Supplier<NetworkEvent.Context> ctx) {
+            ctx.get().enqueueWork(() -> {
+                ServerPlayer p = ctx.get().getSender();
+                if (p != null) Domain.start(p);
+            });
+            ctx.get().setPacketHandled(true);
+        }
+    }
+
+    /** Server -> clients: a domain opened here. */
+    public static class DomainStart {
+        public final UUID caster;
+        public final double x, y, z;
+        public final int duration;
+
+        public DomainStart(UUID caster, double x, double y, double z, int duration) {
+            this.caster = caster; this.x = x; this.y = y; this.z = z; this.duration = duration;
+        }
+
+        public static void encode(DomainStart m, FriendlyByteBuf b) {
+            b.writeUUID(m.caster); b.writeDouble(m.x); b.writeDouble(m.y); b.writeDouble(m.z); b.writeVarInt(m.duration);
+        }
+
+        public static DomainStart decode(FriendlyByteBuf b) {
+            return new DomainStart(b.readUUID(), b.readDouble(), b.readDouble(), b.readDouble(), b.readVarInt());
+        }
+
+        public static void handle(DomainStart m, Supplier<NetworkEvent.Context> ctx) {
+            final UUID id = m.caster;
+            final double x = m.x, y = m.y, z = m.z;
+            final int dur = m.duration;
+            ctx.get().enqueueWork(() ->
+                    DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> ClientHooks.onDomain(id, x, y, z, dur)));
+            ctx.get().setPacketHandled(true);
+        }
     }
 
     /** Client -> server: which dimension the chosen player's rifts lead to ("" = automatic). */
