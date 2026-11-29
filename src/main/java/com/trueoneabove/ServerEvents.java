@@ -171,6 +171,7 @@ public class ServerEvents {
         Wonderland.forget(event.getEntity().getUUID());
         Domain.forget(event.getEntity().getUUID());
         Powers.forget(event.getEntity().getUUID());
+        Will.forget(event.getEntity().getUUID());
     }
 
     /** Static fields outlive a world in singleplayer, so clear them whenever a world starts or stops. */
@@ -181,6 +182,7 @@ public class ServerEvents {
         Wonderland.reset();
         Domain.reset();
         Powers.reset();
+        Will.reset();
     }
 
     @SubscribeEvent
@@ -219,6 +221,7 @@ public class ServerEvents {
     public void onServerTick(TickEvent.ServerTickEvent event) {
         if (event.phase != TickEvent.Phase.END) return;
         Reality.tick();
+        Will.tick(event.getServer());
         Domain.tick();
         if (freezeTicks <= 0) return;
         freezeTicks--;

@@ -54,6 +54,29 @@ public final class ClientState {
     public static int arrivalKind;
     public static boolean arrivalSovereign;
 
+    /** Open white holes (The Will of JayRSky), by caster. */
+    public static final Map<UUID, WhiteHole> WHITE_HOLES = new HashMap<>();
+    /** Chunks being reshaped by the Will, by ChunkPos.asLong. */
+    public static final Map<Long, WillChunk> WILL_CHUNKS = new HashMap<>();
+
+    public static final class WhiteHole {
+        public final double x, y, z;
+        public final int start;
+        public final boolean lesser;
+        public int end = -1;
+
+        public WhiteHole(double x, double y, double z, int start, boolean lesser) {
+            this.x = x; this.y = y; this.z = z; this.start = start; this.lesser = lesser;
+        }
+    }
+
+    public static final class WillChunk {
+        public final int cx, cz, start;
+        public int done = -1;
+
+        public WillChunk(int cx, int cz, int start) { this.cx = cx; this.cz = cz; this.start = start; }
+    }
+
     /** Entities being spaghettified into a rift, by entity id. */
     public static final Map<Integer, Spag> SPAG = new HashMap<>();
 
@@ -186,6 +209,8 @@ public final class ClientState {
         DOMAINS.clear();
         EMPOWERS.clear();
         SPAG.clear();
+        WHITE_HOLES.clear();
+        WILL_CHUNKS.clear();
         AURA_KIND.clear();
         auraCount = 0;
         com.trueoneabove.Powers.REMOTE.clear();
