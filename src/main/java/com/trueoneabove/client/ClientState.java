@@ -1,7 +1,9 @@
 package com.trueoneabove.client;
 
 import net.minecraft.client.CameraType;
+import com.trueoneabove.TrueOneAboveMod;
 import net.minecraft.client.Minecraft;
+import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -32,6 +34,14 @@ public final class ClientState {
 
     public static float particleScale() { return quality == 0 ? 0.35f : quality == 1 ? 0.65f : 1f; }
 
+    public static final List<Domain> DOMAINS = new ArrayList<>();
+    /** How deeply the local camera is inside a domain (0..1), previous and current tick. */
+    public static float domainK, prevDomainK;
+    public static CameraType domainPrevCam;
+
+    /** Ticks during which the caster is locked in the hand-sign animation. */
+    public static final int DOMAIN_POSE_TICKS = 90;
+
     public static int punchCooldown;
     public static CameraType prevCamera;
 
@@ -55,6 +65,45 @@ public final class ClientState {
         Hole(double x, double y, double z, int start, UUID puncher) {
             this.x = x; this.y = y; this.z = z; this.start = start; this.puncher = puncher;
         }
+    }
+
+    public static final class Domain {
+        public final int start, duration;
+        public final double x, y, z;
+        public final UUID caster;
+        public boolean init;
+        public float bodyYaw;
+
+        Domain(int start, int duration, double x, double y, double z, UUID caster) {
+            this.start = start; this.duration = duration; this.x = x; this.y = y; this.z = z; this.caster = caster;
+        }
+    }
+
+    public static void startDomain(UUID caster, double x, double y, double z, int duration) {
+        DOMAINS.removeIf(d -> d.caster.equals(caster));
+        DOMAINS.add(new Domain(tick, duration, x, y, z, caster));
+        if (DOMAINS.size() > 2) DOMAINS.remove(0);
+    }
+
+    public static Domain domainOf(UUID caster) {
+        for (Domain d : DOMAINS) if (d.caster.equals(caster)) return d;
+        return null;
+    }
+
+    /** True while the local player must not move: the caster during the hand sign, anyone else inside a domain. */
+    public static boolean domainLocks(Minecraft mc) {
+        if (mc.player == null || DOMAINS.isEmpty()) return false;
+        for (Domain d : DOMAINS) {
+            int t = tick - d.start;
+            if (t >= d.duration) continue;
+            if (d.caster.equals(mc.player.getUUID())) {
+                if (t < DOMAIN_POSE_TICKS) return true;
+                continue;
+            }
+            if (TrueOneAboveMod.isChosen(mc.player)) continue;
+            if (mc.player.position().distanceTo(new Vec3(d.x, d.y, d.z)) < Fx.waveRadius(t) - 1f) return true;
+        }
+        return false;
     }
 
     public static void startAscension(UUID id, int duration) {
@@ -91,6 +140,9 @@ public final class ClientState {
     public static void clear() {
         ASCENSIONS.clear();
         HOLES.clear();
+        DOMAINS.clear();
+        domainK = prevDomainK = 0f;
+        domainPrevCam = null;
         shake = prevShake = fovKick = prevFovKick = flashA = prevFlashA = 0f;
         impactStart = -1000;
         destSent = false;

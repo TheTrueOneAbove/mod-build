@@ -33,4 +33,13 @@ public final class FxRenderTypes extends RenderType {
                     .setTransparencyState(NO_TRANSPARENCY)
                     .setCullState(NO_CULL)
                     .createCompositeState(false));
+
+    /** Translucent, depth-writing surface used for the domain's void sky. */
+    public static final RenderType VOID = create("trueoneabove_void",
+            DefaultVertexFormat.POSITION_COLOR, VertexFormat.Mode.QUADS, 262144, false, false,
+            RenderType.CompositeState.builder()
+                    .setShaderState(POSITION_COLOR_SHADER)
+                    .setTransparencyState(TRANSLUCENT_TRANSPARENCY)
+                    .setCullState(NO_CULL)
+                    .createCompositeState(false));
 }
