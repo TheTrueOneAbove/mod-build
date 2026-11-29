@@ -30,6 +30,11 @@ public final class ClientState {
     /** angle, length (fraction of screen diagonal), thickness, origin offset (fraction), origin angle */
     public static float[][] shatter = new float[0][];
 
+    /** 0 = Low, 1 = Medium, 2 = High; refreshed every client tick from the config. */
+    public static int quality = 2;
+
+    public static float particleScale() { return quality == 0 ? 0.35f : quality == 1 ? 0.65f : 1f; }
+
     public static int punchCooldown;
     public static CameraType prevCamera;
 
@@ -37,6 +42,7 @@ public final class ClientState {
         public final int start;
         public final int duration;
         public double startY;
+        public float bodyYaw;
         public boolean init;
 
         Ascension(int start, int duration) { this.start = start; this.duration = duration; }
@@ -45,11 +51,12 @@ public final class ClientState {
     public static final class Hole {
         public final double x, y, z;
         public final int start;
+        public final UUID puncher;
         /** u0, v0, u1, v1, dist0, dist1, width */
         public final float[][] cracks;
 
-        Hole(double x, double y, double z, int start) {
-            this.x = x; this.y = y; this.z = z; this.start = start;
+        Hole(double x, double y, double z, int start, UUID puncher) {
+            this.x = x; this.y = y; this.z = z; this.start = start; this.puncher = puncher;
             this.cracks = makeCracks(new Random(Double.hashCode(x) * 31L + Double.hashCode(z) * 17L + start));
         }
     }
@@ -93,9 +100,9 @@ public final class ClientState {
         ASCENSIONS.put(id, new Ascension(tick, duration));
     }
 
-    public static void addHole(double x, double y, double z) {
-        HOLES.add(new Hole(x, y, z, tick));
-        if (HOLES.size() > 8) HOLES.remove(0);
+    public static void addHole(double x, double y, double z, UUID puncher) {
+        HOLES.add(new Hole(x, y, z, tick, puncher));
+        if (HOLES.size() > 4) HOLES.remove(0);
     }
 
     public static void makeShatter(long seed) {

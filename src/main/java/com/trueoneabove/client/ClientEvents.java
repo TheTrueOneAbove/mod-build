@@ -164,7 +164,10 @@ public class ClientEvents {
             ClientState.tick++;
             ClientState.decay();
 
-            double density = TOAConfig.PARTICLES.get();
+            int ql = Mth.clamp(TOAConfig.QUALITY.get(), 0, 2);
+            ClientState.quality = ql;
+            Fx.q = ql;
+            double density = TOAConfig.PARTICLES.get() * ClientState.particleScale();
 
             // holes: expire + particles being sucked in
             Iterator<ClientState.Hole> hi = ClientState.HOLES.iterator();
@@ -200,7 +203,7 @@ public class ClientEvents {
                     continue;
                 }
                 if (p == null) continue;
-                if (!a.init) { a.init = true; a.startY = p.getY(); }
+                if (!a.init) { a.init = true; a.startY = p.getY(); a.bodyYaw = p.yBodyRot; }
 
                 // rising golden motes
                 if (density > 0 && t > 4) {
@@ -224,6 +227,14 @@ public class ClientEvents {
                     p.setNoGravity(true);
                     p.fallDistance = 0f;
                     p.setDeltaMovement(0.0D, target - p.getY(), 0.0D);
+
+                    // slow cinematic orbit: turn the (front-view) camera around the body
+                    if (TOAConfig.CINEMATIC_CAMERA.get()) {
+                        float yaw = a.bodyYaw + Mth.lerp(Fx.smoother((t - 6f) / 170f), -38f, 38f);
+                        p.yRotO = p.getYRot();
+                        p.setYRot(yaw);
+                        p.setYHeadRot(yaw);
+                    }
                 }
             }
         }
@@ -281,9 +292,9 @@ public class ClientEvents {
             PoseStack ps = event.getPoseStack();
             MultiBufferSource buffer = event.getMultiBufferSource();
 
-            float bodyRot = Mth.rotLerp(pt, player.yBodyRotO, player.yBodyRot);
-            float headRot = Mth.rotLerp(pt, player.yHeadRotO, player.yHeadRot);
-            float headPitch = Mth.lerp(pt, player.xRotO, player.getXRot());
+            float bodyRot = asc.bodyYaw;
+            float headRot = bodyRot;
+            float headPitch = 0f;
             float limbSwingAmount = player.walkAnimation.speed(pt);
             float limbSwing = player.walkAnimation.position(pt);
             float ageInTicks = player.tickCount + pt;
@@ -354,10 +365,14 @@ public class ClientEvents {
             Camera cam = event.getCamera();
             float pt = event.getPartialTick();
             MultiBufferSource.BufferSource buf = mc.renderBuffers().bufferSource();
-            ResourceLocation white = getWhiteTexture();
 
             for (ClientState.Hole h : ClientState.HOLES) {
-                Fx.drawHole(ps, buf, cam, h, ClientState.tick - h.start + pt, white);
+                Vec3 pp = null;
+                if (h.puncher != null && ClientState.tick - h.start < 10) {
+                    Player who = mc.level.getPlayerByUUID(h.puncher);
+                    if (who != null) pp = who.getPosition(pt).add(0.0D, 1.3D, 0.0D);
+                }
+                Fx.drawHole(ps, buf, cam, h, ClientState.tick - h.start + pt, pp);
             }
             for (Map.Entry<UUID, ClientState.Ascension> e : ClientState.ASCENSIONS.entrySet()) {
                 ClientState.Ascension a = e.getValue();
@@ -365,7 +380,7 @@ public class ClientEvents {
                 Player p = mc.level.getPlayerByUUID(e.getKey());
                 if (p == null) continue;
                 Vec3 pos = p.getPosition(pt);
-                Fx.drawPillar(ps, buf, cam, pos.x, pos.z, a.startY, pos.y, ClientState.tick - a.start + pt, a.duration);
+                Fx.drawAscension(ps, buf, cam, pos.x, pos.y, pos.z, a.startY, ClientState.tick - a.start + pt, a.duration);
             }
             buf.endBatch(FxRenderTypes.CORE);
             buf.endBatch(FxRenderTypes.GLOW);
@@ -390,6 +405,24 @@ public class ClientEvents {
             float a = Mth.lerp(pt, ClientState.prevFlashA, ClientState.flashA) * (flashing ? 1f : 0.2f);
             if (a > 0.01f) {
                 g.fill(0, 0, w, h, argb(a, ClientState.flashR, ClientState.flashG, ClientState.flashB));
+            }
+
+            // dark-purple vignette while a rift is close to the camera
+            Minecraft mcv = Minecraft.getInstance();
+            if (mcv.player != null && !ClientState.HOLES.isEmpty()) {
+                float best = 0f;
+                for (ClientState.Hole hh : ClientState.HOLES) {
+                    double dx = hh.x - mcv.player.getX(), dy = hh.y - mcv.player.getEyeY(), dz = hh.z - mcv.player.getZ();
+                    float near = 1f - Fx.clamp01((float) (Math.sqrt(dx * dx + dy * dy + dz * dz) - 2f) / 12f);
+                    float life = 1f - Fx.smooth((ClientState.tick - hh.start - 80f) / 20f);
+                    best = Math.max(best, near * life);
+                }
+                if (best > 0.02f) {
+                    int edge = Math.min(w, h) / 3;
+                    int top = argb(0.55f * best, 0.25f, 0.02f, 0.4f);
+                    g.fillGradient(0, 0, w, edge, top, 0x00000000);
+                    g.fillGradient(0, h - edge, w, h, 0x00000000, top);
+                }
             }
 
             // shattered-glass overlay

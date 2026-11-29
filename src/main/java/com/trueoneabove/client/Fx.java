@@ -5,26 +5,34 @@ import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
 import net.minecraft.client.Camera;
 import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
-import net.minecraft.client.renderer.texture.OverlayTexture;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
-import org.joml.Matrix3f;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
-/** Allocation-free procedural geometry for the ascension and reality-break effects. */
+/**
+ * Allocation-free procedural geometry for the ascension and reality-break effects.
+ * Everything scales with {@link #q} (0 = Low, 1 = Medium, 2 = High) so phones and desktops both stay smooth.
+ */
 public final class Fx {
     private Fx() {}
 
     public static final int FULL_BRIGHT = 15728880;
+
+    /** Quality tier, refreshed every client tick from the config. */
+    public static int q = 2;
 
     private static final float[] GOLD = {1.00f, 0.80f, 0.25f};
     private static final float[] WHITE = {1.00f, 1.00f, 1.00f};
     private static final float[] MAGENTA = {0.90f, 0.22f, 1.00f};
     private static final float[] CYAN = {0.25f, 0.85f, 1.00f};
     private static final float[] PURPLE = {0.55f, 0.15f, 0.95f};
+
+    private static int qi() { return q < 0 ? 0 : (q > 2 ? 2 : q); }
+
+    private static final float[] SEGMUL = {0.45f, 0.7f, 1f};
+
+    private static int seg(int base) { return Math.max(6, Math.round(base * SEGMUL[qi()])); }
 
     // ---------------------------------------------------------------- math helpers
 
@@ -42,6 +50,23 @@ public final class Fx {
         return 1f + c3 * t * t * t + c1 * t * t;
     }
 
+    /** Deterministic pseudo-random in [-1, 1]. */
+    private static float hash(int n) {
+        n = (n << 13) ^ n;
+        return 1f - ((n * (n * n * 15731 + 789221) + 1376312589) & 0x7fffffff) / 1073741824f;
+    }
+
+    // ---------------------------------------------------------------- camera basis (set once per draw call)
+
+    private static float rx, ry, rz, ux, uy, uz, lx, ly, lz;
+
+    private static void camBasis(Camera cam) {
+        Vector3f l = cam.getLeftVector(), u = cam.getUpVector(), lk = cam.getLookVector();
+        rx = -l.x(); ry = -l.y(); rz = -l.z();
+        ux = u.x(); uy = u.y(); uz = u.z();
+        lx = lk.x(); ly = lk.y(); lz = lk.z();
+    }
+
     // ---------------------------------------------------------------- quad emission
 
     private static final float[] Q = new float[28];
@@ -51,7 +76,10 @@ public final class Fx {
         Q[o] = x; Q[o + 1] = y; Q[o + 2] = z; Q[o + 3] = r; Q[o + 4] = g; Q[o + 5] = b; Q[o + 6] = a;
     }
 
-    /** Position-colour quad, emitted with both windings so back-face culling never hides it. */
+    private static void set(int i, float x, float y, float z, float[] c, float a) {
+        set(i, x, y, z, c[0], c[1], c[2], a);
+    }
+
     private static void flushPC(VertexConsumer vc, Matrix4f m) {
         for (int k = 0; k < 4; k++) {
             int o = k * 7;
@@ -59,55 +87,66 @@ public final class Fx {
         }
     }
 
-    private static void flushEntity(VertexConsumer vc, PoseStack.Pose pose) {
-        flushPC(vc, pose.pose());
-    }
-
     // ---------------------------------------------------------------- primitives
 
-    private static final int ST = 10, SL = 18;
-    private static final float[][][] SPH = new float[ST + 1][SL + 1][3];
+    private static final int[] ST = {6, 8, 12}, SL = {10, 14, 20};
+    private static final float[][][][] SPH = new float[3][][][];
 
     static {
-        for (int i = 0; i <= ST; i++) {
-            float phi = Mth.PI * i / ST;
-            for (int j = 0; j <= SL; j++) {
-                float th = Mth.TWO_PI * j / SL;
-                SPH[i][j][0] = Mth.sin(phi) * Mth.cos(th);
-                SPH[i][j][1] = Mth.cos(phi);
-                SPH[i][j][2] = Mth.sin(phi) * Mth.sin(th);
+        for (int l = 0; l < 3; l++) {
+            int st = ST[l], sl = SL[l];
+            SPH[l] = new float[st + 1][sl + 1][3];
+            for (int i = 0; i <= st; i++) {
+                float phi = Mth.PI * i / st;
+                for (int j = 0; j <= sl; j++) {
+                    float th = Mth.TWO_PI * j / sl;
+                    SPH[l][i][j][0] = Mth.sin(phi) * Mth.cos(th);
+                    SPH[l][i][j][1] = Mth.cos(phi);
+                    SPH[l][i][j][2] = Mth.sin(phi) * Mth.sin(th);
+                }
             }
         }
     }
 
-    private static void sphere(VertexConsumer vc, PoseStack.Pose pose, float r,
-                               float cr, float cg, float cb, float ca, boolean entity) {
-        for (int i = 0; i < ST; i++) {
-            for (int j = 0; j < SL; j++) {
-                float[] a = SPH[i][j], b = SPH[i][j + 1], c = SPH[i + 1][j + 1], d = SPH[i + 1][j];
-                set(0, a[0] * r, a[1] * r, a[2] * r, cr, cg, cb, ca);
-                set(1, b[0] * r, b[1] * r, b[2] * r, cr, cg, cb, ca);
-                set(2, c[0] * r, c[1] * r, c[2] * r, cr, cg, cb, ca);
-                set(3, d[0] * r, d[1] * r, d[2] * r, cr, cg, cb, ca);
-                if (entity) flushEntity(vc, pose); else flushPC(vc, pose.pose());
+    private static void sphere(VertexConsumer vc, Matrix4f m, float cx, float cy, float cz, float r,
+                               float cr, float cg, float cb, float ca) {
+        int l = qi();
+        float[][][] s = SPH[l];
+        for (int i = 0; i < ST[l]; i++) {
+            for (int j = 0; j < SL[l]; j++) {
+                float[] a = s[i][j], b = s[i][j + 1], c = s[i + 1][j + 1], d = s[i + 1][j];
+                set(0, cx + a[0] * r, cy + a[1] * r, cz + a[2] * r, cr, cg, cb, ca);
+                set(1, cx + b[0] * r, cy + b[1] * r, cz + b[2] * r, cr, cg, cb, ca);
+                set(2, cx + c[0] * r, cy + c[1] * r, cz + c[2] * r, cr, cg, cb, ca);
+                set(3, cx + d[0] * r, cy + d[1] * r, cz + d[2] * r, cr, cg, cb, ca);
+                flushPC(vc, m);
             }
         }
     }
 
-    /** Annulus in the plane spanned by axes A and B, colour/alpha gradient from inner to outer edge. */
-    private static void ringAxes(VertexConsumer vc, Matrix4f m,
+    /** Annulus in the plane spanned by axes A and B around (cx,cy,cz); colour/alpha gradient inner to outer. */
+    private static void ringAxes(VertexConsumer vc, Matrix4f m, float cx, float cy, float cz,
                                  float ax, float ay, float az, float bx, float by, float bz,
                                  float r0, float r1, int seg, float spin,
                                  float[] c0, float a0, float[] c1, float a1) {
         for (int i = 0; i < seg; i++) {
             float t0 = spin + i * Mth.TWO_PI / seg, t1 = spin + (i + 1) * Mth.TWO_PI / seg;
             float co0 = Mth.cos(t0), si0 = Mth.sin(t0), co1 = Mth.cos(t1), si1 = Mth.sin(t1);
-            set(0, (ax * co0 + bx * si0) * r0, (ay * co0 + by * si0) * r0, (az * co0 + bz * si0) * r0, c0[0], c0[1], c0[2], a0);
-            set(1, (ax * co0 + bx * si0) * r1, (ay * co0 + by * si0) * r1, (az * co0 + bz * si0) * r1, c1[0], c1[1], c1[2], a1);
-            set(2, (ax * co1 + bx * si1) * r1, (ay * co1 + by * si1) * r1, (az * co1 + bz * si1) * r1, c1[0], c1[1], c1[2], a1);
-            set(3, (ax * co1 + bx * si1) * r0, (ay * co1 + by * si1) * r0, (az * co1 + bz * si1) * r0, c0[0], c0[1], c0[2], a0);
+            float x0 = ax * co0 + bx * si0, y0 = ay * co0 + by * si0, z0 = az * co0 + bz * si0;
+            float x1 = ax * co1 + bx * si1, y1 = ay * co1 + by * si1, z1 = az * co1 + bz * si1;
+            set(0, cx + x0 * r0, cy + y0 * r0, cz + z0 * r0, c0, a0);
+            set(1, cx + x0 * r1, cy + y0 * r1, cz + z0 * r1, c1, a1);
+            set(2, cx + x1 * r1, cy + y1 * r1, cz + z1 * r1, c1, a1);
+            set(3, cx + x1 * r0, cy + y1 * r0, cz + z1 * r0, c0, a0);
             flushPC(vc, m);
         }
+    }
+
+    private static void ringAxes(VertexConsumer vc, Matrix4f m,
+                                 float ax, float ay, float az, float bx, float by, float bz,
+                                 float r0, float r1, int seg, float spin,
+                                 float[] c0, float a0, float[] c1, float a1) {
+        ringAxes(vc, m, 0f, 0f, 0f, ax, ay, az, bx, by, bz, r0, r1, seg, spin, c0, a0, c1, a1);
     }
 
     private static void column(VertexConsumer vc, Matrix4f m, float r, int seg, float y0, float y1,
@@ -115,15 +154,99 @@ public final class Fx {
         for (int i = 0; i < seg; i++) {
             float t0 = i * Mth.TWO_PI / seg, t1 = (i + 1) * Mth.TWO_PI / seg;
             float x0 = Mth.cos(t0) * r, z0 = Mth.sin(t0) * r, x1 = Mth.cos(t1) * r, z1 = Mth.sin(t1) * r;
-            set(0, x0, y0, z0, c[0], c[1], c[2], a0);
-            set(1, x1, y0, z1, c[0], c[1], c[2], a0);
-            set(2, x1, y1, z1, c[0], c[1], c[2], a1);
-            set(3, x0, y1, z0, c[0], c[1], c[2], a1);
+            set(0, x0, y0, z0, c, a0);
+            set(1, x1, y0, z1, c, a0);
+            set(2, x1, y1, z1, c, a1);
+            set(3, x0, y1, z0, c, a1);
             flushPC(vc, m);
         }
     }
 
-    // ---------------------------------------------------------------- halo (player-space, RenderType.eyes)
+    /** Camera-facing ribbon between two points. */
+    private static void ribbon(VertexConsumer vc, Matrix4f m,
+                               float x0, float y0, float z0, float x1, float y1, float z1,
+                               float w0, float w1, float[] c0, float a0, float[] c1, float a1) {
+        float dx = x1 - x0, dy = y1 - y0, dz = z1 - z0;
+        float nx = dy * lz - dz * ly, ny = dz * lx - dx * lz, nz = dx * ly - dy * lx;
+        float len = Mth.sqrt(nx * nx + ny * ny + nz * nz);
+        if (len < 1e-5f) return;
+        nx /= len; ny /= len; nz /= len;
+        set(0, x0 - nx * w0, y0 - ny * w0, z0 - nz * w0, c0, a0);
+        set(1, x0 + nx * w0, y0 + ny * w0, z0 + nz * w0, c0, a0);
+        set(2, x1 + nx * w1, y1 + ny * w1, z1 + nz * w1, c1, a1);
+        set(3, x1 - nx * w1, y1 - ny * w1, z1 - nz * w1, c1, a1);
+        flushPC(vc, m);
+    }
+
+    /** Ribbon lying flat in the XZ plane. */
+    private static void flatLine(VertexConsumer vc, Matrix4f m, float x0, float z0, float x1, float z1,
+                                 float y, float w, float[] col, float a) {
+        float dx = x1 - x0, dz = z1 - z0;
+        float len = Mth.sqrt(dx * dx + dz * dz);
+        if (len < 1e-5f) return;
+        float nx = -dz / len * w, nz = dx / len * w;
+        set(0, x0 - nx, y, z0 - nz, col, a);
+        set(1, x0 + nx, y, z0 + nz, col, a);
+        set(2, x1 + nx, y, z1 + nz, col, a);
+        set(3, x1 - nx, y, z1 - nz, col, a);
+        flushPC(vc, m);
+    }
+
+    /** Jagged, flickering lightning bolt (glow ribbon + white core). */
+    private static void bolt(VertexConsumer vc, Matrix4f m,
+                             float x0, float y0, float z0, float x1, float y1, float z1,
+                             int segs, float amp, int seed, float width, float[] col, float a) {
+        float px = x0, py = y0, pz = z0;
+        for (int i = 1; i <= segs; i++) {
+            float t = i / (float) segs;
+            float nx = x0 + (x1 - x0) * t, ny = y0 + (y1 - y0) * t, nz = z0 + (z1 - z0) * t;
+            if (i < segs) {
+                float o = amp * Mth.sin(t * Mth.PI);
+                float h1 = hash(seed * 31 + i * 7), h2 = hash(seed * 17 + i * 13 + 5);
+                nx += (rx * h1 + ux * h2) * o;
+                ny += (ry * h1 + uy * h2) * o;
+                nz += (rz * h1 + uz * h2) * o;
+            }
+            ribbon(vc, m, px, py, pz, nx, ny, nz, width * 3f, width * 3f, col, a * 0.4f, col, a * 0.4f);
+            ribbon(vc, m, px, py, pz, nx, ny, nz, width, width, WHITE, a, WHITE, a);
+            px = nx; py = ny; pz = nz;
+        }
+    }
+
+    /** Rays radiating in the camera plane around a point. */
+    private static void sunburst(VertexConsumer vc, Matrix4f m, float cx, float cy, float cz,
+                                 int n, float r0, float len, float spin, float[] col, float a) {
+        for (int i = 0; i < n; i++) {
+            float ang = spin + i * Mth.TWO_PI / n;
+            float L = len * (0.55f + 0.45f * Math.abs(hash(i * 5 + 1)));
+            float half = (Mth.TWO_PI / n) * 0.22f * (0.6f + 0.4f * Math.abs(hash(i * 3 + 2)));
+            float c0 = Mth.cos(ang - half), s0 = Mth.sin(ang - half);
+            float c1 = Mth.cos(ang + half), s1 = Mth.sin(ang + half);
+            float cm = Mth.cos(ang), sm = Mth.sin(ang);
+            set(0, cx + (rx * c0 + ux * s0) * r0, cy + (ry * c0 + uy * s0) * r0, cz + (rz * c0 + uz * s0) * r0, col, a);
+            set(1, cx + (rx * c1 + ux * s1) * r0, cy + (ry * c1 + uy * s1) * r0, cz + (rz * c1 + uz * s1) * r0, col, a);
+            set(2, cx + (rx * cm + ux * sm) * L, cy + (ry * cm + uy * sm) * L, cz + (rz * cm + uz * sm) * L, col, 0f);
+            set(3, cx + (rx * cm + ux * sm) * L, cy + (ry * cm + uy * sm) * L, cz + (rz * cm + uz * sm) * L, col, 0f);
+            flushPC(vc, m);
+        }
+    }
+
+    /** Glass shard: white tip, magenta edges, fading tail. f is the long axis (not necessarily unit). */
+    private static void kite(VertexConsumer vc, Matrix4f m, float x, float y, float z,
+                             float fx, float fy, float fz, float s, float a) {
+        float sx = fy * lz - fz * ly, sy = fz * lx - fx * lz, sz = fx * ly - fy * lx;
+        float l = Mth.sqrt(sx * sx + sy * sy + sz * sz);
+        if (l < 1e-5f) return;
+        float wd = s * 0.38f / l;
+        sx *= wd; sy *= wd; sz *= wd;
+        set(0, x + fx * s, y + fy * s, z + fz * s, 1f, 1f, 1f, a);
+        set(1, x + sx, y + sy, z + sz, MAGENTA, a * 0.8f);
+        set(2, x - fx * s * 0.6f, y - fy * s * 0.6f, z - fz * s * 0.6f, PURPLE, a * 0.25f);
+        set(3, x - sx, y - sy, z - sz, MAGENTA, a * 0.8f);
+        flushPC(vc, m);
+    }
+
+    // ---------------------------------------------------------------- halo (player-space)
 
     public static void halo(PoseStack ps, VertexConsumer vc, float y, float scale, float age, float alpha) {
         if (scale < 0.01f || alpha < 0.01f) return;
@@ -132,100 +255,181 @@ public final class Fx {
         ps.mulPose(Axis.XP.rotationDegrees(7f));
         ps.mulPose(Axis.YP.rotationDegrees(age * 3f));
         ps.scale(scale, scale, scale);
-        PoseStack.Pose pose = ps.last();
+        Matrix4f m = ps.last().pose();
 
         float shimmer = 0.9f + 0.1f * Mth.sin(age * 0.35f);
         float a = alpha * shimmer;
         float R = 0.46f, r = 0.34f, h = 0.035f;
-        int seg = 28;
+        int seg = seg(28);
+        boolean soft = qi() > 0;
         for (int i = 0; i < seg; i++) {
             float t0 = i * Mth.TWO_PI / seg, t1 = (i + 1) * Mth.TWO_PI / seg;
             float c0 = Mth.cos(t0), s0 = Mth.sin(t0), c1 = Mth.cos(t1), s1 = Mth.sin(t1);
-            // top and bottom faces (hot inner edge -> gold outer edge)
             for (int face = 0; face < 2; face++) {
                 float yy = face == 0 ? h : -h;
                 set(0, c0 * r, yy, s0 * r, 1f, 0.95f, 0.7f, a);
-                set(1, c0 * R, yy, s0 * R, GOLD[0], GOLD[1], GOLD[2], a);
-                set(2, c1 * R, yy, s1 * R, GOLD[0], GOLD[1], GOLD[2], a);
+                set(1, c0 * R, yy, s0 * R, GOLD, a);
+                set(2, c1 * R, yy, s1 * R, GOLD, a);
                 set(3, c1 * r, yy, s1 * r, 1f, 0.95f, 0.7f, a);
-                flushEntity(vc, pose);
+                flushPC(vc, m);
             }
-            // outer and inner walls
-            set(0, c0 * R, -h, s0 * R, GOLD[0], GOLD[1], GOLD[2], a);
-            set(1, c1 * R, -h, s1 * R, GOLD[0], GOLD[1], GOLD[2], a);
-            set(2, c1 * R, h, s1 * R, GOLD[0], GOLD[1], GOLD[2], a);
-            set(3, c0 * R, h, s0 * R, GOLD[0], GOLD[1], GOLD[2], a);
-            flushEntity(vc, pose);
-            set(0, c0 * r, -h, s0 * r, 1f, 0.95f, 0.7f, a);
-            set(1, c1 * r, -h, s1 * r, 1f, 0.95f, 0.7f, a);
-            set(2, c1 * r, h, s1 * r, 1f, 0.95f, 0.7f, a);
-            set(3, c0 * r, h, s0 * r, 1f, 0.95f, 0.7f, a);
-            flushEntity(vc, pose);
-            // soft outer glow
-            set(0, c0 * R, 0f, s0 * R, GOLD[0], GOLD[1], GOLD[2], a * 0.30f);
-            set(1, c0 * (R + 0.2f), 0f, s0 * (R + 0.2f), GOLD[0], GOLD[1], GOLD[2], 0f);
-            set(2, c1 * (R + 0.2f), 0f, s1 * (R + 0.2f), GOLD[0], GOLD[1], GOLD[2], 0f);
-            set(3, c1 * R, 0f, s1 * R, GOLD[0], GOLD[1], GOLD[2], a * 0.30f);
-            flushEntity(vc, pose);
-            set(0, c0 * r, 0f, s0 * r, GOLD[0], GOLD[1], GOLD[2], a * 0.30f);
-            set(1, c0 * (r - 0.14f), 0f, s0 * (r - 0.14f), GOLD[0], GOLD[1], GOLD[2], 0f);
-            set(2, c1 * (r - 0.14f), 0f, s1 * (r - 0.14f), GOLD[0], GOLD[1], GOLD[2], 0f);
-            set(3, c1 * r, 0f, s1 * r, GOLD[0], GOLD[1], GOLD[2], a * 0.30f);
-            flushEntity(vc, pose);
+            set(0, c0 * R, -h, s0 * R, GOLD, a);
+            set(1, c1 * R, -h, s1 * R, GOLD, a);
+            set(2, c1 * R, h, s1 * R, GOLD, a);
+            set(3, c0 * R, h, s0 * R, GOLD, a);
+            flushPC(vc, m);
+            if (soft) {
+                set(0, c0 * R, 0f, s0 * R, GOLD, a * 0.30f);
+                set(1, c0 * (R + 0.22f), 0f, s0 * (R + 0.22f), GOLD, 0f);
+                set(2, c1 * (R + 0.22f), 0f, s1 * (R + 0.22f), GOLD, 0f);
+                set(3, c1 * R, 0f, s1 * R, GOLD, a * 0.30f);
+                flushPC(vc, m);
+                set(0, c0 * r, 0f, s0 * r, GOLD, a * 0.30f);
+                set(1, c0 * (r - 0.14f), 0f, s0 * (r - 0.14f), GOLD, 0f);
+                set(2, c1 * (r - 0.14f), 0f, s1 * (r - 0.14f), GOLD, 0f);
+                set(3, c1 * r, 0f, s1 * r, GOLD, a * 0.30f);
+                flushPC(vc, m);
+            }
         }
         ps.popPose();
     }
 
-    // ---------------------------------------------------------------- pillar of light
+    // ---------------------------------------------------------------- "Let there be light"
 
-    public static void drawPillar(PoseStack ps, MultiBufferSource.BufferSource buf, Camera cam,
-                                  double px, double pz, double groundY, double playerY, float age, int duration) {
+    public static void drawAscension(PoseStack ps, MultiBufferSource.BufferSource buf, Camera cam,
+                                     double px, double py, double pz, double groundY, float age, int duration) {
         float fadeIn = smooth(age / 10f);
         float fadeOut = 1f - smooth((age - (duration - 14f)) / 14f);
         float alpha = fadeIn * fadeOut;
         if (alpha < 0.01f) return;
 
+        camBasis(cam);
         Vec3 c = cam.getPosition();
+        int ql = qi();
         VertexConsumer vc = buf.getBuffer(FxRenderTypes.GLOW);
+
         ps.pushPose();
         ps.translate(px - c.x, -c.y, pz - c.z);
         Matrix4f m = ps.last().pose();
 
-        float yb = (float) groundY - 0.5f, yp = (float) playerY, yt = yp + 60f;
+        float gy = (float) groundY;
+        float yp = (float) py;
+        float yb = gy - 0.5f, yt = yp + 60f;
         float pulse = 1f + 0.10f * Mth.sin(age * 0.45f);
-        // outer haze, mid beam, hot core
-        column(vc, m, 1.05f * pulse, 20, yb, yp, GOLD, 0.05f * alpha, 0.22f * alpha);
-        column(vc, m, 1.05f * pulse, 20, yp, yt, GOLD, 0.22f * alpha, 0f);
-        column(vc, m, 0.62f * pulse, 20, yb, yp, GOLD, 0.10f * alpha, 0.50f * alpha);
-        column(vc, m, 0.62f * pulse, 20, yp, yt, GOLD, 0.50f * alpha, 0f);
-        column(vc, m, 0.26f, 16, yb, yp, WHITE, 0.2f * alpha, 0.9f * alpha);
-        column(vc, m, 0.26f, 16, yp, yt, WHITE, 0.9f * alpha, 0f);
 
-        // ground shockwave at the start
+        // --- pillar: haze, beam, hot core
+        if (ql > 0) {
+            column(vc, m, 1.05f * pulse, seg(20), yb, yp, GOLD, 0.05f * alpha, 0.22f * alpha);
+            column(vc, m, 1.05f * pulse, seg(20), yp, yt, GOLD, 0.22f * alpha, 0f);
+        }
+        column(vc, m, 0.62f * pulse, seg(20), yb, yp, GOLD, 0.10f * alpha, 0.50f * alpha);
+        column(vc, m, 0.62f * pulse, seg(20), yp, yt, GOLD, 0.50f * alpha, 0f);
+        column(vc, m, 0.26f, seg(16), yb, yp, WHITE, 0.2f * alpha, 0.9f * alpha);
+        column(vc, m, 0.26f, seg(16), yp, yt, WHITE, 0.9f * alpha, 0f);
+
+        // --- rings of light climbing the beam
+        int nr = ql == 0 ? 2 : (ql == 1 ? 4 : 6);
+        float span = Math.max(8f, (yp - gy) + 14f);
+        for (int i = 0; i < nr; i++) {
+            float f = ((age * 0.55f + i * span / nr) % span) / span;
+            float y = gy + f * span;
+            float ra = alpha * Mth.sin(f * Mth.PI);
+            ringAxes(vc, m, 0f, y, 0f, 1, 0, 0, 0, 0, 1, 1.55f, 1.95f, seg(28),
+                    age * 0.05f * ((i & 1) == 0 ? 1f : -1f), WHITE, ra * 0.9f, GOLD, 0f);
+        }
+
+        // --- golden helices wrapping the beam
+        int strands = ql == 0 ? 0 : (ql == 1 ? 2 : 3);
+        int pts = ql == 1 ? 18 : 30;
+        float y0 = gy, y1 = yp + 8f;
+        for (int s = 0; s < strands; s++) {
+            float ppx = 0, ppy = 0, ppz = 0;
+            for (int k = 0; k <= pts; k++) {
+                float y = y0 + (y1 - y0) * k / pts;
+                float ang = y * 0.55f + age * 0.16f + s * Mth.TWO_PI / strands;
+                float rad = 1.5f + 0.25f * Mth.sin(y * 0.3f + age * 0.1f);
+                float x = Mth.cos(ang) * rad, z = Mth.sin(ang) * rad;
+                if (k > 0) {
+                    float ta = alpha * 0.75f * Mth.sin(Mth.PI * k / pts);
+                    ribbon(vc, m, ppx, ppy, ppz, x, y, z, 0.07f, 0.07f, GOLD, ta, WHITE, ta);
+                }
+                ppx = x; ppy = y; ppz = z;
+            }
+        }
+
+        // --- sunburst behind the player
+        if (age > 12f) {
+            float grow = easeOutCubic((age - 12f) / 40f);
+            int rays = ql == 0 ? 10 : (ql == 1 ? 16 : 24);
+            sunburst(vc, m, lx * 1.6f, yp + 1.0f + ly * 1.6f, lz * 1.6f, rays, 0.9f, 3f + 9f * grow,
+                    age * 0.012f, GOLD, 0.34f * alpha);
+        }
+
+        // --- ground sigil
+        float sa = alpha * (1f - 0.65f * smooth((age - 25f) / 120f));
+        float sy = gy + 0.06f, spin = age * 0.02f;
+        if (ql > 0) {
+            ringAxes(vc, m, 0f, sy, 0f, 1, 0, 0, 0, 0, 1, 0f, 5.2f, seg(32), 0f, GOLD, 0.20f * sa, GOLD, 0.02f * sa);
+        }
+        ringAxes(vc, m, 0f, sy, 0f, 1, 0, 0, 0, 0, 1, 5.15f, 5.4f, seg(48), 0f, WHITE, 0.9f * sa, GOLD, 0.5f * sa);
+        ringAxes(vc, m, 0f, sy, 0f, 1, 0, 0, 0, 0, 1, 3.4f, 3.52f, seg(40), 0f, GOLD, 0.8f * sa, GOLD, 0.8f * sa);
+        if (ql > 0) {
+            for (int tri = 0; tri < 2; tri++) {
+                for (int k = 0; k < 3; k++) {
+                    float a0 = spin + (tri * 3 + k * 2) * Mth.PI / 3f;
+                    float a1 = spin + (tri * 3 + (k + 1) * 2) * Mth.PI / 3f;
+                    flatLine(vc, m, Mth.cos(a0) * 5.15f, Mth.sin(a0) * 5.15f, Mth.cos(a1) * 5.15f, Mth.sin(a1) * 5.15f,
+                            sy, 0.07f, GOLD, 0.85f * sa);
+                }
+            }
+        }
+        if (ql > 1) {
+            for (int k = 0; k < 24; k++) {
+                float a0 = -spin * 2f + k * Mth.TWO_PI / 24f;
+                float cc = Mth.cos(a0), ss = Mth.sin(a0);
+                flatLine(vc, m, cc * 5.5f, ss * 5.5f, cc * (k % 2 == 0 ? 6.3f : 5.9f), ss * (k % 2 == 0 ? 6.3f : 5.9f),
+                        sy, 0.05f, WHITE, 0.6f * sa);
+            }
+        }
+
+        // --- ground shockwave at the start
         if (age < 26f) {
             float t = age / 26f;
             float rr = 1f + 12f * easeOutCubic(t);
-            ps.pushPose();
-            ps.translate(0f, (float) groundY + 0.06f, 0f);
-            ringAxes(vc, ps.last().pose(), 1, 0, 0, 0, 0, 1, rr - 0.5f, rr + 0.25f, 48, 0f,
+            ringAxes(vc, m, 0f, gy + 0.08f, 0f, 1, 0, 0, 0, 0, 1, rr - 0.5f, rr + 0.25f, seg(48), 0f,
                     GOLD, 0f, WHITE, (1f - t) * 0.9f);
-            ringAxes(vc, ps.last().pose(), 1, 0, 0, 0, 0, 1, rr - 1.6f, rr - 0.5f, 48, 0f,
-                    GOLD, 0f, GOLD, (1f - t) * 0.35f);
-            ps.popPose();
+            if (ql > 0) {
+                ringAxes(vc, m, 0f, gy + 0.08f, 0f, 1, 0, 0, 0, 0, 1, rr - 1.6f, rr - 0.5f, seg(48), 0f,
+                        GOLD, 0f, GOLD, (1f - t) * 0.35f);
+            }
         }
+
+        // --- climax: a wave of light expanding from the player
+        float ct = (age - (duration - 32f)) / 24f;
+        if (ct > 0f && ct < 1f) {
+            float rr = 1f + 55f * easeOutCubic(ct);
+            float ca = (1f - ct) * (1f - ct);
+            sphere(vc, m, 0f, yp + 1f, 0f, rr, 1f, 1f, 1f, 0.30f * ca);
+            if (ql > 0) sphere(vc, m, 0f, yp + 1f, 0f, rr * 1.04f, GOLD[0], GOLD[1], GOLD[2], 0.22f * ca);
+        }
+
         ps.popPose();
     }
 
     // ---------------------------------------------------------------- reality hole
 
     public static void drawHole(PoseStack ps, MultiBufferSource.BufferSource buf, Camera cam,
-                                ClientState.Hole h, float age, ResourceLocation white) {
+                                ClientState.Hole h, float age, Vec3 puncher) {
         final float life = 100f;
         if (age < 0f || age > life + 2f) return;
 
         Vec3 c = cam.getPosition();
-        float rx = (float) (h.x - c.x), ry = (float) (h.y - c.y), rz = (float) (h.z - c.z);
-        if (rx * rx + ry * ry + rz * rz > 120f * 120f) return;
+        float hx = (float) (h.x - c.x), hy = (float) (h.y - c.y), hz = (float) (h.z - c.z);
+        float dist2 = hx * hx + hy * hy + hz * hz;
+        if (dist2 > 120f * 120f) return;
+
+        camBasis(cam);
+        int ql = qi();
 
         float rmax = 2.4f;
         float appear = easeOutBack(age / 9f);
@@ -233,37 +437,36 @@ public final class Fx {
         float R = rmax * appear * (1f - collapse * collapse) * (1f + 0.035f * Mth.sin(age * 0.9f));
         float fade = 1f - smooth((age - 80f) / 20f);
         float intro = clamp01(age / 6f);
-
-        Vector3f left = cam.getLeftVector(), up = cam.getUpVector(), look = cam.getLookVector();
-        float rgx = -left.x(), rgy = -left.y(), rgz = -left.z();
-        float upx = up.x(), upy = up.y(), upz = up.z();
         float spin = age * 0.18f;
 
         VertexConsumer core = buf.getBuffer(FxRenderTypes.CORE);
         VertexConsumer add = buf.getBuffer(FxRenderTypes.GLOW);
 
         ps.pushPose();
-        ps.translate(rx, ry, rz);
+        ps.translate(hx, hy, hz);
+        Matrix4f m = ps.last().pose();
 
         // 1. black event horizon
-        if (R > 0.02f) sphere(core, ps.last(), R, 0f, 0f, 0f, 1f, true);
+        if (R > 0.02f) sphere(core, m, 0f, 0f, 0f, R, 0f, 0f, 0f, 1f);
 
         // 2. wide soft glow, pushed slightly behind so the core occludes it
-        ps.pushPose();
-        ps.translate(look.x() * 0.7f, look.y() * 0.7f, look.z() * 0.7f);
-        ringAxes(add, ps.last().pose(), rgx, rgy, rgz, upx, upy, upz, R * 0.9f, R * 6.5f, 40, 0f,
-                PURPLE, 0.42f * intro * fade, MAGENTA, 0f);
-        ps.popPose();
-
-        Matrix4f m = ps.last().pose();
+        if (ql > 0) {
+            ringAxes(add, m, lx * 0.7f, ly * 0.7f, lz * 0.7f, rx, ry, rz, ux, uy, uz,
+                    R * 0.9f, R * (ql == 2 ? 6.5f : 5f), seg(40), 0f, PURPLE, 0.42f * intro * fade, MAGENTA, 0f);
+        }
 
         // 3. photon ring hugging the horizon
         if (R > 0.05f) {
-            ringAxes(add, m, rgx, rgy, rgz, upx, upy, upz, R * 0.97f, R * 1.45f, 48, spin,
+            ringAxes(add, m, rx, ry, rz, ux, uy, uz, R * 0.97f, R * 1.45f, seg(48), spin,
                     WHITE, 0.95f * fade, MAGENTA, 0f);
-            ringAxes(add, m, rgx, rgy, rgz, upx, upy, upz, R * 1.0f, R * 1.06f, 48, spin,
-                    WHITE, 1f * fade, WHITE, 1f * fade);
-            sphere(add, ps.last(), R * 1.07f, 0.8f, 0.3f, 1f, 0.16f * fade, false);
+            ringAxes(add, m, rx, ry, rz, ux, uy, uz, R * 1.0f, R * 1.06f, seg(48), spin,
+                    WHITE, fade, WHITE, fade);
+            if (ql > 0) sphere(add, m, 0f, 0f, 0f, R * 1.07f, 0.8f, 0.3f, 1f, 0.16f * fade);
+            if (ql > 1) {
+                // faint Einstein ring
+                ringAxes(add, m, rx, ry, rz, ux, uy, uz, R * 2.15f, R * 2.3f, 48, -spin * 0.5f,
+                        CYAN, 0.30f * fade, WHITE, 0.05f * fade);
+            }
         }
 
         // 4. tilted accretion disc + spiral arms
@@ -272,58 +475,98 @@ public final class Fx {
             ps.mulPose(Axis.XP.rotationDegrees(62f));
             ps.mulPose(Axis.ZP.rotationDegrees(18f));
             Matrix4f dm = ps.last().pose();
-            ringAxes(add, dm, 1, 0, 0, 0, 0, 1, R * 1.15f, R * 3.4f, 56, spin * 0.6f,
+            ringAxes(add, dm, 1, 0, 0, 0, 0, 1, R * 1.15f, R * 3.4f, seg(56), spin * 0.6f,
                     GOLD, 0.85f * fade, MAGENTA, 0f);
-            ringAxes(add, dm, 1, 0, 0, 0, 0, 1, R * 1.12f, R * 1.35f, 56, 0f,
+            ringAxes(add, dm, 1, 0, 0, 0, 0, 1, R * 1.12f, R * 1.35f, seg(56), 0f,
                     WHITE, 0.9f * fade, GOLD, 0.3f * fade);
 
-            int armSegs = 22;
-            for (int arm = 0; arm < 4; arm++) {
+            int arms = ql == 0 ? 2 : 4;
+            int armSegs = ql == 0 ? 12 : 22;
+            for (int arm = 0; arm < arms; arm++) {
                 float prevX = 0, prevZ = 0, prevW = 0, prevRx = 0, prevRz = 0, prevA = 0;
                 for (int s = 0; s <= armSegs; s++) {
                     float t = s / (float) armSegs;
                     float rad = R * (1.2f + 2.6f * t);
-                    float th = spin * (1.5f - 0.7f * t) + arm * Mth.HALF_PI + t * 3.6f;
+                    float th = spin * (1.5f - 0.7f * t) + arm * Mth.TWO_PI / arms + t * 3.6f;
                     float cx = Mth.cos(th), sz = Mth.sin(th);
-                    float px = cx * rad, pz = sz * rad;
+                    float ax = cx * rad, az = sz * rad;
                     float w = 0.20f * (R / 2.4f) * (1f - 0.8f * t) + 0.02f;
                     float a = (1f - t) * 0.85f * fade;
                     if (s > 0) {
                         float[] colA = t < 0.5f ? WHITE : CYAN;
-                        set(0, prevX - prevRx * prevW, 0f, prevZ - prevRz * prevW, colA[0], colA[1], colA[2], prevA);
-                        set(1, prevX + prevRx * prevW, 0f, prevZ + prevRz * prevW, colA[0], colA[1], colA[2], prevA);
-                        set(2, px + cx * w, 0f, pz + sz * w, MAGENTA[0], MAGENTA[1], MAGENTA[2], a);
-                        set(3, px - cx * w, 0f, pz - sz * w, MAGENTA[0], MAGENTA[1], MAGENTA[2], a);
+                        set(0, prevX - prevRx * prevW, 0f, prevZ - prevRz * prevW, colA, prevA);
+                        set(1, prevX + prevRx * prevW, 0f, prevZ + prevRz * prevW, colA, prevA);
+                        set(2, ax + cx * w, 0f, az + sz * w, MAGENTA, a);
+                        set(3, ax - cx * w, 0f, az - sz * w, MAGENTA, a);
                         flushPC(add, dm);
                     }
-                    prevX = px; prevZ = pz; prevW = w; prevRx = cx; prevRz = sz; prevA = a;
+                    prevX = ax; prevZ = az; prevW = w; prevRx = cx; prevRz = sz; prevA = a;
                 }
             }
             ps.popPose();
+
+            // relativistic jets along the disc axis
+            if (ql > 0) {
+                float jl = (2.5f + 7f * easeOutCubic(age / 20f)) * fade;
+                float jw = R * 0.32f;
+                float ax = -0.309f, ay = 0.447f, az = 0.840f;
+                float flick = 0.8f + 0.2f * Mth.sin(age * 1.3f);
+                ribbon(add, m, ax * R * 1.1f, ay * R * 1.1f, az * R * 1.1f, ax * (R + jl), ay * (R + jl), az * (R + jl),
+                        jw, 0f, WHITE, 0.8f * flick * fade, CYAN, 0f);
+                ribbon(add, m, -ax * R * 1.1f, -ay * R * 1.1f, -az * R * 1.1f, -ax * (R + jl), -ay * (R + jl), -az * (R + jl),
+                        jw, 0f, WHITE, 0.8f * flick * fade, CYAN, 0f);
+            }
         }
 
         // 5. shockwaves: expanding at birth, contracting at collapse
         if (age < 16f) {
             float t = age / 16f;
             float rr = 1.5f + 15f * easeOutCubic(t);
-            ringAxes(add, m, rgx, rgy, rgz, upx, upy, upz, rr - 0.15f, rr + 0.35f, 56, 0f,
+            ringAxes(add, m, rx, ry, rz, ux, uy, uz, rr - 0.15f, rr + 0.35f, seg(56), 0f,
                     WHITE, (1f - t) * 0.5f, GOLD, 0f);
-            ringAxes(add, m, rgx, rgy, rgz, upx, upy, upz, rr - 1.2f, rr - 0.15f, 56, 0f,
+            ringAxes(add, m, rx, ry, rz, ux, uy, uz, rr - 1.2f, rr - 0.15f, seg(56), 0f,
                     GOLD, 0f, WHITE, (1f - t) * 0.8f);
         }
         if (age > 86f) {
             float t = clamp01((age - 86f) / 14f);
             float rr = 9f * (1f - t * t) + 0.5f;
-            ringAxes(add, m, rgx, rgy, rgz, upx, upy, upz, rr - 0.1f, rr + 0.3f, 56, 0f,
+            ringAxes(add, m, rx, ry, rz, ux, uy, uz, rr - 0.1f, rr + 0.3f, seg(56), 0f,
                     MAGENTA, 0f, WHITE, t * 0.85f);
         }
 
-        // 6. cracks in reality, drawn in the camera plane so they always face the viewer
+        // 6. the punch: a bolt from the fist into the wound
+        if (puncher != null && age < 9f) {
+            float bx = (float) (puncher.x - h.x), by = (float) (puncher.y - h.y), bz = (float) (puncher.z - h.z);
+            bolt(add, m, bx, by, bz, 0f, 0f, 0f, ql == 0 ? 5 : 9, 0.45f,
+                    h.start * 7 + (int) (age * 2f), 0.05f, MAGENTA, (1f - age / 9f));
+        }
+
+        // 7. shards of reality flying outward
+        int shards = ql == 0 ? 12 : (ql == 1 ? 26 : 44);
+        if (age < 70f) {
+            float st = clamp01(age / 55f);
+            float sf = (1f - smooth((age - 30f) / 40f)) * intro;
+            for (int i = 0; i < shards; i++) {
+                float dx = hash(i * 3 + 11), dy = hash(i * 3 + 12), dz = hash(i * 3 + 13);
+                float l = Mth.sqrt(dx * dx + dy * dy + dz * dz) + 1e-4f;
+                dx /= l; dy /= l; dz /= l;
+                float sp = 0.55f + 0.45f * Math.abs(hash(i * 7 + 3));
+                float d = R * 1.3f + (3f + 13f * sp) * easeOutCubic(st);
+                float ang = age * 0.15f + i;
+                float co = Mth.cos(ang), si = Mth.sin(ang);
+                float size = 0.25f + 0.3f * Math.abs(hash(i * 5 + 9));
+                kite(add, m, dx * d, dy * d, dz * d,
+                        dx * co + ux * si, dy * co + uy * si, dz * co + uz * si, size, 0.9f * sf);
+            }
+        }
+
+        // 8. cracks in reality, drawn in the camera plane so they always face the viewer
         float grow = easeOutCubic(age / 12f);
         float reach = grow * 17f;
         float crackAlpha = fade * (0.85f + 0.15f * Mth.sin(age * 0.7f));
         float[][] cr = h.cracks;
-        for (int i = 0; i < cr.length; i++) {
+        int step = ql == 0 ? 2 : 1;
+        for (int i = 0; i < cr.length; i += step) {
             float[] sg = cr[i];
             if (sg[4] >= reach) continue;
             float t = sg[5] > reach ? (reach - sg[4]) / (sg[5] - sg[4]) : 1f;
@@ -334,16 +577,17 @@ public final class Fx {
             if (len < 1e-4f) continue;
             float nx = -dy / len, ny = dx / len;
             float flick = 0.75f + 0.25f * Mth.sin(age * 0.9f + i * 1.7f);
-            // glow ribbon then white-hot core ribbon
-            for (int pass = 0; pass < 2; pass++) {
+            for (int pass = ql == 0 ? 1 : 0; pass < 2; pass++) {
                 float w = sg[6] * (pass == 0 ? 3.4f : 1f);
                 float[] col = pass == 0 ? PURPLE : WHITE;
                 float a = crackAlpha * flick * (pass == 0 ? 0.40f : 1f);
                 float ox = nx * w, oy = ny * w;
-                set(0, rgx * (u0 - ox) + upx * (v0 - oy), rgy * (u0 - ox) + upy * (v0 - oy), rgz * (u0 - ox) + upz * (v0 - oy), col[0], col[1], col[2], a);
-                set(1, rgx * (u0 + ox) + upx * (v0 + oy), rgy * (u0 + ox) + upy * (v0 + oy), rgz * (u0 + ox) + upz * (v0 + oy), col[0], col[1], col[2], a);
-                set(2, rgx * (u1 + ox) + upx * (v1 + oy), rgy * (u1 + ox) + upy * (v1 + oy), rgz * (u1 + ox) + upz * (v1 + oy), col[0], col[1], col[2], a);
-                set(3, rgx * (u1 - ox) + upx * (v1 - oy), rgy * (u1 - ox) + upy * (v1 - oy), rgz * (u1 - ox) + upz * (v1 - oy), col[0], col[1], col[2], a);
+                float a0u = u0 - ox, a0v = v0 - oy, b0u = u0 + ox, b0v = v0 + oy;
+                float b1u = u1 + ox, b1v = v1 + oy, a1u = u1 - ox, a1v = v1 - oy;
+                set(0, rx * a0u + ux * a0v, ry * a0u + uy * a0v, rz * a0u + uz * a0v, col, a);
+                set(1, rx * b0u + ux * b0v, ry * b0u + uy * b0v, rz * b0u + uz * b0v, col, a);
+                set(2, rx * b1u + ux * b1v, ry * b1u + uy * b1v, rz * b1u + uz * b1v, col, a);
+                set(3, rx * a1u + ux * a1v, ry * a1u + uy * a1v, rz * a1u + uz * a1v, col, a);
                 flushPC(add, m);
             }
         }

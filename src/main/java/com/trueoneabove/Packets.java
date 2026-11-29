@@ -63,21 +63,25 @@ public final class Packets {
     /** Server -> clients: reality tore open at this position. */
     public static class RealityBreak {
         public final double x, y, z;
+        public final UUID puncher;
 
-        public RealityBreak(double x, double y, double z) { this.x = x; this.y = y; this.z = z; }
+        public RealityBreak(double x, double y, double z, UUID puncher) {
+            this.x = x; this.y = y; this.z = z; this.puncher = puncher;
+        }
 
         public static void encode(RealityBreak m, FriendlyByteBuf b) {
-            b.writeDouble(m.x); b.writeDouble(m.y); b.writeDouble(m.z);
+            b.writeDouble(m.x); b.writeDouble(m.y); b.writeDouble(m.z); b.writeUUID(m.puncher);
         }
 
         public static RealityBreak decode(FriendlyByteBuf b) {
-            return new RealityBreak(b.readDouble(), b.readDouble(), b.readDouble());
+            return new RealityBreak(b.readDouble(), b.readDouble(), b.readDouble(), b.readUUID());
         }
 
         public static void handle(RealityBreak m, Supplier<NetworkEvent.Context> ctx) {
             final double x = m.x, y = m.y, z = m.z;
+            final UUID who = m.puncher;
             ctx.get().enqueueWork(() ->
-                    DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> ClientHooks.onRealityBreak(x, y, z)));
+                    DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> ClientHooks.onRealityBreak(x, y, z, who)));
             ctx.get().setPacketHandled(true);
         }
     }
