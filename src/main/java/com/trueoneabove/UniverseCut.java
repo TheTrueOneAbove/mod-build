@@ -9,6 +9,7 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
@@ -103,12 +104,25 @@ public final class UniverseCut {
         int cd = full ? 30 : 60;
         sp.getCooldowns().addCooldown(ModContent.FLARIAL_SWORD.get(), cd);
         sp.getCooldowns().addCooldown(ModContent.ATLAS_SWORD.get(), cd);
+        if (!(sp.getMainHandItem().getItem() instanceof JayRSkySword) && bladeKind(sp.getMainHandItem()) >= 0) {
+            sp.getCooldowns().addCooldown(sp.getMainHandItem().getItem(), cd);
+        }
         sp.swing(hand == null ? InteractionHand.MAIN_HAND : hand, true);
+    }
+
+    /** 0 = Flarial, 1 = Atlas, -1 = this item can't cut: a Flarial / Atlas sword, or any sword with Edge. */
+    public static int bladeKind(ItemStack st) {
+        if (st.getItem() instanceof JayRSkySword s) return s.kind;
+        if (!st.isEnchanted()) return -1;
+        if (st.getEnchantmentLevel(ModContent.ATLAS_EDGE.get()) > 0) return 1;
+        if (st.getEnchantmentLevel(ModContent.FLARIAL_EDGE.get()) > 0) return 0;
+        return -1;
     }
 
     /** Right Shift with a sword in hand. */
     public static void request(ServerPlayer sp) {
-        if (sp.getMainHandItem().getItem() instanceof JayRSkySword s) perform(sp, s.kind, InteractionHand.MAIN_HAND);
+        int k = bladeKind(sp.getMainHandItem());
+        if (k >= 0) perform(sp, k, InteractionHand.MAIN_HAND);
     }
 
     public static void tick() {

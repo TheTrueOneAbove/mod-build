@@ -16,19 +16,23 @@ import net.minecraft.world.level.block.DropExperienceBlock;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.EnchantedBookItem;
+import net.minecraft.world.item.enchantment.Enchantment;
+import net.minecraft.world.item.enchantment.EnchantmentInstance;
 import net.minecraft.world.level.Level;
 import net.minecraftforge.eventbus.api.IEventBus;
 import net.minecraftforge.registries.DeferredRegister;
 import net.minecraftforge.registries.ForgeRegistries;
 import net.minecraftforge.registries.RegistryObject;
 
-/** Everything this mod registers: the Flarial and Atlas items, the Divine Authority effect, the tab, JayRSky. */
+/** Everything this mod registers: the Flarial and Atlas items, tools, enchantments, the Divine Authority effect, the tab, JayRSky. */
 public final class ModContent {
     private ModContent() {}
 
     public static final DeferredRegister<Block> BLOCKS = DeferredRegister.create(ForgeRegistries.BLOCKS, TrueOneAboveMod.MODID);
     public static final DeferredRegister<Item> ITEMS = DeferredRegister.create(ForgeRegistries.ITEMS, TrueOneAboveMod.MODID);
     public static final DeferredRegister<MobEffect> EFFECTS = DeferredRegister.create(ForgeRegistries.MOB_EFFECTS, TrueOneAboveMod.MODID);
+    public static final DeferredRegister<Enchantment> ENCHANTMENTS = DeferredRegister.create(ForgeRegistries.ENCHANTMENTS, TrueOneAboveMod.MODID);
     public static final DeferredRegister<CreativeModeTab> TABS = DeferredRegister.create(Registries.CREATIVE_MODE_TAB, TrueOneAboveMod.MODID);
 
     /** Marker effect: while it lasts the holder has TheTrueOneAbove's powers. */
@@ -56,6 +60,20 @@ public final class ModContent {
     public static final RegistryObject<Item> FLARIAL_SWORD = ITEMS.register("flarial_sword", () -> new JayRSkySword(0));
     public static final RegistryObject<Item> ATLAS_SWORD = ITEMS.register("atlas_sword", () -> new JayRSkySword(1));
 
+    public static final RegistryObject<Item> FLARIAL_PICKAXE = ITEMS.register("flarial_pickaxe", () -> JayRSkyTools.pickaxe(0));
+    public static final RegistryObject<Item> FLARIAL_AXE = ITEMS.register("flarial_axe", () -> JayRSkyTools.axe(0));
+    public static final RegistryObject<Item> FLARIAL_SHOVEL = ITEMS.register("flarial_shovel", () -> JayRSkyTools.shovel(0));
+    public static final RegistryObject<Item> FLARIAL_HOE = ITEMS.register("flarial_hoe", () -> JayRSkyTools.hoe(0));
+    public static final RegistryObject<Item> ATLAS_PICKAXE = ITEMS.register("atlas_pickaxe", () -> JayRSkyTools.pickaxe(1));
+    public static final RegistryObject<Item> ATLAS_AXE = ITEMS.register("atlas_axe", () -> JayRSkyTools.axe(1));
+    public static final RegistryObject<Item> ATLAS_SHOVEL = ITEMS.register("atlas_shovel", () -> JayRSkyTools.shovel(1));
+    public static final RegistryObject<Item> ATLAS_HOE = ITEMS.register("atlas_hoe", () -> JayRSkyTools.hoe(1));
+
+    public static final RegistryObject<Enchantment> FLARIAL_WARD = ENCHANTMENTS.register("flarial_ward", () -> new JayRSkyEnchant(0, true));
+    public static final RegistryObject<Enchantment> ATLAS_WARD = ENCHANTMENTS.register("atlas_ward", () -> new JayRSkyEnchant(1, true));
+    public static final RegistryObject<Enchantment> FLARIAL_EDGE = ENCHANTMENTS.register("flarial_edge", () -> new JayRSkyEnchant(0, false));
+    public static final RegistryObject<Enchantment> ATLAS_EDGE = ENCHANTMENTS.register("atlas_edge", () -> new JayRSkyEnchant(1, false));
+
     public static final RegistryObject<CreativeModeTab> TAB = TABS.register("main", () -> CreativeModeTab.builder()
             .title(Component.translatable("itemGroup.trueoneabove"))
             .icon(() -> new ItemStack(ATLAS.get()))
@@ -66,6 +84,14 @@ public final class ModContent {
                 out.accept(ATLAS_ORE_ITEM.get());
                 out.accept(FLARIAL_SWORD.get());
                 out.accept(ATLAS_SWORD.get());
+                out.accept(FLARIAL_PICKAXE.get());
+                out.accept(FLARIAL_AXE.get());
+                out.accept(FLARIAL_SHOVEL.get());
+                out.accept(FLARIAL_HOE.get());
+                out.accept(ATLAS_PICKAXE.get());
+                out.accept(ATLAS_AXE.get());
+                out.accept(ATLAS_SHOVEL.get());
+                out.accept(ATLAS_HOE.get());
                 out.accept(FLARIAL_HELMET.get());
                 out.accept(FLARIAL_CHESTPLATE.get());
                 out.accept(FLARIAL_LEGGINGS.get());
@@ -74,6 +100,9 @@ public final class ModContent {
                 out.accept(ATLAS_CHESTPLATE.get());
                 out.accept(ATLAS_LEGGINGS.get());
                 out.accept(ATLAS_BOOTS.get());
+                for (RegistryObject<Enchantment> e : java.util.List.of(FLARIAL_WARD, ATLAS_WARD, FLARIAL_EDGE, ATLAS_EDGE)) {
+                    out.accept(EnchantedBookItem.createForEnchantment(new EnchantmentInstance(e.get(), 1)));
+                }
             })
             .build());
 
@@ -86,6 +115,7 @@ public final class ModContent {
         BLOCKS.register(modBus);
         ITEMS.register(modBus);
         EFFECTS.register(modBus);
+        ENCHANTMENTS.register(modBus);
         TABS.register(modBus);
     }
 }
