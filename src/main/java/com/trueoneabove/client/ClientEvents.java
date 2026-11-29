@@ -642,7 +642,7 @@ public class ClientEvents {
                 Player p = mc.level.getPlayerByUUID(e.getKey());
                 if (p == null) continue;
                 Vec3 pos = p.getPosition(pt);
-                Fx.drawAscension(ps, buf, cam, pos.x, pos.y, pos.z, a.startY, ClientState.tick - a.start + pt, a.duration);
+                Fx.drawAscension(ps, buf, cam, pos.x, pos.y, pos.z, a.startY, ClientState.tick - a.start + pt, a.duration, a.bodyYaw);
             }
             float dk = Mth.lerp(pt, ClientState.prevDomainK, ClientState.domainK);
             for (ClientState.Domain d : ClientState.DOMAINS) {

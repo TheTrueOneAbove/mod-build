@@ -108,7 +108,7 @@ public final class Domain {
     private static void barrier(Active a, ServerPlayer caster) {
         double wave = waveRadius(a.age);
         double wave2 = wave * wave;
-        double edge = Math.max(0.0D, RADIUS - 4.5D);
+        double edge = Math.max(0.0D, RADIUS - 7.5D);
         AABB box = new AABB(a.center, a.center).inflate(RADIUS + 8.0D);
         for (Entity e : a.level.getEntitiesOfClass(Entity.class, box,
                 e -> e != caster && !e.isSpectator() && !(e instanceof Player cp && TrueOneAboveMod.isChosen(cp)))) {
@@ -142,7 +142,6 @@ public final class Domain {
     }
 
     private static void apply(Active a, ServerPlayer caster) {
-        barrier(a, caster);
         if (a.age == 40) {
             sound(a.level, a.center, SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, 4.0F, 0.8F);
             sound(a.level, a.center, SoundEvents.LIGHTNING_BOLT_THUNDER, 3.0F, 0.8F);
@@ -150,6 +149,7 @@ public final class Domain {
         }
         if (a.age % 80 == 0) sound(a.level, a.center, SoundEvents.BEACON_AMBIENT, 2.0F, 0.6F);
         if ((a.age & 1) != 0) return;
+        barrier(a, caster);
 
         float prog = Math.min(1f, a.age / 50f);
         double wave = RADIUS * (1.0D - Math.pow(1.0D - prog, 3.0D));
