@@ -35,8 +35,14 @@ public final class Reality {
         final ServerLevel level;
         final Vec3 pos;
         int age;
+        /** Where victims go; null if wonderland.jar isn't installed. */
+        ServerLevel dest;
 
-        Hole(ServerLevel level, Vec3 pos) { this.level = level; this.pos = pos; }
+        Hole(ServerLevel level, Vec3 pos) {
+            this.level = level;
+            this.pos = pos;
+            this.dest = Wonderland.pick(level.getServer());
+        }
     }
 
     private static final List<Hole> HOLES = new ArrayList<>();
@@ -83,11 +89,14 @@ public final class Reality {
         HOLES.add(new Hole(level, center));
         if (HOLES.size() > MAX_HOLES) HOLES.remove(0);
 
-        // Initial shockwave: everything alive nearby that isn't a player dies.
+        // Initial shockwave: nobody is hurt, everything nearby is thrown outward before the hole drags it in.
         AABB blast = new AABB(center, center).inflate(6.0D);
-        for (Entity e : level.getEntitiesOfClass(Entity.class, blast, e -> e != player && !(e instanceof Player))) {
-            if (e instanceof LivingEntity le) {
-                le.hurt(level.damageSources().genericKill(), 10000.0F);
+        for (Entity e : level.getEntitiesOfClass(Entity.class, blast, e -> e != player && e instanceof LivingEntity)) {
+            Vec3 away = e.position().subtract(center);
+            if (away.lengthSqr() > 1.0E-4D) {
+                Vec3 d = away.normalize().scale(1.1D);
+                e.setDeltaMovement(d.x, 0.45D, d.z);
+                e.hurtMarked = true;
             }
         }
 
@@ -122,11 +131,15 @@ public final class Reality {
 
             if (h.age < 86 && (h.age & 1) == 0) {
                 AABB box = new AABB(h.pos, h.pos).inflate(12.0D);
-                for (Entity e : h.level.getEntitiesOfClass(Entity.class, box, e -> !(e instanceof Player))) {
+                for (Entity e : h.level.getEntitiesOfClass(Entity.class, box,
+                        e -> !e.isSpectator() && !(e instanceof Player p && TrueOneAboveMod.isChosen(p)))) {
                     Vec3 to = h.pos.subtract(e.position().add(0, e.getBbHeight() * 0.5D, 0));
                     double dist = to.length();
                     if (dist < 3.2D && e instanceof LivingEntity le) {
-                        le.hurt(h.level.damageSources().genericKill(), 10000.0F);
+                        // Swallowed: sent to wonderland.jar's dimension. Only if that mod is missing do mobs die.
+                        if (!Wonderland.send(e, h.dest) && h.dest == null && !(e instanceof Player)) {
+                            le.hurt(h.level.damageSources().genericKill(), 10000.0F);
+                        }
                     } else if (dist > 0.05D && dist < 11.0D) {
                         Vec3 pull = to.scale(1.0D / dist).scale(0.28D * (1.0D - dist / 12.0D));
                         e.setDeltaMovement(e.getDeltaMovement().add(pull));
