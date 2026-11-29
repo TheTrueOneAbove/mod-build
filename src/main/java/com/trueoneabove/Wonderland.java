@@ -11,6 +11,8 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.chunk.ChunkAccess;
+import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.portal.PortalInfo;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.common.util.ITeleporter;
@@ -140,7 +142,10 @@ public final class Wonderland {
 
     /** Finds floor with two free blocks above it near x/z; falls back to the world spawn. */
     private static Vec3 findSpot(ServerLevel dest, double x, double z) {
-        int[][] offsets = {{0, 0}, {6, 0}, {-6, 0}, {0, 6}, {0, -6}, {12, 12}, {-12, 12}, {12, -12}, {-12, -12}};
+        if (ModContent.isJayRSky(dest)) return findSkySpot(dest, x, z);
+        // Offsets stay within the arrival chunk and its direct neighbours: every extra chunk generated here
+        // blocks the server thread (this is what caused the "Can't keep up" stall).
+        int[][] offsets = {{0, 0}, {6, 0}, {-6, 0}, {0, 6}, {0, -6}};
         BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos();
         int min = dest.getMinBuildHeight() + 1, max = dest.getMaxBuildHeight() - 3;
         for (int[] o : offsets) {
@@ -160,6 +165,26 @@ public final class Wonderland {
         if (ModContent.isJayRSky(dest)) return platform(dest, (int) Math.floor(x), (int) Math.floor(z));
         BlockPos s = dest.getSharedSpawnPos();
         return new Vec3(s.getX() + 0.5D, Math.max(s.getY(), dest.getMinBuildHeight() + 2), s.getZ() + 0.5D);
+    }
+
+    /** JayRSky: one chunk, read from its heightmap, nearest island top to the arrival point; else a glass pad. */
+    private static Vec3 findSkySpot(ServerLevel dest, double x, double z) {
+        int bx = (int) Math.floor(x), bz = (int) Math.floor(z);
+        ChunkAccess c = dest.getChunk(bx >> 4, bz >> 4);
+        int ox = bx & ~15, oz = bz & ~15;
+        int best = Integer.MAX_VALUE, bestX = 0, bestY = 0, bestZ = 0;
+        BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos();
+        for (int lx = 1; lx < 16; lx += 2) {
+            for (int lz = 1; lz < 16; lz += 2) {
+                int top = c.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, lx, lz);
+                if (top < dest.getMinBuildHeight() + 2 || top > dest.getMaxBuildHeight() - 4) continue;
+                if (!c.getBlockState(p.set(ox + lx, top, oz + lz)).getFluidState().isEmpty()) continue;
+                int dx = ox + lx - bx, dz = oz + lz - bz, d = dx * dx + dz * dz;
+                if (d < best) { best = d; bestX = ox + lx; bestY = top + 1; bestZ = oz + lz; }
+            }
+        }
+        if (best != Integer.MAX_VALUE) return new Vec3(bestX + 0.5D, bestY, bestZ + 0.5D);
+        return platform(dest, bx, bz);
     }
 
     /** JayRSky is mostly open sky: if no island is under the arrival point, build a small glass landing pad. */

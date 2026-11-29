@@ -508,6 +508,7 @@ public final class Fx {
         if (dist2 > 120f * 120f) return;
 
         camBasis(cam);
+        if (behind(hx, hy, hz, 20f)) return;
         int ql = qi();
 
         float rmax = 2.4f;
@@ -1035,7 +1036,7 @@ public final class Fx {
         camBasis(cam);
         Vec3 c = cam.getPosition();
         float x0 = (float) (px - c.x), y0 = (float) (py - c.y), z0 = (float) (pz - c.z);
-        if (x0 * x0 + y0 * y0 + z0 * z0 > 140f * 140f) return;
+        if (x0 * x0 + y0 * y0 + z0 * z0 > 140f * 140f || behind(x0, y0, z0, 40f)) return;
         int ql = qi();
         float[] A = colA(kind), Bc = colB(kind);
         float out = 1f - smooth((age - 40f) / 20f);
@@ -1165,5 +1166,128 @@ public final class Fx {
             }
         }
         ringAxes(vc, m, x0, y0, z0, rx, ry, rz, ux, uy, uz, 0f, size * (0.6f + 0.6f * k), 10, 0f, MAGENTA, a * 0.35f, PURPLE, 0f);
+    }
+
+    // ---------------------------------------------------------------- The Will of JayRSky
+
+    private static final float[] WARM = {1.00f, 0.95f, 0.82f};
+
+    /** True when a sphere of this radius around the camera-relative point is entirely behind the camera. */
+    private static boolean behind(float x, float y, float z, float radius) {
+        return x * lx + y * ly + z * lz < -radius;
+    }
+
+    /**
+     * A white hole: the opposite of the rift. A blinding core with a lens-flare cross, rays, iridescence, light
+     * pouring outward in streams and rings that keep expanding away from it.
+     */
+    public static void drawWhiteHole(PoseStack ps, MultiBufferSource.BufferSource buf, Camera cam,
+                                     double x, double y, double z, float age, float closing, boolean lesser) {
+        camBasis(cam);
+        Vec3 c = cam.getPosition();
+        float x0 = (float) (x - c.x), y0 = (float) (y - c.y), z0 = (float) (z - c.z);
+        if (x0 * x0 + y0 * y0 + z0 * z0 > 160f * 160f || behind(x0, y0, z0, 24f)) return;
+        int ql = qi();
+        float sc = lesser ? 0.7f : 1f;
+        float appear = easeOutBack(age / 12f);
+        float R = 1.5f * sc * appear * (1f - closing * closing) * (1f + 0.04f * Mth.sin(age * 0.7f));
+        float a = clamp01(age / 4f) * (1f - closing);
+        if (a < 0.01f) return;
+
+        VertexConsumer vc = buf.getBuffer(FxRenderTypes.GLOW);
+        ps.pushPose();
+        ps.translate(x0, y0, z0);
+        Matrix4f m = ps.last().pose();
+
+        // core and glow
+        ringAxes(vc, m, rx, ry, rz, ux, uy, uz, 0f, R, seg(32), 0f, WHITE, a, WHITE, a);
+        ringAxes(vc, m, rx, ry, rz, ux, uy, uz, R, R * 2.6f, seg(40), 0f, WHITE, 0.9f * a, WARM, 0f);
+        if (ql > 0) ringAxes(vc, m, rx, ry, rz, ux, uy, uz, R * 2.6f, R * 6.5f, seg(40), 0f, WARM, 0.22f * a, WARM, 0f);
+        if (ql > 1) sphere(vc, m, 0f, 0f, 0f, R * 1.15f, 1f, 1f, 1f, 0.25f * a);
+
+        // lens-flare cross
+        float L = R * (ql == 0 ? 7f : 11f), w = R * 0.16f;
+        for (int s = -1; s <= 1; s += 2) {
+            ribbon(vc, m, 0f, 0f, 0f, rx * L * s, ry * L * s, rz * L * s, w, 0f, WHITE, 0.85f * a, WARM, 0f);
+            ribbon(vc, m, 0f, 0f, 0f, ux * L * 0.55f * s, uy * L * 0.55f * s, uz * L * 0.55f * s, w * 0.8f, 0f,
+                    WHITE, 0.7f * a, WARM, 0f);
+        }
+
+        // rays and iridescence
+        sunburst(vc, m, lx * 0.4f, ly * 0.4f, lz * 0.4f, ql == 0 ? 10 : (ql == 1 ? 16 : 26), R * 0.8f,
+                R * (4.5f + 0.6f * Mth.sin(age * 0.11f)), age * 0.008f, WHITE, 0.35f * a);
+        if (ql > 0) hueRing(vc, m, R * 1.35f, R * 1.7f, seg(48), age * 0.02f, age * 0.01f, 0.55f * a, 0f);
+
+        // rings expanding away forever
+        int rings = ql == 0 ? 2 : 3;
+        for (int i = 0; i < rings; i++) {
+            float ph = (age * 0.018f + i / (float) rings) % 1f;
+            float rr = R * 1.2f + 11f * sc * easeOutCubic(ph);
+            ringAxes(vc, m, rx, ry, rz, ux, uy, uz, rr, rr + 0.25f, seg(48), 0f, WHITE, (1f - ph) * 0.55f * a, WARM, 0f);
+        }
+
+        // light pouring out in streams
+        int streams = ql == 0 ? 10 : (ql == 1 ? 22 : SHARD_MAX);
+        for (int i = 0; i < streams; i++) {
+            float ph = (age * 0.025f * SD_SP[i] + i * 0.618f) % 1f;
+            float d0 = R * 1.1f + 9f * sc * ph, d1 = d0 + 1.2f + 2f * ph;
+            float dx = SD[i * 3], dy = SD[i * 3 + 1], dz = SD[i * 3 + 2];
+            float sa = (1f - ph) * 0.8f * a;
+            ribbon(vc, m, dx * d0, dy * d0, dz * d0, dx * d1, dy * d1, dz * d1, 0.06f * sc, 0f, WHITE, sa, WARM, 0f);
+        }
+        ps.popPose();
+    }
+
+    /**
+     * A chunk being reshaped: four light pillars on its borders and a scanning plane while it waits, a white
+     * curtain that falls away when the new land arrives.
+     */
+    public static void drawWillChunk(PoseStack ps, MultiBufferSource.BufferSource buf, Camera cam,
+                                     int cx, int cz, double baseY, float age, float doneAge) {
+        camBasis(cam);
+        Vec3 c = cam.getPosition();
+        float x0 = (float) (cx * 16 - c.x), z0 = (float) (cz * 16 - c.z), x1 = x0 + 16f, z1 = z0 + 16f;
+        float yb = (float) (baseY - 24 - c.y), yt = (float) (baseY + 48 - c.y);
+        float mx = x0 + 8f, mz = z0 + 8f;
+        if (mx * mx + mz * mz > 220f * 220f) return;
+        int ql = qi();
+        VertexConsumer vc = buf.getBuffer(FxRenderTypes.GLOW);
+        Matrix4f m = ps.last().pose();
+        float in = smooth(age / 10f);
+
+        if (doneAge < 0f) {
+            float pulse = 0.7f + 0.3f * Mth.sin(age * 0.2f);
+            float[][] corners = {{x0, z0}, {x1, z0}, {x1, z1}, {x0, z1}};
+            for (float[] cn : corners) {
+                ribbon(vc, m, cn[0], yb, cn[1], cn[0], yt, cn[1], 0.12f, 0.12f, WHITE, 0f, WHITE, 0f);
+                ribbon(vc, m, cn[0], yb, cn[1], cn[0], (yb + yt) * 0.5f, cn[1], 0.1f, 0.1f, WARM, 0f, WHITE, 0.7f * in * pulse);
+                ribbon(vc, m, cn[0], (yb + yt) * 0.5f, cn[1], cn[0], yt, cn[1], 0.1f, 0.1f, WHITE, 0.7f * in * pulse, WARM, 0f);
+            }
+            int scans = ql == 0 ? 1 : 2;
+            for (int i = 0; i < scans; i++) {
+                float ph = (age * 0.015f + i * 0.5f) % 1f;
+                float y = yb + (yt - yb) * ph;
+                float sa = in * Mth.sin(ph * Mth.PI) * 0.8f;
+                flatLine(vc, m, x0, z0, x1, z0, y, 0.08f, WHITE, sa);
+                flatLine(vc, m, x1, z0, x1, z1, y, 0.08f, WHITE, sa);
+                flatLine(vc, m, x1, z1, x0, z1, y, 0.08f, WHITE, sa);
+                flatLine(vc, m, x0, z1, x0, z0, y, 0.08f, WHITE, sa);
+                if (ql > 0) {
+                    set(0, x0, y, z0, WHITE, 0.07f * sa); set(1, x1, y, z0, WHITE, 0.07f * sa);
+                    set(2, x1, y, z1, WHITE, 0.07f * sa); set(3, x0, y, z1, WHITE, 0.07f * sa);
+                    flushPC(vc, m);
+                }
+            }
+        } else {
+            float t = clamp01(doneAge / 30f);
+            float wa = (1f - t) * (1f - t) * 0.45f;
+            float top = yt - (yt - yb) * easeOutCubic(t);
+            float[][] walls = {{x0, z0, x1, z0}, {x1, z0, x1, z1}, {x1, z1, x0, z1}, {x0, z1, x0, z0}};
+            for (float[] wl : walls) {
+                set(0, wl[0], yb, wl[1], WHITE, wa); set(1, wl[2], yb, wl[3], WHITE, wa);
+                set(2, wl[2], top, wl[3], WARM, 0f); set(3, wl[0], top, wl[1], WARM, 0f);
+                flushPC(vc, m);
+            }
+        }
     }
 }
