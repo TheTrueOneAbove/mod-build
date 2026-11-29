@@ -27,6 +27,7 @@ jobs:
           timeout 1500 gradle runServer --no-daemon > smoke.log 2>&1 || true
           grep -E "TOA_SMOKE|Exception|ERROR\]" smoke.log | head -60 || true
           grep -q "TOA_SMOKE_OK" smoke.log || (tail -120 smoke.log; exit 1)
+          grep -q "TOA_SMOKE_WILL_OK" smoke.log || (tail -120 smoke.log; exit 1)
       - name: Publish jar as a release
         env:
           GH_TOKEN: ${{ github.token }}

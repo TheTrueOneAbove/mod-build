@@ -214,7 +214,23 @@ public class ServerEvents {
             log.info("TOA_SMOKE_OK JayRSky generated; landing spot " + Wonderland.probe(sky)
                     + "; levels " + server.levelKeys());
         }
-        server.halt(false);
+        // keep ticking until the Will has copied two Nether chunks into the Overworld
+        Will.startSmoke(server);
+        smokeTicks = 1;
+    }
+
+    private static int smokeTicks;
+
+    private static void smokeTick(net.minecraft.server.MinecraftServer server) {
+        if (smokeTicks <= 0) return;
+        smokeTicks++;
+        if (Will.smokeState >= 2 || smokeTicks > 2400) {
+            var log = com.mojang.logging.LogUtils.getLogger();
+            if (Will.smokeState == 2) log.info("TOA_SMOKE_WILL_OK " + Will.smokeReport + " ticks=" + smokeTicks);
+            else log.error("TOA_SMOKE_WILL_FAIL state=" + Will.smokeState + " " + Will.smokeReport);
+            smokeTicks = 0;
+            server.halt(false);
+        }
     }
 
     @SubscribeEvent
@@ -222,6 +238,7 @@ public class ServerEvents {
         if (event.phase != TickEvent.Phase.END) return;
         Reality.tick();
         Will.tick(event.getServer());
+        smokeTick(event.getServer());
         Domain.tick();
         if (freezeTicks <= 0) return;
         freezeTicks--;
