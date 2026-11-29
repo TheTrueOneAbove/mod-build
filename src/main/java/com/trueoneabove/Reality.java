@@ -78,7 +78,8 @@ public final class Reality {
 
     public static void punch(ServerPlayer player) {
         boolean full = TrueOneAboveMod.isTheOne(player);
-        if (!full && !Powers.hasAuthority(player)) return;
+        // Only TheTrueOneAbove can break reality. JayRSky cuts the universe instead (see UniverseCut).
+        if (!full) return;
         ServerLevel level = player.serverLevel();
         // Per-server tick counter: unlike level.getGameTime() it can't carry over from another world.
         long now = level.getServer().getTickCount();

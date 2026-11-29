@@ -6,7 +6,14 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectCategory;
+import net.minecraft.util.valueproviders.UniformInt;
+import net.minecraft.world.item.ArmorItem;
+import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.CreativeModeTab;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.DropExperienceBlock;
+import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
@@ -19,6 +26,7 @@ import net.minecraftforge.registries.RegistryObject;
 public final class ModContent {
     private ModContent() {}
 
+    public static final DeferredRegister<Block> BLOCKS = DeferredRegister.create(ForgeRegistries.BLOCKS, TrueOneAboveMod.MODID);
     public static final DeferredRegister<Item> ITEMS = DeferredRegister.create(ForgeRegistries.ITEMS, TrueOneAboveMod.MODID);
     public static final DeferredRegister<MobEffect> EFFECTS = DeferredRegister.create(ForgeRegistries.MOB_EFFECTS, TrueOneAboveMod.MODID);
     public static final DeferredRegister<CreativeModeTab> TABS = DeferredRegister.create(Registries.CREATIVE_MODE_TAB, TrueOneAboveMod.MODID);
@@ -30,12 +38,42 @@ public final class ModContent {
     public static final RegistryObject<Item> FLARIAL = ITEMS.register("flarial", () -> new PowerItem(PowerItem.FLARIAL));
     public static final RegistryObject<Item> ATLAS = ITEMS.register("atlas", () -> new PowerItem(PowerItem.ATLAS));
 
+    public static final RegistryObject<Block> FLARIAL_ORE = BLOCKS.register("flarial_ore", () -> new DropExperienceBlock(
+            BlockBehaviour.Properties.copy(Blocks.DIAMOND_ORE).lightLevel(s -> 5), UniformInt.of(4, 8)));
+    public static final RegistryObject<Block> ATLAS_ORE = BLOCKS.register("atlas_ore", () -> new DropExperienceBlock(
+            BlockBehaviour.Properties.copy(Blocks.DIAMOND_ORE).lightLevel(s -> 5), UniformInt.of(4, 8)));
+    public static final RegistryObject<Item> FLARIAL_ORE_ITEM = ITEMS.register("flarial_ore", () -> new BlockItem(FLARIAL_ORE.get(), new Item.Properties()));
+    public static final RegistryObject<Item> ATLAS_ORE_ITEM = ITEMS.register("atlas_ore", () -> new BlockItem(ATLAS_ORE.get(), new Item.Properties()));
+
+    public static final RegistryObject<Item> FLARIAL_HELMET = ITEMS.register("flarial_helmet", () -> new JayRSkyArmorItem(JayRSkyGear.Armor.FLARIAL, ArmorItem.Type.HELMET));
+    public static final RegistryObject<Item> FLARIAL_CHESTPLATE = ITEMS.register("flarial_chestplate", () -> new JayRSkyArmorItem(JayRSkyGear.Armor.FLARIAL, ArmorItem.Type.CHESTPLATE));
+    public static final RegistryObject<Item> FLARIAL_LEGGINGS = ITEMS.register("flarial_leggings", () -> new JayRSkyArmorItem(JayRSkyGear.Armor.FLARIAL, ArmorItem.Type.LEGGINGS));
+    public static final RegistryObject<Item> FLARIAL_BOOTS = ITEMS.register("flarial_boots", () -> new JayRSkyArmorItem(JayRSkyGear.Armor.FLARIAL, ArmorItem.Type.BOOTS));
+    public static final RegistryObject<Item> ATLAS_HELMET = ITEMS.register("atlas_helmet", () -> new JayRSkyArmorItem(JayRSkyGear.Armor.ATLAS, ArmorItem.Type.HELMET));
+    public static final RegistryObject<Item> ATLAS_CHESTPLATE = ITEMS.register("atlas_chestplate", () -> new JayRSkyArmorItem(JayRSkyGear.Armor.ATLAS, ArmorItem.Type.CHESTPLATE));
+    public static final RegistryObject<Item> ATLAS_LEGGINGS = ITEMS.register("atlas_leggings", () -> new JayRSkyArmorItem(JayRSkyGear.Armor.ATLAS, ArmorItem.Type.LEGGINGS));
+    public static final RegistryObject<Item> ATLAS_BOOTS = ITEMS.register("atlas_boots", () -> new JayRSkyArmorItem(JayRSkyGear.Armor.ATLAS, ArmorItem.Type.BOOTS));
+    public static final RegistryObject<Item> FLARIAL_SWORD = ITEMS.register("flarial_sword", () -> new JayRSkySword(0));
+    public static final RegistryObject<Item> ATLAS_SWORD = ITEMS.register("atlas_sword", () -> new JayRSkySword(1));
+
     public static final RegistryObject<CreativeModeTab> TAB = TABS.register("main", () -> CreativeModeTab.builder()
             .title(Component.translatable("itemGroup.trueoneabove"))
             .icon(() -> new ItemStack(ATLAS.get()))
             .displayItems((params, out) -> {
                 out.accept(FLARIAL.get());
                 out.accept(ATLAS.get());
+                out.accept(FLARIAL_ORE_ITEM.get());
+                out.accept(ATLAS_ORE_ITEM.get());
+                out.accept(FLARIAL_SWORD.get());
+                out.accept(ATLAS_SWORD.get());
+                out.accept(FLARIAL_HELMET.get());
+                out.accept(FLARIAL_CHESTPLATE.get());
+                out.accept(FLARIAL_LEGGINGS.get());
+                out.accept(FLARIAL_BOOTS.get());
+                out.accept(ATLAS_HELMET.get());
+                out.accept(ATLAS_CHESTPLATE.get());
+                out.accept(ATLAS_LEGGINGS.get());
+                out.accept(ATLAS_BOOTS.get());
             })
             .build());
 
@@ -45,6 +83,7 @@ public final class ModContent {
     public static boolean isJayRSky(Level level) { return level != null && level.dimension().location().equals(JAYRSKY_ID); }
 
     public static void register(IEventBus modBus) {
+        BLOCKS.register(modBus);
         ITEMS.register(modBus);
         EFFECTS.register(modBus);
         TABS.register(modBus);

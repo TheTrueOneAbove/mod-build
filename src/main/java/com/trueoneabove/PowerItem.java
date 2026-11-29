@@ -91,9 +91,9 @@ public class PowerItem extends Item {
         tip.add(Component.literal(kind == FLARIAL ? "§cA shard of Flarial" : "§9The weight of Atlas"));
         tip.add(Component.literal("§7Hold use to channel it. Grants the §bPower of JayRSky§7"));
         tip.add(Component.literal("§7for §e1 minute§7: a lesser TheTrueOneAbove."));
-        tip.add(Component.literal("§8Right Shift: a lesser rift that leads to JayRSky"));
         tip.add(Component.literal("§8Jump + Right Shift: The Will of JayRSky (1 chunk)"));
         tip.add(Component.literal("§8Strength II · Resistance II · Speed · Regeneration · Jump"));
+        tip.add(Component.literal("§8Craft its armor and sword to cut the universe in half."));
     }
 
     @Override

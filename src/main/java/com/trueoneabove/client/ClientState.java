@@ -54,6 +54,24 @@ public final class ClientState {
     public static int arrivalKind;
     public static boolean arrivalSovereign;
 
+    /** Universe cuts in progress. */
+    public static final List<Cut> CUTS = new ArrayList<>();
+    /** The caster's own screen split: start tick, angle on screen (radians), kind. */
+    public static int cutHudStart = -1000;
+    public static float cutHudAngle;
+    public static int cutHudKind;
+
+    public static final class Cut {
+        public final double ox, oy, oz;
+        public final float fx, fy, fz, ax, ay, az, len, h;
+        public final int kind, start;
+
+        public Cut(com.trueoneabove.Packets.Cut m, int start) {
+            ox = m.ox; oy = m.oy; oz = m.oz; fx = m.fx; fy = m.fy; fz = m.fz; ax = m.ax; ay = m.ay; az = m.az;
+            len = m.len; h = m.h; kind = m.kind; this.start = start;
+        }
+    }
+
     /** Open white holes (The Will of JayRSky), by caster. */
     public static final Map<UUID, WhiteHole> WHITE_HOLES = new HashMap<>();
     /** Chunks being reshaped by the Will, by ChunkPos.asLong. */
@@ -210,6 +228,8 @@ public final class ClientState {
         EMPOWERS.clear();
         SPAG.clear();
         WHITE_HOLES.clear();
+        CUTS.clear();
+        cutHudStart = -1000;
         WILL_CHUNKS.clear();
         AURA_KIND.clear();
         auraCount = 0;

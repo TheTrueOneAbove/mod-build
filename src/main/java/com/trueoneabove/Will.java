@@ -106,7 +106,7 @@ public final class Will {
 
     public static void cast(ServerPlayer p) {
         boolean full = TrueOneAboveMod.isTheOne(p);
-        if (!full && !Powers.hasAuthority(p)) return;
+        if (!full && !Powers.hasAuthority(p) && !Armor.wears(p, net.minecraft.world.entity.EquipmentSlot.HEAD)) return;
         UUID id = p.getUUID();
         for (Job j : JOBS) {
             if (j.owner.equals(id)) {
@@ -143,7 +143,7 @@ public final class Will {
         Session s = SESSIONS.get(p.getUUID());
         if (s == null || s.busy) return;
         boolean full = TrueOneAboveMod.isTheOne(p);
-        if (!full && !Powers.hasAuthority(p)) return;
+        if (!full && !Powers.hasAuthority(p) && !Armor.wears(p, net.minecraft.world.entity.EquipmentSlot.HEAD)) return;
         ResourceLocation rl = ResourceLocation.tryParse(dim);
         if (rl == null) return;
         ServerLevel src = p.server.getLevel(ResourceKey.create(Registries.DIMENSION, rl));

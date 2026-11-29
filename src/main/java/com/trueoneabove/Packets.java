@@ -45,8 +45,60 @@ public final class Packets {
                 Optional.of(NetworkDirection.PLAY_TO_CLIENT));
         ch.registerMessage(13, WillChunk.class, WillChunk::encode, WillChunk::decode, WillChunk::handle,
                 Optional.of(NetworkDirection.PLAY_TO_CLIENT));
+        ch.registerMessage(14, Cut.class, Cut::encode, Cut::decode, Cut::handle,
+                Optional.of(NetworkDirection.PLAY_TO_CLIENT));
+        ch.registerMessage(15, CutRequest.class, (m, b) -> {}, b -> new CutRequest(), CutRequest::handle,
+                Optional.of(NetworkDirection.PLAY_TO_SERVER));
         ch.registerMessage(6, Empower.class, Empower::encode, Empower::decode,
                 Empower::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT));
+    }
+
+    // ------------------------------------------------------------ cutting the universe
+
+    /** Client -> server: Right Shift with a Flarial / Atlas sword in hand. */
+    public static class CutRequest {
+        public static void handle(CutRequest m, Supplier<NetworkEvent.Context> ctx) {
+            ctx.get().enqueueWork(() -> { ServerPlayer p = ctx.get().getSender(); if (p != null) UniverseCut.request(p); });
+            ctx.get().setPacketHandled(true);
+        }
+    }
+
+    /** Server -> clients: the universe was cut along this plane (origin, forward, slash axis). kind 2 = TheTrueOneAbove. */
+    public static class Cut {
+        public final UUID owner;
+        public final int kind;
+        public final double ox, oy, oz;
+        public final float fx, fy, fz, ax, ay, az, len, h;
+
+        public Cut(UUID owner, int kind, net.minecraft.world.phys.Vec3 o, net.minecraft.world.phys.Vec3 f,
+                   net.minecraft.world.phys.Vec3 a, float len, float h) {
+            this(owner, kind, o.x, o.y, o.z, (float) f.x, (float) f.y, (float) f.z, (float) a.x, (float) a.y, (float) a.z, len, h);
+        }
+
+        public Cut(UUID owner, int kind, double ox, double oy, double oz, float fx, float fy, float fz,
+                   float ax, float ay, float az, float len, float h) {
+            this.owner = owner; this.kind = kind; this.ox = ox; this.oy = oy; this.oz = oz;
+            this.fx = fx; this.fy = fy; this.fz = fz; this.ax = ax; this.ay = ay; this.az = az; this.len = len; this.h = h;
+        }
+
+        public static void encode(Cut m, FriendlyByteBuf b) {
+            b.writeUUID(m.owner); b.writeByte(m.kind);
+            b.writeDouble(m.ox); b.writeDouble(m.oy); b.writeDouble(m.oz);
+            b.writeFloat(m.fx); b.writeFloat(m.fy); b.writeFloat(m.fz);
+            b.writeFloat(m.ax); b.writeFloat(m.ay); b.writeFloat(m.az);
+            b.writeFloat(m.len); b.writeFloat(m.h);
+        }
+
+        public static Cut decode(FriendlyByteBuf b) {
+            return new Cut(b.readUUID(), b.readByte(), b.readDouble(), b.readDouble(), b.readDouble(),
+                    b.readFloat(), b.readFloat(), b.readFloat(), b.readFloat(), b.readFloat(), b.readFloat(),
+                    b.readFloat(), b.readFloat());
+        }
+
+        public static void handle(Cut m, Supplier<NetworkEvent.Context> ctx) {
+            ctx.get().enqueueWork(() -> DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> ClientHooks.onCut(m)));
+            ctx.get().setPacketHandled(true);
+        }
     }
 
     // ------------------------------------------------------------ The Will of JayRSky

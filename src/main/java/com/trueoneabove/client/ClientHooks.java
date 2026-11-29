@@ -65,6 +65,29 @@ public final class ClientHooks {
         ClientState.startDomain(caster, x, y, z, duration);
     }
 
+    public static void onCut(com.trueoneabove.Packets.Cut m) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.level == null || mc.player == null) return;
+        ClientState.CUTS.add(new ClientState.Cut(m, ClientState.tick));
+        if (ClientState.CUTS.size() > 4) ClientState.CUTS.remove(0);
+        if (mc.player.getUUID().equals(m.owner)) {
+            // the cut plane passes through the eye, so on screen it is a straight line through the centre
+            var cam = mc.gameRenderer.getMainCamera();
+            org.joml.Vector3f left = cam.getLeftVector(), up = cam.getUpVector();
+            float sx = -(m.ax * left.x() + m.ay * left.y() + m.az * left.z());
+            float sy = -(m.ax * up.x() + m.ay * up.y() + m.az * up.z());
+            ClientState.cutHudAngle = (float) Math.atan2(sy, sx);
+            ClientState.cutHudStart = ClientState.tick;
+            ClientState.cutHudKind = m.kind;
+            ClientState.addShake(1.3f);
+            ClientState.fovKick -= 9f;
+            ClientState.flash(0.55f, 1f, 1f, 1f);
+        } else {
+            double d = mc.player.position().distanceTo(new Vec3(m.ox, m.oy, m.oz));
+            ClientState.addShake(0.9f * Mth.clamp(1f - (float) (d / 64.0), 0f, 1f));
+        }
+    }
+
     public static void onWillMenu(boolean full, java.util.List<String> dims) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null) return;

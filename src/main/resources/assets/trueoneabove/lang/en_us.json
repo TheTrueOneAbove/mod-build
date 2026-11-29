@@ -7,5 +7,17 @@
   "itemGroup.trueoneabove": "TheTrueOneAbove",
   "effect.trueoneabove.authority": "Power of JayRSky",
   "biome.trueoneabove.jayrsky_horizon": "Atlas Horizon",
-  "dimension.trueoneabove.jayrsky": "JayRSky"
+  "dimension.trueoneabove.jayrsky": "JayRSky",
+  "block.trueoneabove.flarial_ore": "Flarial Ore",
+  "item.trueoneabove.flarial_sword": "Flarial Sword",
+  "item.trueoneabove.flarial_helmet": "Flarial Helmet",
+  "item.trueoneabove.flarial_chestplate": "Flarial Chestplate",
+  "item.trueoneabove.flarial_leggings": "Flarial Leggings",
+  "item.trueoneabove.flarial_boots": "Flarial Boots",
+  "block.trueoneabove.atlas_ore": "Atlas Ore",
+  "item.trueoneabove.atlas_sword": "Atlas Sword",
+  "item.trueoneabove.atlas_helmet": "Atlas Helmet",
+  "item.trueoneabove.atlas_chestplate": "Atlas Chestplate",
+  "item.trueoneabove.atlas_leggings": "Atlas Leggings",
+  "item.trueoneabove.atlas_boots": "Atlas Boots"
 }
