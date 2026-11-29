@@ -1,0 +1,9 @@
+{
+  "type": "forge:add_features",
+  "biomes": "#minecraft:is_overworld",
+  "features": [
+    "trueoneabove:flarial_ore_overworld",
+    "trueoneabove:atlas_ore_overworld"
+  ],
+  "step": "underground_ores"
+}

@@ -54,7 +54,9 @@
       "minecraft:ore_iron_upper",
       "minecraft:ore_iron_middle",
       "minecraft:ore_copper",
-      "minecraft:ore_emerald"
+      "minecraft:ore_emerald",
+      "trueoneabove:flarial_ore_sky",
+      "trueoneabove:atlas_ore_sky"
     ],
     [],
     [],

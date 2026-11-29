@@ -141,12 +141,23 @@ public class ClientEvents {
                 mc.setScreen(new ModMenuScreen());
             }
             while (PUNCH_KEY.consumeClick()) {
-                if (!TrueOneAboveMod.isChosen(mc.player)) continue;
+                boolean one = TrueOneAboveMod.isTheOne(mc.player);
                 if (mc.options.keyJump.isDown()) {
                     // The Will of JayRSky: Jump + Right Shift
-                    TrueOneAboveMod.PACKET_HANDLER.sendToServer(new Packets.WillCast());
+                    if (one || com.trueoneabove.Powers.hasAuthority(mc.player)
+                            || com.trueoneabove.Armor.wears(mc.player, net.minecraft.world.entity.EquipmentSlot.HEAD)) {
+                        TrueOneAboveMod.PACKET_HANDLER.sendToServer(new Packets.WillCast());
+                    }
                     continue;
                 }
+                // Right Shift with a Flarial / Atlas sword: cut the universe (JayRSky's answer to the reality break)
+                if (mc.player.getMainHandItem().getItem() instanceof com.trueoneabove.JayRSkySword sword
+                        && com.trueoneabove.UniverseCut.canCut(mc.player) && !mc.player.getCooldowns().isOnCooldown(sword)
+                        && !(one && mc.player.isShiftKeyDown())) {
+                    TrueOneAboveMod.PACKET_HANDLER.sendToServer(new Packets.CutRequest());
+                    continue;
+                }
+                if (!one) continue;
                 if (mc.player.isShiftKeyDown() && TrueOneAboveMod.isTheOne(mc.player)) {
                     if (ClientState.domainOf(mc.player.getUUID()) == null) {
                         TrueOneAboveMod.PACKET_HANDLER.sendToServer(new Packets.DomainCast());
@@ -226,6 +237,24 @@ public class ClientEvents {
             if (ClientState.arrivalKind == 1 && !ClientState.arrivalSovereign && ClientState.tick - ClientState.arrivalStart == 50) {
                 ClientState.addShake(1.1f);
                 mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.BEACON_DEACTIVATE, 0.5f, 1.0f));
+            }
+
+            // universe cuts: sparks along the fresh cut, then expire
+            double cutDensity = TOAConfig.PARTICLES.get() * ClientState.particleScale();
+            if (!ClientState.CUTS.isEmpty()) {
+                ClientState.CUTS.removeIf(ct -> ClientState.tick - ct.start > 60);
+                for (ClientState.Cut ct : ClientState.CUTS) {
+                    int age = ClientState.tick - ct.start;
+                    if (age > 10 || cutDensity <= 0) continue;
+                    int n = (int) Math.max(1, Math.round(4 * cutDensity));
+                    for (int i = 0; i < n; i++) {
+                        double d = mc.level.random.nextDouble() * ct.len * Math.min(1.0, (age + 1) / 5.0);
+                        double s = (mc.level.random.nextDouble() - 0.5) * 1.2;
+                        mc.level.addParticle(i == 0 && age < 4 ? ParticleTypes.SWEEP_ATTACK : ParticleTypes.END_ROD,
+                                ct.ox + ct.fx * d + ct.ax * s, ct.oy + ct.fy * d + ct.ay * s, ct.oz + ct.fz * d + ct.az * s,
+                                (mc.level.random.nextDouble() - 0.5) * 0.1, 0.04, (mc.level.random.nextDouble() - 0.5) * 0.1);
+                    }
+                }
             }
 
             // white holes and reshaped chunks
@@ -478,6 +507,19 @@ public class ClientEvents {
             Font font = Minecraft.getInstance().font;
             Integer kind = ClientState.AURA_KIND.get(Minecraft.getInstance().player.getUUID());
             int k = kind == null ? -1 : kind;
+            if (ticks < 0) {
+                // the full armor set: the power lasts as long as it is worn
+                k = com.trueoneabove.Armor.kind(Minecraft.getInstance().player);
+                int accentA = k == 0 ? 0xFF4545 : k == 1 ? 0x7480FF : 0x4FC9E0;
+                int bw = 150, bx = (w - bw) / 2, by = 22;
+                g.fill(bx - 4, by - 14, bx + bw + 4, by + 7, 0x66000000);
+                g.fill(bx - 4, by - 14, bx + bw + 4, by - 13, 0x40FFFFFF);
+                g.drawCenteredString(font, "POWER OF JAYRSKY  \u221E", w / 2, by - 11, 0xFFFFFFFF);
+                g.fill(bx, by, bx + bw, by + 3, 0xFF000000 | accentA);
+                int sx = bx + (int) (((ClientState.tick + pt) * 2.5f) % (bw + 30)) - 30;
+                g.fill(Math.max(bx, sx), by, Math.min(bx + bw, sx + 30), by + 3, 0x90FFFFFF);
+                return;
+            }
             int accent = k == 0 ? 0xFFFF4545 : k == 1 ? 0xFF7480FF : 0xFF4FC9E0;
             float frac = Mth.clamp(ticks / (float) com.trueoneabove.Powers.DURATION, 0f, 1f);
             boolean low = ticks < 200;
@@ -492,6 +534,34 @@ public class ClientEvents {
             int fill = (int) (bw * frac);
             int col = ((int) (255 * blink) << 24) | (accent & 0xFFFFFF);
             g.fill(bx, by, bx + fill, by + 3, col);
+        }
+
+        /** The caster's view of the cut: a razor line through the centre of the screen that tears open, then seals. */
+        private static void cutHud(GuiGraphics g, int w, int h, float t) {
+            int k = ClientState.cutHudKind;
+            float cr = k == 0 ? 1f : k == 1 ? 0.45f : 1f, cg = k == 0 ? 0.27f : k == 1 ? 0.52f : 0.88f, cb = k == 0 ? 0.27f : k == 1 ? 1f : 0.5f;
+            float diag = (float) Math.sqrt((double) w * w + (double) h * h) * 0.5f + 4f;
+            float grow = Fx.easeOutCubic(t / 3f);
+            float open = Fx.smooth((t - 2f) / 6f) * (1f - Fx.smooth((t - 30f) / 14f));
+            float fade = 1f - Fx.smooth((t - 44f) / 12f);
+            int half = (int) (diag * grow);
+            int gap = Math.round(5f * open);
+            g.pose().pushPose();
+            g.pose().translate(w / 2f, h / 2f, 0f);
+            g.pose().mulPose(Axis.ZP.rotation(ClientState.cutHudAngle));
+            if (gap > 0) {
+                g.fill(-half, -gap, half, gap, argb(0.92f * fade, 0f, 0f, 0f));
+                g.fillGradient(-half, -gap - 8, half, -gap, 0x00000000, argb(0.55f * fade, cr, cg, cb));
+                g.fillGradient(-half, gap, half, gap + 8, argb(0.55f * fade, cr, cg, cb), 0x00000000);
+            }
+            int edge = argb(fade, 1f, 1f, 1f);
+            g.fill(-half, -gap - 1, half, -gap, edge);
+            g.fill(-half, gap, half, gap + 1, edge);
+            if (t >= 42f && t < 52f) {
+                float fl = 1f - Math.abs(t - 46f) / 6f;
+                g.fill(-half, -2, half, 2, argb(Math.max(0f, fl), 1f, 1f, 1f));
+            }
+            g.pose().popPose();
         }
 
         /**
@@ -921,7 +991,8 @@ public class ClientEvents {
             if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_PARTICLES) return;
             if (ClientState.HOLES.isEmpty() && ClientState.ASCENSIONS.isEmpty() && ClientState.DOMAINS.isEmpty()
                     && ClientState.EMPOWERS.isEmpty() && ClientState.auraCount == 0 && ClientState.SPAG.isEmpty()
-                    && ClientState.WHITE_HOLES.isEmpty() && ClientState.WILL_CHUNKS.isEmpty()) return;
+                    && ClientState.WHITE_HOLES.isEmpty() && ClientState.WILL_CHUNKS.isEmpty() && ClientState.CUTS.isEmpty()
+                    && !com.trueoneabove.ModContent.isJayRSky(Minecraft.getInstance().level)) return;
             Minecraft mc = Minecraft.getInstance();
             if (mc.level == null) return;
 
@@ -957,6 +1028,11 @@ public class ClientEvents {
                 Vec3 epos = ep.getPosition(pt);
                 Fx.drawEmpower(ps, buf, cam, epos.x, epos.y, epos.z, ClientState.tick - em.start + pt, em.kind);
             }
+            for (ClientState.Cut ct : ClientState.CUTS) Fx.drawCut(ps, buf, cam, ct, ClientState.tick - ct.start + pt);
+            boolean monolithText = false;
+            if (com.trueoneabove.ModContent.isJayRSky(mc.level)) {
+                monolithText = Fx.drawMonolithCrown(ps, buf, cam, ClientState.tick + pt);
+            }
             for (ClientState.WhiteHole wh : ClientState.WHITE_HOLES.values()) {
                 float age = ClientState.tick - wh.start + pt;
                 float closing = wh.end < 0 ? 0f : Fx.clamp01((ClientState.tick - wh.end + pt) / 20f);
@@ -985,12 +1061,30 @@ public class ClientEvents {
                     if (ap == mc.player && mc.options.getCameraType().isFirstPerson()) continue;
                     Vec3 apos = ap.getPosition(pt);
                     Integer kind = ClientState.AURA_KIND.get(ap.getUUID());
+                    if ((kind == null || kind < 0) && com.trueoneabove.Armor.fullSet(ap)) kind = com.trueoneabove.Armor.kind(ap);
                     Fx.drawAura(ps, buf, cam, apos.x, apos.y, apos.z, ClientState.tick + pt, kind == null ? -1 : kind, 1f);
                 }
             }
             buf.endBatch(FxRenderTypes.CORE);
             buf.endBatch(FxRenderTypes.VOID);
             buf.endBatch(FxRenderTypes.GLOW);
+            if (monolithText) {
+                // the monolith's name, floating above it and always facing you
+                Vec3 cp = cam.getPosition();
+                ps.pushPose();
+                ps.translate(com.trueoneabove.Monolith.CX + 0.5 - cp.x, com.trueoneabove.Monolith.TOP + 16 - cp.y,
+                        com.trueoneabove.Monolith.CZ + 0.5 - cp.z);
+                ps.mulPose(cam.rotation());
+                ps.scale(-0.55f, -0.55f, 0.55f);
+                net.minecraft.client.gui.Font font = mc.font;
+                String name = "JayRSky";
+                float tx = -font.width(name) / 2f;
+                float pulse = 0.8f + 0.2f * Mth.sin((ClientState.tick + pt) * 0.06f);
+                font.drawInBatch(name, tx, 0f, argb(pulse, 0.55f, 0.9f, 1f), false, ps.last().pose(), buf,
+                        net.minecraft.client.gui.Font.DisplayMode.NORMAL, 0, Fx.FULL_BRIGHT);
+                ps.popPose();
+                buf.endBatch();
+            }
         }
 
         // ------------------------------------------------------------ screen effects
@@ -1019,7 +1113,12 @@ public class ClientEvents {
             if (mca.player != null && !TrueOneAboveMod.isTheOne(mca.player) && com.trueoneabove.ModContent.AUTHORITY.isPresent()) {
                 var inst = mca.player.getEffect(com.trueoneabove.ModContent.AUTHORITY.get());
                 if (inst != null) authorityHud(g, w, inst.getDuration(), pt);
+                else if (com.trueoneabove.Armor.fullSet(mca.player)) authorityHud(g, w, -1, pt);
             }
+
+            // the caster's screen splits along the cut
+            float ct = ClientState.tick - ClientState.cutHudStart + pt;
+            if (ct >= 0f && ct < 56f) cutHud(g, w, h, ct);
 
             // dimension title card
             float at = ClientState.tick - ClientState.arrivalStart + pt;

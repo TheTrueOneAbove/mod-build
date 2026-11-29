@@ -62,6 +62,7 @@ public class ServerEvents {
         if (event.phase != TickEvent.Phase.END || event.player.level().isClientSide) return;
         ServerPlayer player = (ServerPlayer) event.player;
         Powers.tick(player);
+        Armor.tick(player);
         if (!TrueOneAboveMod.isTheOne(player)) {
             // Power of JayRSky: a watered-down TheTrueOneAbove.
             if (Powers.hasAuthority(player)) {
@@ -98,6 +99,14 @@ public class ServerEvents {
             } else {
                 creativeTimers.put(uuid, left - 1);
             }
+        }
+    }
+
+    /** Boots of JayRSky: no fall damage. */
+    @SubscribeEvent
+    public void onFall(net.minecraftforge.event.entity.living.LivingFallEvent event) {
+        if (event.getEntity() instanceof Player p && Armor.wears(p, net.minecraft.world.entity.EquipmentSlot.FEET)) {
+            event.setCanceled(true);
         }
     }
 
@@ -172,6 +181,8 @@ public class ServerEvents {
         Domain.forget(event.getEntity().getUUID());
         Powers.forget(event.getEntity().getUUID());
         Will.forget(event.getEntity().getUUID());
+        Armor.forget(event.getEntity().getUUID());
+        UniverseCut.forget(event.getEntity().getUUID());
     }
 
     /** Static fields outlive a world in singleplayer, so clear them whenever a world starts or stops. */
@@ -183,6 +194,9 @@ public class ServerEvents {
         Domain.reset();
         Powers.reset();
         Will.reset();
+        Armor.reset();
+        UniverseCut.reset();
+        Monolith.reset();
     }
 
     @SubscribeEvent
@@ -224,9 +238,11 @@ public class ServerEvents {
     private static void smokeTick(net.minecraft.server.MinecraftServer server) {
         if (smokeTicks <= 0) return;
         smokeTicks++;
-        if (Will.smokeState >= 2 || smokeTicks > 2400) {
+        if ((Will.smokeState >= 2 && Monolith.done()) || smokeTicks > 2400) {
             var log = com.mojang.logging.LogUtils.getLogger();
             if (Will.smokeState == 2) log.info("TOA_SMOKE_WILL_OK " + Will.smokeReport + " ticks=" + smokeTicks);
+            if (Monolith.done() && Monolith.placed() > 1000) log.info("TOA_SMOKE_MONOLITH_OK placed=" + Monolith.placed());
+            else log.error("TOA_SMOKE_MONOLITH_FAIL placed=" + Monolith.placed());
             else log.error("TOA_SMOKE_WILL_FAIL state=" + Will.smokeState + " " + Will.smokeReport);
             smokeTicks = 0;
             server.halt(false);
@@ -238,6 +254,8 @@ public class ServerEvents {
         if (event.phase != TickEvent.Phase.END) return;
         Reality.tick();
         Will.tick(event.getServer());
+        UniverseCut.tick();
+        Monolith.tick(event.getServer());
         smokeTick(event.getServer());
         Domain.tick();
         if (freezeTicks <= 0) return;

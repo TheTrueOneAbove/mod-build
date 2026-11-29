@@ -1290,4 +1290,146 @@ public final class Fx {
             }
         }
     }
+
+    // ---------------------------------------------------------------- cutting the universe
+
+    private static final float[] TT_A = {1.00f, 0.88f, 0.50f};
+
+    /**
+     * The universe cut in half. A razor line races out along the blade's path, the plane it leaves behind tears
+     * open into a black slit with white-hot lips and a coloured bleed, a sheet of light fans out from it, and a
+     * crescent blade-trail sweeps past the caster. Then it seals with a flash.
+     */
+    public static void drawCut(PoseStack ps, MultiBufferSource.BufferSource buf, Camera cam, ClientState.Cut ct, float age) {
+        if (age < 0f || age > 58f) return;
+        camBasis(cam);
+        Vec3 c = cam.getPosition();
+        float ox = (float) (ct.ox - c.x), oy = (float) (ct.oy - c.y), oz = (float) (ct.oz - c.z);
+        if (ox * ox + oy * oy + oz * oz > (160f + ct.len) * (160f + ct.len)) return;
+        int ql = qi();
+        float[] A = ct.kind == 0 ? FL_A : ct.kind == 1 ? AT_A : TT_A;
+        float[] Bc = ct.kind == 0 ? FL_B : ct.kind == 1 ? AT_B : WARM;
+        float fx = ct.fx, fy = ct.fy, fz = ct.fz, ax = ct.ax, ay = ct.ay, az = ct.az;
+        float L = ct.len * easeOutCubic(age / 5f);
+        float open = smooth((age - 2f) / 6f) * (1f - smooth((age - 30f) / 14f));
+        float fade = 1f - smooth((age - 40f) / 16f);
+        float wMax = ct.kind == 2 ? 0.75f : 0.5f;
+        VertexConsumer core = buf.getBuffer(FxRenderTypes.CORE);
+        VertexConsumer glow = buf.getBuffer(FxRenderTypes.GLOW);
+        ps.pushPose();
+        ps.translate(ox, oy, oz);
+        Matrix4f m = ps.last().pose();
+        int segs = ql == 0 ? 14 : (ql == 1 ? 22 : 32);
+        float d0 = 1.5f;
+
+        // the slit and its lips
+        float pd = d0, pw = 0f;
+        for (int i = 1; i <= segs; i++) {
+            float f = i / (float) segs;
+            float d = d0 + (L - d0) * f;
+            float taper = (float) Math.pow(Math.max(0f, Mth.sin(Mth.PI * f)), 0.55f);
+            float w = wMax * open * taper;
+            float px0 = fx * pd, py0 = fy * pd, pz0 = fz * pd, px1 = fx * d, py1 = fy * d, pz1 = fz * d;
+            if (w > 0.01f || pw > 0.01f) {
+                set(0, px0 + ax * pw, py0 + ay * pw, pz0 + az * pw, 0f, 0f, 0f, 1f);
+                set(1, px1 + ax * w, py1 + ay * w, pz1 + az * w, 0f, 0f, 0f, 1f);
+                set(2, px1 - ax * w, py1 - ay * w, pz1 - az * w, 0f, 0f, 0f, 1f);
+                set(3, px0 - ax * pw, py0 - ay * pw, pz0 - az * pw, 0f, 0f, 0f, 1f);
+                flushPC(core, m);
+                for (int s = -1; s <= 1; s += 2) {
+                    float e0 = pw * s, e1 = w * s, g0 = (pw * 3f + 0.3f) * s, g1 = (w * 3f + 0.3f) * s;
+                    set(0, px0 + ax * e0, py0 + ay * e0, pz0 + az * e0, WHITE, 0.95f * fade);
+                    set(1, px1 + ax * e1, py1 + ay * e1, pz1 + az * e1, WHITE, 0.95f * fade);
+                    set(2, px1 + ax * g1, py1 + ay * g1, pz1 + az * g1, A, 0f);
+                    set(3, px0 + ax * g0, py0 + ay * g0, pz0 + az * g0, A, 0f);
+                    flushPC(glow, m);
+                }
+            }
+            pd = d;
+            pw = w;
+        }
+
+        // razor line: camera-facing so it reads from every angle
+        float line = age < 8f ? 1f - age / 8f : 0f;
+        float seal = age > 42f && age < 54f ? 1f - Math.abs(age - 47f) / 7f : 0f;
+        float la = Math.max(line, seal);
+        if (la > 0.01f) {
+            ribbon(glow, m, fx * d0, fy * d0, fz * d0, fx * L, fy * L, fz * L, 0.07f, 0.03f, WHITE, la, Bc, la * 0.6f);
+            ribbon(glow, m, fx * d0, fy * d0, fz * d0, fx * L, fy * L, fz * L, 0.35f, 0.15f, A, la * 0.45f, A, 0f);
+        }
+
+        // a sheet of light fanning out of the cut
+        if (ql > 0 && age < 30f) {
+            float sa = 0.16f * (1f - age / 30f) * smooth(age / 3f);
+            float H = ct.h;
+            for (int i = 1; i <= segs; i += ql == 1 ? 2 : 1) {
+                float f0 = (i - (ql == 1 ? 2 : 1)) / (float) segs, f1 = i / (float) segs;
+                float da = d0 + (L - d0) * Math.max(0f, f0), db = d0 + (L - d0) * f1;
+                for (int s = -1; s <= 1; s += 2) {
+                    set(0, fx * da, fy * da, fz * da, A, sa);
+                    set(1, fx * db, fy * db, fz * db, A, sa);
+                    set(2, fx * db + ax * H * s, fy * db + ay * H * s, fz * db + az * H * s, Bc, 0f);
+                    set(3, fx * da + ax * H * s, fy * da + ay * H * s, fz * da + az * H * s, Bc, 0f);
+                    flushPC(glow, m);
+                }
+            }
+        }
+
+        // the blade's crescent trail sweeping past the caster
+        if (age < 7f) {
+            float head = Mth.lerp(easeOutCubic(age / 5f), -1.9f, 1.9f);
+            float ta = 1f - smooth((age - 4f) / 3f);
+            int n = ql == 0 ? 8 : 14;
+            float r0 = 2.2f, r1 = 3.4f;
+            float pc = 0, ps0 = 0;
+            for (int i = 0; i <= n; i++) {
+                float phi = head - 1.5f + 1.5f * i / n;
+                float co = Mth.cos(phi), si = Mth.sin(phi);
+                if (i > 0) {
+                    float a0 = ta * (i - 1f) / n, a1 = ta * i / (float) n;
+                    float wa = r1 - (r1 - r0) * (i - 1f) / n * 0.5f, wb = r1 - (r1 - r0) * i / (float) n * 0.5f;
+                    float ia = r0 + (wa - r0) * 0.2f, ib = r0 + (wb - r0) * 0.2f;
+                    set(0, (fx * pc + ax * ps0) * ia, (fy * pc + ay * ps0) * ia, (fz * pc + az * ps0) * ia, A, a0 * 0.3f);
+                    set(1, (fx * co + ax * si) * ib, (fy * co + ay * si) * ib, (fz * co + az * si) * ib, A, a1 * 0.3f);
+                    set(2, (fx * co + ax * si) * wb, (fy * co + ay * si) * wb, (fz * co + az * si) * wb, WHITE, a1);
+                    set(3, (fx * pc + ax * ps0) * wa, (fy * pc + ay * ps0) * wa, (fz * pc + az * ps0) * wa, WHITE, a0);
+                    flushPC(glow, m);
+                }
+                pc = co;
+                ps0 = si;
+            }
+        }
+        ps.popPose();
+    }
+
+    // ---------------------------------------------------------------- the JayRSky monolith
+
+    private static final float[] TEAL = {0.15f, 0.65f, 0.72f}, PERI = {0.35f, 0.47f, 0.85f};
+
+    /** Beam, rings and a halo of light around the monolith's tip. Returns true when its name should be drawn. */
+    public static boolean drawMonolithCrown(PoseStack ps, MultiBufferSource.BufferSource buf, Camera cam, float t) {
+        camBasis(cam);
+        Vec3 c = cam.getPosition();
+        float x0 = (float) (com.trueoneabove.Monolith.CX + 0.5 - c.x), z0 = (float) (com.trueoneabove.Monolith.CZ + 0.5 - c.z);
+        float top = (float) (com.trueoneabove.Monolith.TOP + 1 - c.y);
+        float d2 = x0 * x0 + z0 * z0;
+        if (d2 > 420f * 420f) return false;
+        int ql = qi();
+        VertexConsumer vc = buf.getBuffer(FxRenderTypes.GLOW);
+        Matrix4f m = ps.last().pose();
+        float pulse = 0.8f + 0.2f * Mth.sin(t * 0.05f);
+        columnAt(vc, m, x0, z0, 1.6f, seg(16), top, top + 160f, TEAL, 0.35f * pulse, 0f);
+        columnAt(vc, m, x0, z0, 0.55f, seg(12), top, top + 160f, WHITE, 0.7f * pulse, 0f);
+        int rings = ql == 0 ? 1 : 3;
+        for (int i = 0; i < rings; i++) {
+            float s = t * (0.012f + 0.006f * i) + i * 2.1f;
+            float r = 5f + 2.2f * i;
+            ringAxes(vc, m, x0, top + 3f, z0, Mth.cos(s), 0.35f * Mth.sin(s * 0.7f), Mth.sin(s), -Mth.sin(s), 0f, Mth.cos(s),
+                    r, r + 0.18f, seg(48), 0f, WHITE, 0.75f, i == 1 ? PERI : TEAL, 0.75f);
+        }
+        ringAxes(vc, m, x0, top + 3f, z0, rx, ry, rz, ux, uy, uz, 0f, 9f, seg(32), 0f, TEAL, 0.25f * pulse, TEAL, 0f);
+        if (ql > 0) sunburst(vc, m, x0 + lx * 0.5f, top + 3f + ly * 0.5f, z0 + lz * 0.5f, ql == 1 ? 12 : 20, 1.5f, 14f,
+                t * 0.004f, TEAL, 0.22f * pulse);
+        return d2 < 260f * 260f;
+    }
 }
