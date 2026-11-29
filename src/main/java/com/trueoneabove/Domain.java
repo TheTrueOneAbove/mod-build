@@ -88,7 +88,7 @@ public final class Domain {
             if (over) {
                 sound(a.level, a.center, SoundEvents.GLASS_BREAK, 4.0F, 0.5F);
                 sound(a.level, a.center, SoundEvents.END_GATEWAY_SPAWN, 3.0F, 0.8F);
-                COOLDOWN.put(a.caster, a.level.getServer().getTickCount());
+                COOLDOWN.put(a.caster, (long) a.level.getServer().getTickCount());
                 it.remove();
             }
         }
