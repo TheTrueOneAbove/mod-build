@@ -187,6 +187,7 @@ public class ClientEvents {
         @SubscribeEvent
         public static void onLogout(ClientPlayerNetworkEvent.LoggingOut event) {
             ClientState.clear();
+            com.trueoneabove.compat.DistantHorizonsCompat.leaveWorld();
         }
 
         // ------------------------------------------------------------ per-tick logic
@@ -195,6 +196,12 @@ public class ClientEvents {
         public static void onClientTick(TickEvent.ClientTickEvent event) {
             if (event.phase != TickEvent.Phase.END) return;
             Minecraft mc = Minecraft.getInstance();
+            if (com.trueoneabove.compat.DistantHorizonsCompat.PRESENT) {
+                com.trueoneabove.compat.DistantHorizonsCompat.tick(TOAConfig.DH_TUNING.get(), Device.phone(),
+                        TOAConfig.DH_PHONE_THREADS.get(), TOAConfig.DH_PHONE_CPU.get(),
+                        mc.level != null && com.trueoneabove.Wonderland.isWonderland(mc.level),
+                        TOAConfig.DH_WONDERLAND_GENERATION.get(), TOAConfig.DH_YIELD.get());
+            }
             if (mc.level == null || mc.player == null) {
                 ClientState.destSent = false;
                 if (!ClientState.ASCENSIONS.isEmpty() || !ClientState.HOLES.isEmpty()) ClientState.clear();

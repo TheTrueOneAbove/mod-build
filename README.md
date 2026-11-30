@@ -42,3 +42,12 @@ Every push builds it in GitHub Actions. Download it from the **Releases** page, 
 - **Wonderland mobs past 96 blocks (48 on phones) aren't drawn.** `wonderlandRenderDistance` in `trueoneabove-client.toml` (0 = off).
 - Giant cuts carve at most 2500 blocks a tick, spread over more ticks instead of lag spikes; carving uses primitive sets; Wonderland mob checks are cached.
 - The reality break and the slash's black hole both pull from **64 blocks** away. Slashes are drawn super thick.
+
+## Distant Horizons
+If Distant Horizons is installed, the mod tunes it through DH's own API (nothing is written to DH's config file, and every override is given back when it's no longer needed). All of it is under `[distantHorizons]` in `trueoneabove-client.toml`:
+- **Phones:** DH uses 2 worker threads running 60% of the time (DH's default on an 8-core phone is 4 threads at 100%), so the built-in server and the render thread keep their cores. `phoneThreads`, `phoneThreadRunTime`.
+- **Wonderland:** no new LOD generation in wonderland.jar's ~45 dimensions; LODs already made still draw. `generateInWonderland`.
+- **Heavy moments:** while a universe cut is carving, a black hole is tearing up the ground or the Will is reshaping chunks, DH's threads back off to 15% so it isn't rebuilding every touched chunk at the same time. `backOffDuringHeavyEdits`.
+- `enabled = false` leaves DH completely alone.
+
+Also (with or without DH): changing dimension in singleplayer no longer pauses the game for a split second, which in 1.20.1 saves all ~50 dimensions on every rift (`noSaveOnDimensionChange`), and the Alt menu no longer pauses (same full save).

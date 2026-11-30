@@ -216,7 +216,8 @@ public class ModMenuScreen extends Screen {
     }
 
     @Override
-    public boolean isPauseScreen() { return true; }
+    // not a pause screen: pausing singleplayer saves every dimension (~50 with wonderland.jar), every time
+    public boolean isPauseScreen() { return false; }
 
     // ------------------------------------------------------------------ helpers
 

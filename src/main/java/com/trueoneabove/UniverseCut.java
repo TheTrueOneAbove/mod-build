@@ -113,6 +113,8 @@ public final class UniverseCut {
         if (sunder) sound(level, o.add(f.scale(len * 0.5D)), SoundEvents.GENERIC_EXPLODE, 3.0F, 0.6F);
 
         CARVES.add(new Carve(level, o, f, a, len, h));
+        // carving sweeps ~8 blocks a tick (longer if the per-tick budget runs out), plus the black hole's life
+        com.trueoneabove.compat.DistantHorizonsCompat.busy((int) (len / 8.0D) + 140);
         // ...and the cut leaves a giant black hole that drags everyone in, the slasher too
         // centred on the cut, sized to its height
         Reality.slashHole(sp, o.add(f.scale(len * 0.5D)), h * 2.0D);
