@@ -74,10 +74,11 @@ public final class Reality {
             this.giant = giant;
             this.scale = scale;
             this.life = this.lesser ? 60 : giant ? 120 : 100;
-            // TheTrueOneAbove's reality break and the slash's black hole both pull from 64 blocks away
-            this.pullRange = this.lesser ? 9.0D : PULL;
             // the giant hole swallows at its own horizon (the visual horizon is 2.4 blocks at scale 1)
-            this.captureR = this.lesser ? 2.4D : giant ? Math.max(4.0D, 2.9D * scale) : 3.4D;
+            this.captureR = this.lesser ? 2.4D : giant ? captureFor(scale) : 3.4D;
+            // TheTrueOneAbove's reality break and the slash's black hole pull from 64 blocks away (further
+            // for a mountain-size hole, whose own horizon is bigger than that)
+            this.pullRange = this.lesser ? 9.0D : giant ? Math.max(PULL, this.captureR * 1.6D) : PULL;
             this.dest = lesser ? Wonderland.jayrskyFor(level) : Wonderland.destinationFor(level, who);
         }
     }
@@ -156,10 +157,17 @@ public final class Reality {
      * Every universe cut tears a giant black hole partway along the cut. It drags in everything nearby,
      * the one who swung included, and sends it all through to Wonderland (or home, if already there).
      */
-    public static void slashHole(ServerPlayer player, Vec3 center, double cutHeight) {
+    private static double captureFor(double scale) { return Math.max(4.0D, 2.9D * scale); }
+
+    public static void slashHole(ServerPlayer player, Vec3 origin, Vec3 forward, double len, double cutHeight) {
         ServerLevel level = player.serverLevel();
-        // sized to fit the slash: the accretion disc (3.4 horizons wide) spans the cut's full height
-        double scale = Math.max(2.5D, Math.min(10.0D, cutHeight / (2.4D * 3.4D)));
+        // sized to fit the slash: the accretion disc (3.4 horizons wide) spans the cut's full height,
+        // which makes it the size of a mountain
+        double scale = Math.max(2.5D, Math.min(24.0D, cutHeight / (2.4D * 3.4D)));
+        // in the middle of the cut, but never so close that the one who swung starts inside it: they get
+        // dragged in instead
+        double dist = Math.max(len * 0.5D, captureFor(scale) * 1.3D + 4.0D);
+        Vec3 center = origin.add(forward.scale(dist));
         HOLES.add(new Hole(level, center, player.getUUID(), false, true, scale));
         if (HOLES.size() > MAX_HOLES) HOLES.remove(0);
         TrueOneAboveMod.PACKET_HANDLER.send(
@@ -204,8 +212,9 @@ public final class Reality {
      */
     private static void tear(Hole h) {
         if (h.lesser || h.age >= h.life - 14) return;
-        int per = h.giant ? 7 : 2, cap = h.giant ? 160 : 50;
-        double r0 = h.giant ? 2.9D * h.scale : 4.0D, r1 = h.giant ? Math.min(PULL * 0.6D, 9.0D * h.scale) : 10.0D;
+        int per = h.giant ? 10 : 2, cap = h.giant ? 220 : 50;
+        double r0 = h.giant ? h.captureR * 0.8D : 4.0D;
+        double r1 = h.giant ? Math.max(r0 + 6.0D, Math.min(h.pullRange, h.captureR * 2.2D)) : 10.0D;
         BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos();
         var rnd = h.level.random;
         for (int i = 0, tries = 0; i < per && tries < per * 6 && h.debris.size() < cap; tries++) {

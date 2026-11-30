@@ -52,3 +52,8 @@ If Distant Horizons is installed, the mod tunes it through DH's own API (nothing
 - `enabled = false` leaves DH completely alone.
 
 Also (with or without DH): changing dimension in singleplayer no longer pauses the game for a split second, which in 1.20.1 saves all ~50 dimensions on every rift (`noSaveOnDimensionChange`), and the Alt menu no longer pauses (same full save).
+
+## Quasars and mountain-size slashes
+- **Every black hole is a quasar:** the reality break, the lesser rifts and the slash's black hole all blast twin jets of light out of their poles, along the axis of their spinning disc. Each jet has a white-hot spine, a widening sheath, magnetic strands spiralling round it, knots of plasma racing outward and a glowing lobe at the end, and the whole thing outshines everything around it. Jets reach ~67 blocks on TheTrueOneAbove's rift and up to ~700 on the slash's.
+- **Mountain-size slashes:** cuts are ~128 blocks tall with full armor (192 for TheTrueOneAbove, up to 320 with Sunder). Three huge crescent blades sweep the cut's full height one after another, and the burst of cleave slashes scales up with it.
+- **Mountain-size slash hole:** sized so its disc spans the cut (event horizon up to ~58 blocks across). It opens far enough out that the one who swung starts outside it and gets dragged in; its pull reaches past 64 blocks when its own horizon is that big.
