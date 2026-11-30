@@ -65,16 +65,16 @@ public final class UniverseCut {
         boolean full = TrueOneAboveMod.isTheOne(sp);
         int pieces = Armor.pieces(sp);
         boolean sunder = sunder(sp.getItemInHand(hand == null ? InteractionHand.MAIN_HAND : hand));
-        // giant cuts: twice the old reach and height
+        // mountain-size cuts: up to ~128 blocks tall with full armor (192 for TheTrueOneAbove)
         double len = full ? 128.0D : 52.0D + 10.0D * pieces;
-        double h = full ? 40.0D : 14.0D + 3.0D * pieces;
+        double h = full ? 96.0D : 40.0D + 6.0D * pieces;
         float dmg = full ? 60.0F : 14.0F + 4.0F * pieces;
         if (sunder) {
             // Sunder: ten times the damage; the reach triples and the cut doubles in height (capped so the
             // carve stays cheap for the server)
             dmg *= 10.0F;
             len = Math.min(256.0D, len * 3.0D);
-            h = Math.min(72.0D, h * 2.0D);
+            h = Math.min(160.0D, h * 2.0D);
         }
         ServerLevel level = sp.serverLevel();
 
@@ -113,11 +113,11 @@ public final class UniverseCut {
         if (sunder) sound(level, o.add(f.scale(len * 0.5D)), SoundEvents.GENERIC_EXPLODE, 3.0F, 0.6F);
 
         CARVES.add(new Carve(level, o, f, a, len, h));
-        // carving sweeps ~8 blocks a tick (longer if the per-tick budget runs out), plus the black hole's life
-        com.trueoneabove.compat.DistantHorizonsCompat.busy((int) (len / 8.0D) + 140);
+        // carving sweeps ~8 blocks a tick (longer when the per-tick budget runs out), plus the black hole's life
+        com.trueoneabove.compat.DistantHorizonsCompat.busy((int) Math.max(len / 8.0D, len * h / BUDGET) + 140);
         // ...and the cut leaves a giant black hole that drags everyone in, the slasher too
-        // centred on the cut, sized to its height
-        Reality.slashHole(sp, o.add(f.scale(len * 0.5D)), h * 2.0D);
+        // a mountain-size quasar, sized to the cut's height
+        Reality.slashHole(sp, o, f, len, h * 2.0D);
         int cd = full ? 30 : 60;
         sp.getCooldowns().addCooldown(ModContent.FLARIAL_SWORD.get(), cd);
         sp.getCooldowns().addCooldown(ModContent.ATLAS_SWORD.get(), cd);
