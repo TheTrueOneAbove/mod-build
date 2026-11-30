@@ -363,25 +363,29 @@ public final class Packets {
         public final UUID puncher;
         /** 0 = TheTrueOneAbove's rift, 1 = lesser rift, 2 = giant black hole left by a universe cut. */
         public final int size;
+        /** Visual scale (1 = TheTrueOneAbove's rift). */
+        public final float scale;
 
-        public RealityBreak(double x, double y, double z, UUID puncher, int size) {
-            this.x = x; this.y = y; this.z = z; this.puncher = puncher; this.size = size;
+        public RealityBreak(double x, double y, double z, UUID puncher, int size, float scale) {
+            this.x = x; this.y = y; this.z = z; this.puncher = puncher; this.size = size; this.scale = scale;
         }
 
         public static void encode(RealityBreak m, FriendlyByteBuf b) {
             b.writeDouble(m.x); b.writeDouble(m.y); b.writeDouble(m.z); b.writeUUID(m.puncher); b.writeByte(m.size);
+            b.writeFloat(m.scale);
         }
 
         public static RealityBreak decode(FriendlyByteBuf b) {
-            return new RealityBreak(b.readDouble(), b.readDouble(), b.readDouble(), b.readUUID(), b.readByte());
+            return new RealityBreak(b.readDouble(), b.readDouble(), b.readDouble(), b.readUUID(), b.readByte(), b.readFloat());
         }
 
         public static void handle(RealityBreak m, Supplier<NetworkEvent.Context> ctx) {
             final double x = m.x, y = m.y, z = m.z;
             final UUID who = m.puncher;
             final int size = m.size;
+            final float scale = m.scale;
             ctx.get().enqueueWork(() ->
-                    DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> ClientHooks.onRealityBreak(x, y, z, who, size)));
+                    DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> ClientHooks.onRealityBreak(x, y, z, who, size, scale)));
             ctx.get().setPacketHandled(true);
         }
     }

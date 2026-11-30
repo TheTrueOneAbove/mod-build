@@ -47,10 +47,7 @@ public final class WonderlandLink {
 
     private static final List<Pending> PENDING = new ArrayList<>();
 
-    public static boolean isWonderlandMob(EntityType<?> type) {
-        ResourceLocation id = ForgeRegistries.ENTITY_TYPES.getKey(type);
-        return id != null && id.getNamespace().equals(Wonderland.NAMESPACE);
-    }
+    public static boolean isWonderlandMob(EntityType<?> type) { return WonderlandOptimizer.isWonderland(type); }
 
     @SubscribeEvent
     public void onFinalizeSpawn(MobSpawnEvent.FinalizeSpawn event) {
