@@ -347,6 +347,8 @@ public final class Will {
                     checked++;
                     BlockState want = j.src.getBlockState(p), have = j.dst.getBlockState(p);
                     if (want == have) continue;
+                    // air, cave air and void air are all just air
+                    if (want.isAir() && have.isAir()) continue;
                     // the world is allowed to react after the copy: lava/water flow, fire, falling blocks
                     if (!want.getFluidState().isEmpty() || !have.getFluidState().isEmpty()
                             || want.getBlock() instanceof net.minecraft.world.level.block.BaseFireBlock
