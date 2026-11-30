@@ -110,6 +110,8 @@ public final class UniverseCut {
         if (sunder) sound(level, o.add(f.scale(len * 0.5D)), SoundEvents.GENERIC_EXPLODE, 3.0F, 0.6F);
 
         CARVES.add(new Carve(level, o, f, a, len, h));
+        // ...and the cut leaves a giant black hole that drags everyone in, the slasher too
+        Reality.slashHole(sp, o.add(f.scale(Math.min(len * 0.5D, sunder ? 40.0D : 22.0D))));
         int cd = full ? 30 : 60;
         sp.getCooldowns().addCooldown(ModContent.FLARIAL_SWORD.get(), cd);
         sp.getCooldowns().addCooldown(ModContent.ATLAS_SWORD.get(), cd);

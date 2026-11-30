@@ -141,14 +141,17 @@ public final class ClientState {
         public final UUID puncher;
         /** Lesser rift (Power of JayRSky): smaller, shorter-lived. */
         public final boolean lesser;
+        /** Giant black hole left by a universe cut. */
+        public final boolean giant;
         public final int life;
         public final float scale;
 
-        Hole(double x, double y, double z, int start, UUID puncher, boolean lesser) {
+        Hole(double x, double y, double z, int start, UUID puncher, int size) {
             this.x = x; this.y = y; this.z = z; this.start = start; this.puncher = puncher;
-            this.lesser = lesser;
-            this.life = lesser ? 60 : 100;
-            this.scale = lesser ? 0.62f : 1f;
+            this.lesser = size == 1;
+            this.giant = size == 2;
+            this.life = lesser ? 60 : giant ? 110 : 100;
+            this.scale = lesser ? 0.62f : giant ? 2.8f : 1f;
         }
     }
 
@@ -195,8 +198,8 @@ public final class ClientState {
         ASCENSIONS.put(id, new Ascension(tick, duration));
     }
 
-    public static Hole addHole(double x, double y, double z, UUID puncher, boolean lesser) {
-        Hole h = new Hole(x, y, z, tick, puncher, lesser);
+    public static Hole addHole(double x, double y, double z, UUID puncher, int size) {
+        Hole h = new Hole(x, y, z, tick, puncher, size);
         HOLES.add(h);
         if (HOLES.size() > 4) HOLES.remove(0);
         return h;

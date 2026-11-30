@@ -130,18 +130,24 @@ public final class ClientHooks {
         }
     }
 
-    public static void onRealityBreak(double x, double y, double z, UUID puncher, boolean lesser) {
+    public static void onRealityBreak(double x, double y, double z, UUID puncher, int size) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null || mc.player == null) return;
-        ClientState.addHole(x, y, z, puncher, lesser);
+        boolean lesser = size == 1, giant = size == 2;
+        ClientState.addHole(x, y, z, puncher, size);
 
         double dist = mc.player.position().distanceTo(new Vec3(x, y, z));
-        float near = Mth.clamp(1f - (float) (dist / 48.0), 0f, 1f) * (lesser ? 0.55f : 1f);
-        ClientState.addShake(1.5f * near);
-        ClientState.fovKick += 22f * near;
-        ClientState.flash(1.0f * near, 1f, 1f, 1f);
-        if (dist < 32) {
-            ClientState.impactStart = ClientState.tick;
+        if (giant) {
+            // the slash's black hole: a low rumble you feel, no flash or impact frame
+            ClientState.addShake(0.8f * Mth.clamp(1f - (float) (dist / 96.0), 0f, 1f));
+        } else {
+            float near = Mth.clamp(1f - (float) (dist / 48.0), 0f, 1f) * (lesser ? 0.55f : 1f);
+            ClientState.addShake(1.5f * near);
+            ClientState.fovKick += 22f * near;
+            ClientState.flash(1.0f * near, 1f, 1f, 1f);
+            if (dist < 32) {
+                ClientState.impactStart = ClientState.tick;
+            }
         }
 
         double density = TOAConfig.PARTICLES.get() * ClientState.particleScale();
