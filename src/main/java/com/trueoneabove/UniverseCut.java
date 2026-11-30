@@ -18,7 +18,6 @@ import net.minecraftforge.network.PacketDistributor;
 
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
@@ -38,7 +37,10 @@ public final class UniverseCut {
         final ServerLevel level;
         final Vec3 o, f, a;
         final double len, h;
-        final Set<Long> done = new HashSet<>();
+        /** Blocks already handled (primitive longs: no boxing on cuts that touch 100k+ blocks). */
+        final it.unimi.dsi.fastutil.longs.LongOpenHashSet done = new it.unimi.dsi.fastutil.longs.LongOpenHashSet();
+        /** How far along the cut the carve has reached. */
+        double d = 2.0D;
         int step;
 
         Carve(ServerLevel level, Vec3 o, Vec3 f, Vec3 a, double len, double h) {
@@ -112,7 +114,8 @@ public final class UniverseCut {
 
         CARVES.add(new Carve(level, o, f, a, len, h));
         // ...and the cut leaves a giant black hole that drags everyone in, the slasher too
-        Reality.slashHole(sp, o.add(f.scale(Math.min(len * 0.5D, sunder ? 60.0D : 36.0D))));
+        // centred on the cut, sized to its height
+        Reality.slashHole(sp, o.add(f.scale(len * 0.5D)), h * 2.0D);
         int cd = full ? 30 : 60;
         sp.getCooldowns().addCooldown(ModContent.FLARIAL_SWORD.get(), cd);
         sp.getCooldowns().addCooldown(ModContent.ATLAS_SWORD.get(), cd);
@@ -143,32 +146,40 @@ public final class UniverseCut {
         if (k >= 0) perform(sp, k, InteractionHand.MAIN_HAND);
     }
 
+    /** Most blocks the cuts may remove per tick, all cuts together: big cuts spread over more ticks instead of lagging. */
+    private static final int BUDGET = 2500;
+
     public static void tick() {
         if (CARVES.isEmpty()) return;
         Iterator<Carve> it = CARVES.iterator();
         BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos();
-        while (it.hasNext()) {
+        int budget = BUDGET;
+        while (it.hasNext() && budget > 0) {
             Carve c = it.next();
-            double d0 = Math.max(2.0D, c.step * 8.0D), d1 = Math.min(c.len, c.step * 8.0D + 8.0D);
-            for (double d = d0; d < d1; d += 0.5D) {
+            // sweeps outward at up to 8 blocks a tick, one full row across the blade at a time
+            double end = Math.min(c.len, c.d + 8.0D);
+            while (c.d < end && budget > 0) {
                 for (double s = -c.h; s <= c.h; s += 0.5D) {
-                    double x = c.o.x + c.f.x * d + c.a.x * s, y = c.o.y + c.f.y * d + c.a.y * s, z = c.o.z + c.f.z * d + c.a.z * s;
+                    double x = c.o.x + c.f.x * c.d + c.a.x * s, y = c.o.y + c.f.y * c.d + c.a.y * s, z = c.o.z + c.f.z * c.d + c.a.z * s;
                     p.set(Math.floor(x), Math.floor(y), Math.floor(z));
                     if (!c.done.add(p.asLong())) continue;
-                    carve(c.level, p);
+                    if (carve(c.level, p)) budget--;
                 }
+                c.d += 0.5D;
             }
             c.step++;
-            if (d1 >= c.len) it.remove();
+            if (c.d >= c.len) it.remove();
         }
     }
 
-    private static void carve(ServerLevel level, BlockPos.MutableBlockPos p) {
-        if (!level.isLoaded(p) || level.isOutsideBuildHeight(p)) return;
-        if (Monolith.protects(level, p)) return;
+    /** Returns true if a block was actually removed. */
+    private static boolean carve(ServerLevel level, BlockPos.MutableBlockPos p) {
+        if (level.isOutsideBuildHeight(p) || !level.isLoaded(p)) return false;
         BlockState st = level.getBlockState(p);
-        if (st.isAir() || st.hasBlockEntity() || st.getDestroySpeed(level, p) < 0) return;
+        if (st.isAir() || st.hasBlockEntity() || st.getDestroySpeed(level, p) < 0) return false;
+        if (Monolith.protects(level, p)) return false;
         level.setBlock(p, Blocks.AIR.defaultBlockState(), 2 | 16 | 32);
+        return true;
     }
 
     public static void forget(UUID id) { SIDE.remove(id); }

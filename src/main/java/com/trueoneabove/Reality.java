@@ -36,6 +36,8 @@ import java.util.UUID;
  */
 public final class Reality {
     private static final int MAX_HOLES = 4;
+    /** Pull radius of the reality break and of the slash's black hole. */
+    public static final double PULL = 64.0D;
     private static final double RANGE = 14.0D;
     public static final int SPAG_TICKS = 18;
 
@@ -55,6 +57,8 @@ public final class Reality {
         final boolean giant;
         final int life;
         final double pullRange, captureR;
+        /** Size relative to TheTrueOneAbove's rift (the giant hole is sized to fit its slash). */
+        final double scale;
         final Map<UUID, Capture> captured = new HashMap<>();
         /** Blocks torn out of the ground and flying in. */
         final List<FallingBlockEntity> debris = new ArrayList<>();
@@ -62,15 +66,18 @@ public final class Reality {
         /** Where victims go; null only if nowhere is available. */
         final ServerLevel dest;
 
-        Hole(ServerLevel level, Vec3 pos, UUID who, boolean lesser, boolean giant) {
+        Hole(ServerLevel level, Vec3 pos, UUID who, boolean lesser, boolean giant, double scale) {
             this.level = level;
             this.pos = pos;
             this.puncher = who;
             this.lesser = lesser && !giant;
             this.giant = giant;
+            this.scale = scale;
             this.life = this.lesser ? 60 : giant ? 120 : 100;
-            this.pullRange = this.lesser ? 9.0D : giant ? 50.0D : 16.0D;
-            this.captureR = this.lesser ? 2.4D : giant ? 9.0D : 3.4D;
+            // TheTrueOneAbove's reality break and the slash's black hole both pull from 64 blocks away
+            this.pullRange = this.lesser ? 9.0D : PULL;
+            // the giant hole swallows at its own horizon (the visual horizon is 2.4 blocks at scale 1)
+            this.captureR = this.lesser ? 2.4D : giant ? Math.max(4.0D, 2.9D * scale) : 3.4D;
             this.dest = lesser ? Wonderland.jayrskyFor(level) : Wonderland.destinationFor(level, who);
         }
     }
@@ -118,7 +125,7 @@ public final class Reality {
 
         player.swing(InteractionHand.MAIN_HAND, true);
 
-        HOLES.add(new Hole(level, center, player.getUUID(), !full, false));
+        HOLES.add(new Hole(level, center, player.getUUID(), !full, false, full ? 1.0D : 0.62D));
         if (HOLES.size() > MAX_HOLES) HOLES.remove(0);
 
         // Initial shockwave: nobody is hurt, everything nearby is thrown outward before the hole drags it in.
@@ -135,7 +142,7 @@ public final class Reality {
         TrueOneAboveMod.PACKET_HANDLER.send(
                 PacketDistributor.NEAR.with(() -> new PacketDistributor.TargetPoint(
                         center.x, center.y, center.z, 192.0D, level.dimension())),
-                new Packets.RealityBreak(center.x, center.y, center.z, player.getUUID(), full ? 0 : 1));
+                new Packets.RealityBreak(center.x, center.y, center.z, player.getUUID(), full ? 0 : 1, full ? 1.0F : 0.62F));
 
         float v = full ? 1.0F : 0.55F;
         sound(level, center, SoundEvents.GLASS_BREAK, 4.0F * v, 0.6F);
@@ -148,14 +155,16 @@ public final class Reality {
      * Every universe cut tears a giant black hole partway along the cut. It drags in everything nearby,
      * the one who swung included, and sends it all through to Wonderland (or home, if already there).
      */
-    public static void slashHole(ServerPlayer player, Vec3 center) {
+    public static void slashHole(ServerPlayer player, Vec3 center, double cutHeight) {
         ServerLevel level = player.serverLevel();
-        HOLES.add(new Hole(level, center, player.getUUID(), false, true));
+        // sized to fit the slash: the accretion disc (3.4 horizons wide) spans the cut's full height
+        double scale = Math.max(2.5D, Math.min(10.0D, cutHeight / (2.4D * 3.4D)));
+        HOLES.add(new Hole(level, center, player.getUUID(), false, true, scale));
         if (HOLES.size() > MAX_HOLES) HOLES.remove(0);
         TrueOneAboveMod.PACKET_HANDLER.send(
                 PacketDistributor.NEAR.with(() -> new PacketDistributor.TargetPoint(
                         center.x, center.y, center.z, 256.0D, level.dimension())),
-                new Packets.RealityBreak(center.x, center.y, center.z, player.getUUID(), 2));
+                new Packets.RealityBreak(center.x, center.y, center.z, player.getUUID(), 2, (float) scale));
         sound(level, center, SoundEvents.WARDEN_SONIC_BOOM, 4.0F, 0.5F);
         sound(level, center, SoundEvents.END_PORTAL_SPAWN, 3.0F, 0.6F);
         sound(level, center, SoundEvents.LIGHTNING_BOLT_THUNDER, 3.0F, 0.5F);
@@ -195,7 +204,7 @@ public final class Reality {
     private static void tear(Hole h) {
         if (h.lesser || h.age >= h.life - 14) return;
         int per = h.giant ? 7 : 2, cap = h.giant ? 160 : 50;
-        double r0 = h.giant ? 9.0D : 4.0D, r1 = h.giant ? 26.0D : 10.0D;
+        double r0 = h.giant ? 2.9D * h.scale : 4.0D, r1 = h.giant ? Math.min(PULL * 0.6D, 9.0D * h.scale) : 10.0D;
         BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos();
         var rnd = h.level.random;
         for (int i = 0, tries = 0; i < per && tries < per * 6 && h.debris.size() < cap; tries++) {

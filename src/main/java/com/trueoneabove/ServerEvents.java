@@ -258,6 +258,7 @@ public class ServerEvents {
         Will.tick(event.getServer());
         UniverseCut.tick();
         WonderlandLink.tick();
+        if (event.getServer().getTickCount() % 20 == 0) WonderlandOptimizer.refresh();
         Monolith.tick(event.getServer());
         smokeTick(event.getServer());
         Domain.tick();

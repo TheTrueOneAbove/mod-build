@@ -14,6 +14,7 @@ public final class TOAConfig {
     public static final ForgeConfigSpec.BooleanValue MENU_BLUR;
     public static final ForgeConfigSpec.ConfigValue<String> DESTINATION;
     public static final ForgeConfigSpec.BooleanValue RIFT_TO_JAYRSKY;
+    public static final ForgeConfigSpec.IntValue WONDERLAND_RENDER_DISTANCE;
 
     /** Phones and other ARM devices default to Medium effects. */
     private static boolean isMobile() {
@@ -41,6 +42,9 @@ public final class TOAConfig {
                 .define("wonderlandDestination", "");
         RIFT_TO_JAYRSKY = b.comment("Make the reality break lead to JayRSky (overrides wonderlandDestination).")
                 .define("riftToJayRSky", false);
+        WONDERLAND_RENDER_DISTANCE = b.comment("Wonderland (wonderland.jar) mobs farther than this many blocks aren't drawn.",
+                        "0 = off. Defaults to 48 on phones, 96 elsewhere.")
+                .defineInRange("wonderlandRenderDistance", isMobile() ? 48 : 96, 0, 512);
         SPEC = b.build();
     }
 
