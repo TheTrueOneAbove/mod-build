@@ -197,6 +197,7 @@ public class ServerEvents {
         Will.reset();
         Armor.reset();
         UniverseCut.reset();
+        WonderlandLink.reset();
         Monolith.reset();
     }
 
@@ -256,6 +257,7 @@ public class ServerEvents {
         Reality.tick();
         Will.tick(event.getServer());
         UniverseCut.tick();
+        WonderlandLink.tick();
         Monolith.tick(event.getServer());
         smokeTick(event.getServer());
         Domain.tick();

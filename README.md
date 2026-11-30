@@ -26,3 +26,9 @@ Every push builds it in GitHub Actions. Download it from the **Releases** page, 
 - Every effect uses one motion style: iOS-like springs on the way in, a short "inhale" before things collapse. Title cards (domain, arrivals) reveal word by word.
 - The title screen's yellow splash text animates in word by word, iOS-style, then pulses like vanilla.
 - Phones (e.g. Galaxy S25 / Snapdragon 8 Elite via Pojav, Zalith, Mojo): detected automatically. Effects default to Medium, menu blur off, particles at 75%, big effects cull sooner, and effects quality drops a step whenever FPS stays under 45 (thermal throttling) and comes back when it recovers.
+
+## Wonderland link
+- **More Wonderland mobs:** while you wear any Flarial / Atlas armor (or a Ward), every natural Wonderland (wonderland.jar) mob spawn within 64 blocks brings 9 more: ten times the spawns. Capped at 90 Wonderland mobs in the area.
+- **Every slash opens a giant black hole** partway along the cut. It pulls in everything within ~34 blocks, the slasher and TheTrueOneAbove included, spaghettifies it and sends it to Wonderland (or home if you're already there).
+- **Spaghettification:** the tide grabs you (a shudder), then you're drawn out into a thinning, twisting strand. Light peels off in spirals that wind tighter near the hole, with shards flaking off your body.
+- **Mini Atlas / Flarial Shards** turn up in dungeon, temple, treasure, stronghold, mansion, bastion, end city and other chests, and more often in Wonderland's chests. Use one for 1 minute of **Protection of JayRSky**: 80% less damage, no fall / fire / lava / drowning / freezing damage. No powers.

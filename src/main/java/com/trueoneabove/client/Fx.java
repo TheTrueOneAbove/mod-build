@@ -532,10 +532,10 @@ public final class Fx {
         Vec3 c = cam.getPosition();
         float hx = (float) (h.x - c.x), hy = (float) (h.y - c.y), hz = (float) (h.z - c.z);
         float dist2 = hx * hx + hy * hy + hz * hz;
-        if (dist2 > far2(120f)) return;
+        if (dist2 > far2(120f * Math.max(1f, h.scale))) return;
 
         camBasis(cam);
-        if (behind(hx, hy, hz, 20f)) return;
+        if (behind(hx, hy, hz, 20f * h.scale)) return;
         int ql = qi();
 
         float rmax = 2.4f;
@@ -1153,9 +1153,13 @@ public final class Fx {
 
     // ---------------------------------------------------------------- spaghettification
 
+    private static final float[] DEEP = {0.32f, 0.08f, 0.75f};
+
     /**
-     * Light being torn off an entity as it is stretched into a rift: tapering streams from the body into the
-     * centre, twisting as they go. The body itself is stretched in ClientEvents.
+     * Light being torn off an entity as it is stretched into a rift. Strands peel off the body and spiral in,
+     * winding tighter and faster the closer they get (like matter around a real hole), shifting from white
+     * through magenta to a deep violet as they fall. Bright beads race down each strand, and a collar of light
+     * squeezes the body as the tide takes hold. The body itself is stretched in ClientEvents.
      */
     public static void drawSpaghetti(PoseStack ps, MultiBufferSource.BufferSource buf, Camera cam,
                                      double ex, double ey, double ez, double hx, double hy, double hz, float k, float size) {
@@ -1169,33 +1173,54 @@ public final class Fx {
         Matrix4f m = ps.last().pose();
         float dx = x1 - x0, dy = y1 - y0, dz = z1 - z0;
         float len = Mth.sqrt(dx * dx + dy * dy + dz * dz) + 1e-4f;
-        // two axes perpendicular to the stream, for the twist
+        // two axes perpendicular to the stream, for the spiral
         float px = dy * lz - dz * ly, py = dz * lx - dx * lz, pz = dx * ly - dy * lx;
         float pl = Mth.sqrt(px * px + py * py + pz * pz) + 1e-4f;
         px /= pl; py /= pl; pz /= pl;
         float qx = (dy * pz - dz * py) / len, qy = (dz * px - dx * pz) / len, qz = (dx * py - dy * px) / len;
-        int strands = ql == 0 ? 2 : (ql == 1 ? 4 : 6);
-        int segs = ql == 0 ? 6 : 10;
-        float a = Mth.sin(Mth.PI * clamp01(k * 1.1f)) * 0.9f;
+        int strands = ql == 0 ? 3 : (ql == 1 ? 5 : 8);
+        int segs = ql == 0 ? 8 : (ql == 2 ? 16 : 12);
+        float grow = easeOutCubic(k / 0.3f);
+        float a = grow * (1f - smooth((k - 0.85f) / 0.15f)) * 0.95f;
+        if (a < 0.01f) return;
+        float reach = 0.25f + 0.75f * grow;
         for (int s = 0; s < strands; s++) {
-            float ph = s * Mth.TWO_PI / strands + k * 9f;
+            float ph = s * Mth.TWO_PI / strands + k * 11f + hash(s * 31) * 0.6f;
             float ppx = 0, ppy = 0, ppz = 0;
             for (int i = 0; i <= segs; i++) {
-                float f = i / (float) segs;
-                float r = size * 0.45f * (1f - f) * (1f - 0.5f * k);
-                float an = ph + f * 5f;
+                float f = i / (float) segs * reach;
+                // winds tighter near the hole: the angle grows like 1/r
+                float r = size * 0.55f * (1f - f) * (1f - 0.45f * k);
+                float an = ph + 2.5f * f / (1.05f - f);
                 float co = Mth.cos(an) * r, si = Mth.sin(an) * r;
                 float x = x0 + dx * f + px * co + qx * si;
                 float y = y0 + dy * f + py * co + qy * si;
                 float z = z0 + dz * f + pz * co + qz * si;
                 if (i > 0) {
-                    float w0 = 0.07f * size * (1f - (f - 1f / segs)), w1 = 0.07f * size * (1f - f);
-                    ribbon(vc, m, ppx, ppy, ppz, x, y, z, w0, w1, WHITE, a * (1f - f * 0.3f), MAGENTA, a * 0.8f);
+                    float f0 = (i - 1f) / segs * reach;
+                    float w0 = 0.075f * size * (1f - f0), w1 = 0.075f * size * (1f - f);
+                    float[] c0 = f0 < 0.5f ? WHITE : MAGENTA, c1 = f < 0.5f ? MAGENTA : DEEP;
+                    ribbon(vc, m, ppx, ppy, ppz, x, y, z, w0 * 2.5f, w1 * 2.5f, c0, a * 0.25f, c1, a * 0.15f);
+                    ribbon(vc, m, ppx, ppy, ppz, x, y, z, w0, w1, c0, a * (1f - f0 * 0.4f), c1, a * (1f - f * 0.4f));
                 }
                 ppx = x; ppy = y; ppz = z;
             }
+            // a bead of light sliding down this strand
+            if (ql > 0) {
+                float bf = ((k * 3f + s * 0.37f) % 1f) * reach;
+                float br = size * 0.55f * (1f - bf) * (1f - 0.45f * k);
+                float ban = ph + 2.5f * bf / (1.05f - bf);
+                float bx = x0 + dx * bf + px * Mth.cos(ban) * br + qx * Mth.sin(ban) * br;
+                float by = y0 + dy * bf + py * Mth.cos(ban) * br + qy * Mth.sin(ban) * br;
+                float bz = z0 + dz * bf + pz * Mth.cos(ban) * br + qz * Mth.sin(ban) * br;
+                ringAxes(vc, m, bx, by, bz, rx, ry, rz, ux, uy, uz, 0f, 0.12f * size, 6, 0f, WHITE, a, MAGENTA, 0f);
+            }
         }
-        ringAxes(vc, m, x0, y0, z0, rx, ry, rz, ux, uy, uz, 0f, size * (0.6f + 0.6f * k), 10, 0f, MAGENTA, a * 0.35f, PURPLE, 0f);
+        // the collar of light squeezing the body
+        float collar = size * (1.1f - 0.6f * k);
+        ringAxes(vc, m, x0, y0, z0, px, py, pz, qx, qy, qz, collar * 0.85f, collar, seg(20), k * 6f,
+                WHITE, a * 0.6f, MAGENTA, 0f);
+        ringAxes(vc, m, x0, y0, z0, rx, ry, rz, ux, uy, uz, 0f, size * (0.6f + 0.8f * k), 10, 0f, MAGENTA, a * 0.3f, PURPLE, 0f);
     }
 
     // ---------------------------------------------------------------- The Will of JayRSky
