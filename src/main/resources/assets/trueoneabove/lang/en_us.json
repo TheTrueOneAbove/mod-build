@@ -39,5 +39,8 @@
   "enchantment.trueoneabove.flarial_sunder": "Flarial Sunder",
   "enchantment.trueoneabove.flarial_sunder.desc": "The universe cut is 10x stronger: ten times the damage, three times the reach, twice the height.",
   "enchantment.trueoneabove.atlas_sunder": "Atlas Sunder",
-  "enchantment.trueoneabove.atlas_sunder.desc": "The universe cut is 10x stronger: ten times the damage, three times the reach, twice the height."
+  "enchantment.trueoneabove.atlas_sunder.desc": "The universe cut is 10x stronger: ten times the damage, three times the reach, twice the height.",
+  "item.trueoneabove.mini_atlas_shard": "Mini Atlas Shard",
+  "item.trueoneabove.mini_flarial_shard": "Mini Flarial Shard",
+  "effect.trueoneabove.jayrsky_protection": "Protection of JayRSky"
 }

@@ -361,26 +361,27 @@ public final class Packets {
     public static class RealityBreak {
         public final double x, y, z;
         public final UUID puncher;
-        public final boolean lesser;
+        /** 0 = TheTrueOneAbove's rift, 1 = lesser rift, 2 = giant black hole left by a universe cut. */
+        public final int size;
 
-        public RealityBreak(double x, double y, double z, UUID puncher, boolean lesser) {
-            this.x = x; this.y = y; this.z = z; this.puncher = puncher; this.lesser = lesser;
+        public RealityBreak(double x, double y, double z, UUID puncher, int size) {
+            this.x = x; this.y = y; this.z = z; this.puncher = puncher; this.size = size;
         }
 
         public static void encode(RealityBreak m, FriendlyByteBuf b) {
-            b.writeDouble(m.x); b.writeDouble(m.y); b.writeDouble(m.z); b.writeUUID(m.puncher); b.writeBoolean(m.lesser);
+            b.writeDouble(m.x); b.writeDouble(m.y); b.writeDouble(m.z); b.writeUUID(m.puncher); b.writeByte(m.size);
         }
 
         public static RealityBreak decode(FriendlyByteBuf b) {
-            return new RealityBreak(b.readDouble(), b.readDouble(), b.readDouble(), b.readUUID(), b.readBoolean());
+            return new RealityBreak(b.readDouble(), b.readDouble(), b.readDouble(), b.readUUID(), b.readByte());
         }
 
         public static void handle(RealityBreak m, Supplier<NetworkEvent.Context> ctx) {
             final double x = m.x, y = m.y, z = m.z;
             final UUID who = m.puncher;
-            final boolean lesser = m.lesser;
+            final int size = m.size;
             ctx.get().enqueueWork(() ->
-                    DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> ClientHooks.onRealityBreak(x, y, z, who, lesser)));
+                    DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> ClientHooks.onRealityBreak(x, y, z, who, size)));
             ctx.get().setPacketHandled(true);
         }
     }

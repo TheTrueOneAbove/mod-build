@@ -12,7 +12,7 @@ import net.minecraftforge.network.simple.SimpleChannel;
 @Mod(TrueOneAboveMod.MODID)
 public class TrueOneAboveMod {
     public static final String MODID = "trueoneabove";
-    private static final String PROTOCOL_VERSION = "9";
+    private static final String PROTOCOL_VERSION = "10";
     public static final SimpleChannel PACKET_HANDLER = NetworkRegistry.newSimpleChannel(
             new ResourceLocation(MODID, "main"),
             () -> PROTOCOL_VERSION,
@@ -36,6 +36,7 @@ public class TrueOneAboveMod {
     public TrueOneAboveMod() {
         ModContent.register(FMLJavaModLoadingContext.get().getModEventBus());
         MinecraftForge.EVENT_BUS.register(new ServerEvents());
+        MinecraftForge.EVENT_BUS.register(new WonderlandLink());
         Packets.register(PACKET_HANDLER);
         ModLoadingContext.get().registerConfig(ModConfig.Type.CLIENT, TOAConfig.SPEC);
         ModLoadingContext.get().registerConfig(ModConfig.Type.COMMON, TOAServerConfig.SPEC);

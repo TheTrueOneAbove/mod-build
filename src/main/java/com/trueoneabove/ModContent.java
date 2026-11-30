@@ -39,6 +39,13 @@ public final class ModContent {
     public static final RegistryObject<MobEffect> AUTHORITY = EFFECTS.register("authority",
             () -> new MobEffect(MobEffectCategory.BENEFICIAL, 0xFFD54A) {});
 
+    /** From the mini shards: JayRSky's shelter, no powers. */
+    public static final RegistryObject<MobEffect> PROTECTION = EFFECTS.register("jayrsky_protection",
+            () -> new MobEffect(MobEffectCategory.BENEFICIAL, 0x7FA8FF) {});
+
+    public static final RegistryObject<Item> MINI_FLARIAL_SHARD = ITEMS.register("mini_flarial_shard", () -> new ShardItem(0));
+    public static final RegistryObject<Item> MINI_ATLAS_SHARD = ITEMS.register("mini_atlas_shard", () -> new ShardItem(1));
+
     public static final RegistryObject<Item> FLARIAL = ITEMS.register("flarial", () -> new PowerItem(PowerItem.FLARIAL));
     public static final RegistryObject<Item> ATLAS = ITEMS.register("atlas", () -> new PowerItem(PowerItem.ATLAS));
 
@@ -82,6 +89,8 @@ public final class ModContent {
             .displayItems((params, out) -> {
                 out.accept(FLARIAL.get());
                 out.accept(ATLAS.get());
+                out.accept(MINI_FLARIAL_SHARD.get());
+                out.accept(MINI_ATLAS_SHARD.get());
                 out.accept(FLARIAL_ORE_ITEM.get());
                 out.accept(ATLAS_ORE_ITEM.get());
                 out.accept(FLARIAL_SWORD.get());

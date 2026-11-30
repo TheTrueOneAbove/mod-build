@@ -48,6 +48,8 @@ public final class Reality {
         final Vec3 pos;
         final UUID puncher;
         final boolean lesser;
+        /** The giant black hole a universe cut leaves behind: huge pull, swallows everyone, slasher included. */
+        final boolean giant;
         final int life;
         final double pullRange, captureR;
         final Map<UUID, Capture> captured = new HashMap<>();
@@ -55,14 +57,15 @@ public final class Reality {
         /** Where victims go; null only if nowhere is available. */
         final ServerLevel dest;
 
-        Hole(ServerLevel level, Vec3 pos, UUID who, boolean lesser) {
+        Hole(ServerLevel level, Vec3 pos, UUID who, boolean lesser, boolean giant) {
             this.level = level;
             this.pos = pos;
             this.puncher = who;
-            this.lesser = lesser;
-            this.life = lesser ? 60 : 100;
-            this.pullRange = lesser ? 9.0D : 16.0D;
-            this.captureR = lesser ? 2.4D : 3.4D;
+            this.lesser = lesser && !giant;
+            this.giant = giant;
+            this.life = this.lesser ? 60 : giant ? 110 : 100;
+            this.pullRange = this.lesser ? 9.0D : giant ? 34.0D : 16.0D;
+            this.captureR = this.lesser ? 2.4D : giant ? 6.5D : 3.4D;
             this.dest = lesser ? Wonderland.jayrskyFor(level) : Wonderland.destinationFor(level, who);
         }
     }
@@ -110,7 +113,7 @@ public final class Reality {
 
         player.swing(InteractionHand.MAIN_HAND, true);
 
-        HOLES.add(new Hole(level, center, player.getUUID(), !full));
+        HOLES.add(new Hole(level, center, player.getUUID(), !full, false));
         if (HOLES.size() > MAX_HOLES) HOLES.remove(0);
 
         // Initial shockwave: nobody is hurt, everything nearby is thrown outward before the hole drags it in.
@@ -127,13 +130,30 @@ public final class Reality {
         TrueOneAboveMod.PACKET_HANDLER.send(
                 PacketDistributor.NEAR.with(() -> new PacketDistributor.TargetPoint(
                         center.x, center.y, center.z, 192.0D, level.dimension())),
-                new Packets.RealityBreak(center.x, center.y, center.z, player.getUUID(), !full));
+                new Packets.RealityBreak(center.x, center.y, center.z, player.getUUID(), full ? 0 : 1));
 
         float v = full ? 1.0F : 0.55F;
         sound(level, center, SoundEvents.GLASS_BREAK, 4.0F * v, 0.6F);
         sound(level, center, SoundEvents.WARDEN_SONIC_BOOM, 3.0F * v, full ? 0.8F : 1.2F);
         if (full) sound(level, center, SoundEvents.LIGHTNING_BOLT_THUNDER, 3.0F, 0.7F);
         sound(level, center, SoundEvents.END_PORTAL_SPAWN, 2.0F * v, 1.8F);
+    }
+
+    /**
+     * Every universe cut tears a giant black hole partway along the cut. It drags in everything nearby,
+     * the one who swung included, and sends it all through to Wonderland (or home, if already there).
+     */
+    public static void slashHole(ServerPlayer player, Vec3 center) {
+        ServerLevel level = player.serverLevel();
+        HOLES.add(new Hole(level, center, player.getUUID(), false, true));
+        if (HOLES.size() > MAX_HOLES) HOLES.remove(0);
+        TrueOneAboveMod.PACKET_HANDLER.send(
+                PacketDistributor.NEAR.with(() -> new PacketDistributor.TargetPoint(
+                        center.x, center.y, center.z, 256.0D, level.dimension())),
+                new Packets.RealityBreak(center.x, center.y, center.z, player.getUUID(), 2));
+        sound(level, center, SoundEvents.WARDEN_SONIC_BOOM, 4.0F, 0.5F);
+        sound(level, center, SoundEvents.END_PORTAL_SPAWN, 3.0F, 0.6F);
+        sound(level, center, SoundEvents.LIGHTNING_BOLT_THUNDER, 3.0F, 0.5F);
     }
 
     /** Wipes all static state. Called when a server starts or stops so nothing leaks between worlds. */
@@ -148,9 +168,11 @@ public final class Reality {
         if (h.captured.containsKey(e.getUUID())) return;
         h.captured.put(e.getUUID(), new Capture(e));
         TrueOneAboveMod.PACKET_HANDLER.send(PacketDistributor.TRACKING_ENTITY_AND_SELF.with(() -> e),
-                new Packets.Spaghetti(e.getId(), h.pos.x, h.pos.y, h.pos.z, SPAG_TICKS));
+                new Packets.Spaghetti(e.getId(), h.pos.x, h.pos.y, h.pos.z, spagTicks(h)));
         if (e instanceof LivingEntity) sound(h.level, e.position(), SoundEvents.ENDERMAN_TELEPORT, 1.2F, 0.45F);
     }
+
+    private static int spagTicks(Hole h) { return h.giant ? 30 : SPAG_TICKS; }
 
     private static void swallow(Hole h, Entity e) {
         // Sent through to the rift's dimension. Only if there is nowhere to go do living mobs die instead.
@@ -167,7 +189,7 @@ public final class Reality {
             Hole h = it.next();
             h.age++;
 
-            if (h.age % 20 == 1) sound(h.level, h.pos, SoundEvents.PORTAL_AMBIENT, h.lesser ? 1.2F : 2.0F, 0.6F);
+            if (h.age % 20 == 1) sound(h.level, h.pos, SoundEvents.PORTAL_AMBIENT, h.lesser ? 1.2F : h.giant ? 3.5F : 2.0F, h.giant ? 0.4F : 0.6F);
 
             // spaghettification in progress: drag into the centre, then send through
             if (!h.captured.isEmpty()) {
@@ -178,10 +200,12 @@ public final class Reality {
                     Entity e = c.e;
                     if (!e.isAlive() || e.level() != h.level) { ci.remove(); continue; }
                     Vec3 to = h.pos.subtract(e.position().add(0, e.getBbHeight() * 0.5D, 0));
-                    e.setDeltaMovement(to.scale(0.12D));
+                    // slow at first (the tide takes hold), then it accelerates into the hole
+                    double kk = Math.min(1.0D, c.t / (double) spagTicks(h));
+                    e.setDeltaMovement(to.scale(0.04D + 0.2D * kk * kk));
                     e.fallDistance = 0.0F;
                     e.hurtMarked = true;
-                    if (c.t >= SPAG_TICKS || h.age >= h.life) {
+                    if (c.t >= spagTicks(h) || h.age >= h.life) {
                         ci.remove();
                         swallow(h, e);
                     }
@@ -196,7 +220,7 @@ public final class Reality {
                     Vec3 to = h.pos.subtract(e.position().add(0, e.getBbHeight() * 0.5D, 0));
                     double dist = to.length();
                     // TheTrueOneAbove, and whoever opened this rift, are never pulled but may step in on purpose.
-                    if (e instanceof Player cp && (TrueOneAboveMod.isTheOne(cp) || cp.getUUID().equals(h.puncher))) {
+                    if (!h.giant && e instanceof Player cp && (TrueOneAboveMod.isTheOne(cp) || cp.getUUID().equals(h.puncher))) {
                         if (dist < 2.2D && h.age > 8) capture(h, e);
                         continue;
                     }
@@ -204,7 +228,8 @@ public final class Reality {
                         capture(h, e);
                     } else if (dist < h.pullRange) {
                         double k = 1.0D - dist / h.pullRange;
-                        Vec3 pull = to.scale(1.0D / dist).scale((h.lesser ? 0.07D : 0.10D) + (h.lesser ? 0.28D : 0.45D) * k);
+                        Vec3 pull = to.scale(1.0D / dist).scale(h.giant ? 0.12D + 0.55D * k
+                                : (h.lesser ? 0.07D : 0.10D) + (h.lesser ? 0.28D : 0.45D) * k);
                         e.setDeltaMovement(e.getDeltaMovement().scale(0.8D).add(pull));
                         e.fallDistance = 0.0F;
                         e.hurtMarked = true;

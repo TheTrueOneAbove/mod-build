@@ -278,6 +278,17 @@ public class ClientEvents {
                     Entity sEnt = mc.level.getEntity(se.getKey());
                     if (st > se.getValue().ticks + 20 || (sEnt == null && st > 2)) { si.remove(); continue; }
                     if (sEnt == mc.player) ClientState.addShake(0.06f);
+                    // shards of the body flaking off and streaming into the hole
+                    ClientState.Spag sg = se.getValue();
+                    if (sEnt != null && st <= sg.ticks && cutDensity > 0 && mc.level.random.nextDouble() < cutDensity) {
+                        double bx = sEnt.getX() + (mc.level.random.nextDouble() - 0.5) * sEnt.getBbWidth();
+                        double by = sEnt.getY() + mc.level.random.nextDouble() * sEnt.getBbHeight();
+                        double bz = sEnt.getZ() + (mc.level.random.nextDouble() - 0.5) * sEnt.getBbWidth();
+                        double kk = Math.min(1.0, st / (double) sg.ticks);
+                        double vx = (sg.x - bx) * (0.06 + 0.1 * kk), vy = (sg.y - by) * (0.06 + 0.1 * kk), vz = (sg.z - bz) * (0.06 + 0.1 * kk);
+                        mc.level.addParticle(st < sg.ticks / 2 ? ParticleTypes.REVERSE_PORTAL : ParticleTypes.END_ROD,
+                                bx, by, bz, vx, vy, vz);
+                    }
                 }
             }
 
@@ -307,14 +318,15 @@ public class ClientEvents {
                 int age = ClientState.tick - h.start;
                 if (age > h.life + 2) { hi.remove(); continue; }
                 if (age < h.life - 14 && density > 0) {
-                    int n = (age & 1) == 0 ? (int) Math.round((h.lesser ? 2 : 4) * density) : 0;
+                    int n = (age & 1) == 0 ? (int) Math.round((h.lesser ? 2 : h.giant ? 7 : 4) * density) : 0;
                     for (int i = 0; i < n; i++) {
                         double ax = mc.level.random.nextGaussian(), ay = mc.level.random.nextGaussian(), az = mc.level.random.nextGaussian();
                         double len = Math.sqrt(ax * ax + ay * ay + az * az) + 1e-6;
-                        double d = 4.0 + mc.level.random.nextDouble() * 3.5;
+                        double d = (4.0 + mc.level.random.nextDouble() * 3.5) * h.scale;
                         double ux = ax / len, uy = ay / len, uz = az / len;
+                        double v = 0.28 * h.scale;
                         mc.level.addParticle(ParticleTypes.END_ROD, h.x + ux * d, h.y + uy * d, h.z + uz * d,
-                                -ux * 0.28, -uy * 0.28, -uz * 0.28);
+                                -ux * v, -uy * v, -uz * v);
                     }
                 }
             }
@@ -938,13 +950,20 @@ public class ClientEvents {
             double len = Math.sqrt(dx * dx + dy * dy + dz * dz);
             float ux = 0f, uy = 1f, uz = 0f;
             if (len > 1e-3) { ux = (float) (dx / len); uy = (float) (dy / len); uz = (float) (dz / len); }
-            float S = 1f + 5.5f * k * k;
-            float P = (1f / Mth.sqrt(S)) * (1f - 0.65f * k);
-            float pull = (float) len * k * k * 0.85f;
+            // three beats: the tide takes hold (a shudder, a slight lean), then the body is drawn out into a
+            // thinning, twisting strand, and the leading end races ahead into the hole
+            float grip = Fx.smooth(k / 0.25f);
+            float e = Fx.easeInCubic((k - 0.15f) / 0.85f);
+            float shudder = (1f - Fx.smooth((k - 0.2f) / 0.15f)) * grip * 0.05f * Mth.sin((ClientState.tick + pt) * 3.1f);
+            float S = 1f + 0.25f * grip + 10f * e;
+            float P = (1f / Mth.sqrt(S)) * (1f - 0.7f * e);
+            float pull = (float) len * (0.06f * grip + 0.9f * e);
             float d = S - P;
             PoseStack ps = event.getPoseStack();
             ps.pushPose();
-            ps.translate(ux * pull, half + uy * pull, uz * pull);
+            ps.translate(ux * pull + shudder, half + uy * pull, uz * pull - shudder);
+            // the strand spirals as it stretches
+            if (e > 0.001f) ps.mulPose(new org.joml.Quaternionf().rotateAxis(e * e * 9f, ux, uy, uz));
             ps.last().pose().mul(new Matrix4f(
                     P + d * ux * ux, d * ux * uy, d * ux * uz, 0f,
                     d * uy * ux, P + d * uy * uy, d * uy * uz, 0f,
