@@ -58,7 +58,8 @@ public final class WonderlandLink {
         if (why != MobSpawnType.NATURAL && why != MobSpawnType.CHUNK_GENERATION) return;
         Mob mob = event.getEntity();
         if (!isWonderlandMob(mob.getType())) return;
-        if (!(event.getLevel().getLevel() instanceof ServerLevel level)) return;
+        ServerLevel level = event.getLevel().getLevel();
+        if (level == null) return;
         Player near = level.getNearestPlayer(mob.getX(), mob.getY(), mob.getZ(), 64.0D,
                 e -> e instanceof Player p && !p.isSpectator() && Armor.pieces(p) > 0);
         if (near == null) return;
