@@ -15,6 +15,12 @@ public final class TOAConfig {
     public static final ForgeConfigSpec.ConfigValue<String> DESTINATION;
     public static final ForgeConfigSpec.BooleanValue RIFT_TO_JAYRSKY;
     public static final ForgeConfigSpec.IntValue WONDERLAND_RENDER_DISTANCE;
+    public static final ForgeConfigSpec.BooleanValue DH_TUNING;
+    public static final ForgeConfigSpec.IntValue DH_PHONE_THREADS;
+    public static final ForgeConfigSpec.DoubleValue DH_PHONE_CPU;
+    public static final ForgeConfigSpec.BooleanValue DH_WONDERLAND_GENERATION;
+    public static final ForgeConfigSpec.BooleanValue DH_YIELD;
+    public static final ForgeConfigSpec.BooleanValue NO_PAUSE_SAVE_ON_TRAVEL;
 
     /** Phones and other ARM devices default to Medium effects. */
     private static boolean isMobile() {
@@ -45,6 +51,25 @@ public final class TOAConfig {
         WONDERLAND_RENDER_DISTANCE = b.comment("Wonderland (wonderland.jar) mobs farther than this many blocks aren't drawn.",
                         "0 = off. Defaults to 48 on phones, 96 elsewhere.")
                 .defineInRange("wonderlandRenderDistance", isMobile() ? 48 : 96, 0, 512);
+        b.push("distantHorizons");
+        DH_TUNING = b.comment("Tune Distant Horizons (if installed) through its API. Off = never touch DH.",
+                        "Nothing is written to DH's own config: switching this off gives every DH setting back.")
+                .define("enabled", true);
+        DH_PHONE_THREADS = b.comment("On phones: how many worker threads DH may use (0 = DH decides).",
+                        "DH picks 4 on an 8-core phone, which starves the built-in server and the render thread.")
+                .defineInRange("phoneThreads", 2, 0, 16);
+        DH_PHONE_CPU = b.comment("On phones: share of time each DH thread may run (1.0 = DH decides).")
+                .defineInRange("phoneThreadRunTime", 0.6D, 0.05D, 1.0D);
+        DH_WONDERLAND_GENERATION = b.comment("Let DH generate new distant terrain in wonderland.jar's dimensions.",
+                        "Off: LODs already made still draw, but no new ones are generated while you're in Wonderland.")
+                .define("generateInWonderland", false);
+        DH_YIELD = b.comment("While a universe cut, black hole or the Will is changing thousands of blocks, DH's threads",
+                        "back off to 15% so the game doesn't stall (DH would rebuild every touched chunk at once).")
+                .define("backOffDuringHeavyEdits", true);
+        b.pop();
+        NO_PAUSE_SAVE_ON_TRAVEL = b.comment("Singleplayer: don't pause (and save all ~50 dimensions) every time you change dimension.",
+                        "Vanilla 1.20.1 does that for the split second the loading screen shows; autosave still runs as normal.")
+                .define("noSaveOnDimensionChange", true);
         SPEC = b.build();
     }
 

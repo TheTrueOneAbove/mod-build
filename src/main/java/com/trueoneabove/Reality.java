@@ -126,6 +126,7 @@ public final class Reality {
         player.swing(InteractionHand.MAIN_HAND, true);
 
         HOLES.add(new Hole(level, center, player.getUUID(), !full, false, full ? 1.0D : 0.62D));
+        com.trueoneabove.compat.DistantHorizonsCompat.busy(full ? 110 : 70);
         if (HOLES.size() > MAX_HOLES) HOLES.remove(0);
 
         // Initial shockwave: nobody is hurt, everything nearby is thrown outward before the hole drags it in.
