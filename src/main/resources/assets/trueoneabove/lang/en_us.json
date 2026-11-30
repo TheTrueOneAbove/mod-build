@@ -35,5 +35,9 @@
   "enchantment.trueoneabove.atlas_ward": "Atlas Ward",
   "enchantment.trueoneabove.atlas_ward.desc": "This piece counts as Atlas armor: it carries the same power as the Atlas piece for its slot.",
   "enchantment.trueoneabove.atlas_edge": "Atlas Edge",
-  "enchantment.trueoneabove.atlas_edge.desc": "This sword can cut the universe in half (Right Shift), like the Atlas Sword. Needs Flarial / Atlas armor or a Ward."
+  "enchantment.trueoneabove.atlas_edge.desc": "This sword can cut the universe in half (Right Shift), like the Atlas Sword. Needs Flarial / Atlas armor or a Ward.",
+  "enchantment.trueoneabove.flarial_sunder": "Flarial Sunder",
+  "enchantment.trueoneabove.flarial_sunder.desc": "The universe cut is 10x stronger: ten times the damage, three times the reach, twice the height.",
+  "enchantment.trueoneabove.atlas_sunder": "Atlas Sunder",
+  "enchantment.trueoneabove.atlas_sunder.desc": "The universe cut is 10x stronger: ten times the damage, three times the reach, twice the height."
 }

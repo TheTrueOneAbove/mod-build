@@ -69,10 +69,12 @@ public final class ModContent {
     public static final RegistryObject<Item> ATLAS_SHOVEL = ITEMS.register("atlas_shovel", () -> JayRSkyTools.shovel(1));
     public static final RegistryObject<Item> ATLAS_HOE = ITEMS.register("atlas_hoe", () -> JayRSkyTools.hoe(1));
 
-    public static final RegistryObject<Enchantment> FLARIAL_WARD = ENCHANTMENTS.register("flarial_ward", () -> new JayRSkyEnchant(0, true));
-    public static final RegistryObject<Enchantment> ATLAS_WARD = ENCHANTMENTS.register("atlas_ward", () -> new JayRSkyEnchant(1, true));
-    public static final RegistryObject<Enchantment> FLARIAL_EDGE = ENCHANTMENTS.register("flarial_edge", () -> new JayRSkyEnchant(0, false));
-    public static final RegistryObject<Enchantment> ATLAS_EDGE = ENCHANTMENTS.register("atlas_edge", () -> new JayRSkyEnchant(1, false));
+    public static final RegistryObject<Enchantment> FLARIAL_WARD = ENCHANTMENTS.register("flarial_ward", () -> new JayRSkyEnchant(0, JayRSkyEnchant.WARD));
+    public static final RegistryObject<Enchantment> ATLAS_WARD = ENCHANTMENTS.register("atlas_ward", () -> new JayRSkyEnchant(1, JayRSkyEnchant.WARD));
+    public static final RegistryObject<Enchantment> FLARIAL_EDGE = ENCHANTMENTS.register("flarial_edge", () -> new JayRSkyEnchant(0, JayRSkyEnchant.EDGE));
+    public static final RegistryObject<Enchantment> ATLAS_EDGE = ENCHANTMENTS.register("atlas_edge", () -> new JayRSkyEnchant(1, JayRSkyEnchant.EDGE));
+    public static final RegistryObject<Enchantment> FLARIAL_SUNDER = ENCHANTMENTS.register("flarial_sunder", () -> new JayRSkyEnchant(0, JayRSkyEnchant.SUNDER));
+    public static final RegistryObject<Enchantment> ATLAS_SUNDER = ENCHANTMENTS.register("atlas_sunder", () -> new JayRSkyEnchant(1, JayRSkyEnchant.SUNDER));
 
     public static final RegistryObject<CreativeModeTab> TAB = TABS.register("main", () -> CreativeModeTab.builder()
             .title(Component.translatable("itemGroup.trueoneabove"))
@@ -100,7 +102,7 @@ public final class ModContent {
                 out.accept(ATLAS_CHESTPLATE.get());
                 out.accept(ATLAS_LEGGINGS.get());
                 out.accept(ATLAS_BOOTS.get());
-                for (RegistryObject<Enchantment> e : java.util.List.of(FLARIAL_WARD, ATLAS_WARD, FLARIAL_EDGE, ATLAS_EDGE)) {
+                for (RegistryObject<Enchantment> e : java.util.List.of(FLARIAL_WARD, ATLAS_WARD, FLARIAL_EDGE, ATLAS_EDGE, FLARIAL_SUNDER, ATLAS_SUNDER)) {
                     out.accept(EnchantedBookItem.createForEnchantment(new EnchantmentInstance(e.get(), 1)));
                 }
             })

@@ -63,6 +63,7 @@ public class ServerEvents {
         ServerPlayer player = (ServerPlayer) event.player;
         Powers.tick(player);
         Armor.tick(player);
+        Gifts.tick(player);
         if (!TrueOneAboveMod.isTheOne(player)) {
             // Power of JayRSky: a watered-down TheTrueOneAbove.
             if (Powers.hasAuthority(player)) {

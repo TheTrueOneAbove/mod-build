@@ -293,9 +293,11 @@ public class ClientEvents {
                 com.trueoneabove.Powers.REMOTE.values().removeIf(end -> end < nowMs);
             }
 
-            int ql = Mth.clamp(TOAConfig.QUALITY.get(), 0, 2);
+            Device.tick(ClientState.tick);
+            int ql = Math.min(Mth.clamp(TOAConfig.QUALITY.get(), 0, 2), Device.cap());
             ClientState.quality = ql;
             Fx.q = ql;
+            Fx.lod = Device.lodScale();
             double density = TOAConfig.PARTICLES.get() * ClientState.particleScale();
 
             // holes: expire + particles being sucked in
@@ -485,20 +487,18 @@ public class ClientEvents {
 
                     int cx = w / 2;
                     int ty = (int) (h * 0.42f);
-                    float da = ta * Fx.smooth((t - 36f) / 10f);
-                    if (da > 0.05f) {
+                    if (t >= 36f) {
                         g.pose().pushPose();
                         g.pose().translate(cx, ty - 12f * s * 0.9f - 6f, 0f);
                         g.pose().scale(1.6f, 1.6f, 1f);
-                        g.drawCenteredString(font, "DOMAIN EXPANSION", 0, 0, argb(da, 1f, 1f, 1f));
+                        WordReveal.draw(g, font, "DOMAIN EXPANSION", 0f, 0f, 0xFFFFFF, (t - 36f) / 20f, ta, true);
                         g.pose().popPose();
                     }
-                    float sa = ta * Fx.smooth((t - 56f) / 12f);
-                    if (sa > 0.1f) {
+                    if (t >= 56f) {
                         g.pose().pushPose();
                         g.pose().translate(cx, ty + 10f * s + 8f, 0f);
                         g.pose().scale(2f, 2f, 1f);
-                        g.drawCenteredString(font, "1 in 1,000,000,000", 0, 0, argb(sa, 1f, 0.85f, 0.45f));
+                        WordReveal.draw(g, font, "1 in 1,000,000,000", 0f, 0f, 0xFFD973, (t - 56f) / 20f, ta, true);
                         g.pose().popPose();
                     }
                 }
@@ -540,7 +540,7 @@ public class ClientEvents {
 
         /**
          * Entering JayRSky. Everyone but TheTrueOneAbove watches their authority drain to zero, glitch, and their
-         * head bow; TheTrueOneAbove's meter overflows to infinity instead.
+         * head bow; TheTrueOneAbove arrives as a guest, and the meter shows their infinite respect for JayRSky.
          */
         private static void jayrskyArrival(GuiGraphics g, int w, int h, float t, boolean sovereign) {
             Font font = Minecraft.getInstance().font;
@@ -581,7 +581,7 @@ public class ClientEvents {
             g.pose().pushPose();
             g.pose().translate(w / 2f + jit, cy - 30f, 0f);
             g.pose().scale(1.5f, 1.5f, 1f);
-            g.drawCenteredString(font, "A U T H O R I T Y", 0, 0, sovereign ? argb(k, 1f, 0.88f, 0.45f) : argb(k, 0.9f, 0.9f, 0.95f));
+            g.drawCenteredString(font, sovereign ? "R E S P E C T" : "A U T H O R I T Y", 0, 0, sovereign ? argb(k, 1f, 0.88f, 0.45f) : argb(k, 0.9f, 0.9f, 0.95f));
             g.pose().popPose();
 
             int bw = Math.min(220, w * 2 / 3), bx = (w - bw) / 2 + jit, by = (int) (cy - 8f);
@@ -614,19 +614,18 @@ public class ClientEvents {
                     : sovereign ? argb(k, 1f, 0.92f, 0.6f) : argb(k, 1f, 1f, 1f));
             g.pose().popPose();
 
-            float l1 = k * Fx.smooth((t - 56f) / 10f), l2 = k * Fx.smooth((t - 70f) / 10f);
             int ty = (int) (cy + 44f);
-            if (l1 > 0.05f) {
+            if (t >= 56f) {
                 g.pose().pushPose();
                 g.pose().translate(w / 2f, ty, 0f);
                 g.pose().scale(1.4f, 1.4f, 1f);
-                g.drawCenteredString(font, sovereign ? "JayRSky bows to TheTrueOneAbove." : "You hold no authority in JayRSky.", 0, 0,
-                        sovereign ? argb(l1, 1f, 0.88f, 0.45f) : argb(l1, 1f, 0.35f, 0.38f));
+                WordReveal.draw(g, font, sovereign ? "TheTrueOneAbove honours JayRSky." : "You hold no authority in JayRSky.",
+                        0f, 0f, sovereign ? 0xFFE073 : 0xFF5961, (t - 56f) / 20f, k, true);
                 g.pose().popPose();
             }
-            if (l2 > 0.05f) {
-                g.drawCenteredString(font, sovereign ? "Your authority here is absolute." : "Only TheTrueOneAbove commands this sky.",
-                        w / 2, ty + 18, argb(l2 * 0.85f, 0.8f, 0.82f, 0.9f));
+            if (t >= 70f) {
+                WordReveal.draw(g, font, sovereign ? "Infinite respect for JayRSky." : "Only TheTrueOneAbove commands this sky.",
+                        w / 2f, ty + 18, 0xCCD1E6, (t - 70f) / 20f, k * 0.85f, true);
             }
         }
 
@@ -669,12 +668,12 @@ public class ClientEvents {
                 g.fillGradient(w / 2, ly, w / 2 + lw, ly + 1, argb(0.9f * k, cr, cg, cb), 0x00FFFFFF);
             }
             String sub = sky ? "ATLAS  HORIZON" : "WONDERLAND";
-            float sa = k * Fx.smooth((t - 22f) / 12f);
-            if (sa > 0.05f) {
+            if (t >= 22f) {
                 g.pose().pushPose();
                 g.pose().translate(w / 2f, ly + 8f, 0f);
                 g.pose().scale(1.3f, 1.3f, 1f);
-                g.drawCenteredString(font, sub, 0, 0, argb(sa, cr, cg, cb));
+                int rgb = ((int) (cr * 255f) << 16) | ((int) (cg * 255f) << 8) | (int) (cb * 255f);
+                WordReveal.draw(g, font, sub, 0f, 0f, rgb, (t - 22f) / 20f, k, true);
                 g.pose().popPose();
             }
         }
@@ -796,7 +795,8 @@ public class ClientEvents {
 
             float pt = event.getPartialTick();
             float age = ClientState.tick - asc.start + pt;
-            float k = Fx.smooth(age / 16f) * (1f - Fx.smooth((age - (asc.duration - 16f)) / 16f));
+            // spring into the pose (a small overshoot as the arms snap wide), ease back out at the end
+            float k = Fx.spring(age / 20f) * (1f - Fx.easeInCubic((age - (asc.duration - 16f)) / 16f));
 
             PlayerModel<AbstractClientPlayer> model = event.getRenderer().getModel();
             PoseStack ps = event.getPoseStack();
@@ -867,9 +867,10 @@ public class ClientEvents {
             event.setCanceled(true);
             float pt = event.getPartialTick();
             float age = ClientState.tick - dom.start + pt;
-            float sign = Fx.smooth(age / 18f) * (1f - Fx.smooth((age - 46f) / 14f));
-            float open = Fx.smooth((age - 44f) / 16f);
-            float k = Fx.smooth(age / 10f) * (1f - Fx.smooth((age - 84f) / 6f));
+            // the hand sign snaps into place on a spring, the arms whip open, and everything settles back
+            float sign = Fx.spring(age / 20f) * (1f - Fx.smooth((age - 46f) / 14f));
+            float open = Fx.spring((age - 44f) / 20f);
+            float k = Fx.spring(age / 14f) * (1f - Fx.easeInCubic((age - 84f) / 6f));
             float hover = open * (1f - Fx.smooth((age - 84f) / 6f)) * 0.35f;
 
             PlayerModel<AbstractClientPlayer> model = event.getRenderer().getModel();
@@ -1114,18 +1115,18 @@ public class ClientEvents {
                 for (ClientState.Domain d : ClientState.DOMAINS) {
                     if (Minecraft.getInstance().player != null && d.caster.equals(Minecraft.getInstance().player.getUUID())) continue;
                     float tt = ClientState.tick - d.start + pt;
-                    float ta = Fx.smooth((tt - 40f) / 10f) * (1f - Fx.smooth((tt - 110f) / 30f));
-                    if (ta > 0.05f) {
+                    float ta = 1f - Fx.smooth((tt - 110f) / 30f);
+                    if (tt >= 40f && ta > 0.05f) {
                         net.minecraft.client.gui.Font f = Minecraft.getInstance().font;
                         g.pose().pushPose();
                         g.pose().translate(w / 2f, h * 0.28f, 0f);
                         g.pose().scale(2.6f, 2.6f, 1f);
-                        g.drawCenteredString(f, "DOMAIN EXPANSION", 0, 0, argb(ta, 1f, 1f, 1f));
+                        WordReveal.draw(g, f, "DOMAIN EXPANSION", 0f, 0f, 0xFFFFFF, (tt - 40f) / 20f, ta, true);
                         g.pose().popPose();
                         g.pose().pushPose();
                         g.pose().translate(w / 2f, h * 0.28f + 30f, 0f);
                         g.pose().scale(1.6f, 1.6f, 1f);
-                        g.drawCenteredString(f, "God's Rule", 0, 0, argb(ta, 1f, 0.85f, 0.4f));
+                        WordReveal.draw(g, f, "God's Rule", 0f, 0f, 0xFFD966, (tt - 52f) / 20f, ta, true);
                         g.pose().popPose();
                         break;
                     }
