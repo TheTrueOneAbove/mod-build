@@ -11,6 +11,9 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.projectile.Projectile;
+import net.minecraft.world.entity.vehicle.AbstractMinecart;
+import net.minecraft.world.entity.vehicle.Boat;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.network.PacketDistributor;
@@ -24,7 +27,9 @@ import java.util.UUID;
 
 /**
  * Server side of the Crouch + Right Shift domain expansion ("God's Rule").
- * Everyone caught inside is rendered helpless for 30 seconds, and nobody else can get in once it is up. Uses only short-lived potion effects, so nothing
+ * Everyone caught inside is rendered helpless for 30 seconds. Once the barrier has finished expanding, it is
+ * sealed: nobody else gets in (walking, flying, riding, teleporting or ender pearls), and anything thrown in
+ * from outside vanishes at the wall. Uses only short-lived potion effects, so nothing
  * persists on an entity if the server stops mid-domain.
  */
 public final class Domain {
@@ -108,17 +113,25 @@ public final class Domain {
     private static void barrier(Active a, ServerPlayer caster) {
         double wave = waveRadius(a.age);
         double wave2 = wave * wave;
-        double edge = Math.max(0.0D, RADIUS - 7.5D);
         AABB box = new AABB(a.center, a.center).inflate(RADIUS + 8.0D);
         for (Entity e : a.level.getEntitiesOfClass(Entity.class, box,
-                e -> e != caster && !e.isSpectator() && !(e instanceof Player cp && TrueOneAboveMod.isTheOne(cp)))) {
+                e -> e != caster && !e.isSpectator() && !(e instanceof Player cp && TrueOneAboveMod.isTheOne(cp))
+                        && (e instanceof LivingEntity || e instanceof Projectile || e instanceof AbstractMinecart
+                        || e instanceof Boat))) {
             double d2 = e.position().distanceToSqr(a.center);
             if (d2 > wave2) continue;
-            if (a.age <= 50 || d2 < edge * edge) {
+            // only what the barrier swept up while expanding is inside; once it's up, the door is shut
+            if (a.age <= 50) {
                 a.inside.add(e.getUUID());
                 continue;
             }
             if (a.inside.contains(e.getUUID())) continue;
+            // arrows and the like fired by someone inside belong inside
+            if (e instanceof Projectile pr && pr.getOwner() != null
+                    && (pr.getOwner() == caster || a.inside.contains(pr.getOwner().getUUID()))) {
+                a.inside.add(e.getUUID());
+                continue;
+            }
             // An outsider crossed the boundary: put it back where it was a tick ago and shove it away.
             Vec3 out = e.position().subtract(a.center);
             if (out.lengthSqr() < 1.0E-6D) continue;
@@ -128,6 +141,12 @@ public final class Domain {
                 Vec3 p = a.center.add(out.scale(RADIUS + 1.5D));
                 bx = p.x; by = p.y; bz = p.z;
             }
+            if (e instanceof Projectile) {
+                // thrown in from outside (ender pearls too): it simply never arrives
+                e.discard();
+                continue;
+            }
+            e.stopRiding();
             if (e instanceof ServerPlayer sp) {
                 sp.connection.teleport(bx, by, bz, sp.getYRot(), sp.getXRot());
             } else {
@@ -148,8 +167,9 @@ public final class Domain {
             sound(a.level, a.center, SoundEvents.END_PORTAL_SPAWN, 3.0F, 1.4F);
         }
         if (a.age % 80 == 0) sound(a.level, a.center, SoundEvents.BEACON_AMBIENT, 2.0F, 0.6F);
-        if ((a.age & 1) != 0) return;
+        // the barrier checks every tick so nothing slips through between checks
         barrier(a, caster);
+        if ((a.age & 1) != 0) return;
 
         float prog = Math.min(1f, a.age / 50f);
         double wave = RADIUS * (1.0D - Math.pow(1.0D - prog, 3.0D));

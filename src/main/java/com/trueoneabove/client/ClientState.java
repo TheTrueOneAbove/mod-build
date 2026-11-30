@@ -150,8 +150,8 @@ public final class ClientState {
             this.x = x; this.y = y; this.z = z; this.start = start; this.puncher = puncher;
             this.lesser = size == 1;
             this.giant = size == 2;
-            this.life = lesser ? 60 : giant ? 110 : 100;
-            this.scale = lesser ? 0.62f : giant ? 2.8f : 1f;
+            this.life = lesser ? 60 : giant ? 120 : 100;
+            this.scale = lesser ? 0.62f : giant ? 4.5f : 1f;
         }
     }
 
