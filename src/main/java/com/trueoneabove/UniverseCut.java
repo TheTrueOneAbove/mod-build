@@ -62,9 +62,17 @@ public final class UniverseCut {
         if (sp.getCooldowns().isOnCooldown(ModContent.FLARIAL_SWORD.get())) return;
         boolean full = TrueOneAboveMod.isTheOne(sp);
         int pieces = Armor.pieces(sp);
+        boolean sunder = sunder(sp.getItemInHand(hand == null ? InteractionHand.MAIN_HAND : hand));
         double len = full ? 64.0D : 26.0D + 5.0D * pieces;
         double h = full ? 20.0D : 7.0D + 1.5D * pieces;
         float dmg = full ? 60.0F : 14.0F + 4.0F * pieces;
+        if (sunder) {
+            // Sunder: ten times the damage; the reach triples and the cut doubles in height (capped so the
+            // carve stays cheap for the server)
+            dmg *= 10.0F;
+            len = Math.min(192.0D, len * 3.0D);
+            h = Math.min(48.0D, h * 2.0D);
+        }
         ServerLevel level = sp.serverLevel();
 
         Vec3 o = sp.getEyePosition();
@@ -90,7 +98,7 @@ public final class UniverseCut {
             e.hurtMarked = true;
         }
 
-        int vkind = full ? 2 : kind;
+        int vkind = (full ? 2 : kind) | (sunder ? 4 : 0);
         TrueOneAboveMod.PACKET_HANDLER.send(PacketDistributor.NEAR.with(() -> new PacketDistributor.TargetPoint(
                         o.x, o.y, o.z, 192.0D, level.dimension())),
                 new Packets.Cut(sp.getUUID(), vkind, o, f, a, (float) len, (float) h));
@@ -99,6 +107,7 @@ public final class UniverseCut {
         sound(level, o, SoundEvents.TRIDENT_RIPTIDE_3, 1.6F, 1.5F);
         sound(level, o.add(f.scale(len * 0.5D)), SoundEvents.WARDEN_SONIC_BOOM, full ? 3.0F : 1.8F, 1.6F);
         sound(level, o.add(f.scale(len * 0.5D)), SoundEvents.GLASS_BREAK, 3.0F, 0.5F);
+        if (sunder) sound(level, o.add(f.scale(len * 0.5D)), SoundEvents.GENERIC_EXPLODE, 3.0F, 0.6F);
 
         CARVES.add(new Carve(level, o, f, a, len, h));
         int cd = full ? 30 : 60;
@@ -117,6 +126,12 @@ public final class UniverseCut {
         if (st.getEnchantmentLevel(ModContent.ATLAS_EDGE.get()) > 0) return 1;
         if (st.getEnchantmentLevel(ModContent.FLARIAL_EDGE.get()) > 0) return 0;
         return -1;
+    }
+
+    /** Flarial / Atlas Sunder: the cut is ten times stronger. */
+    public static boolean sunder(ItemStack st) {
+        return st.isEnchanted() && (st.getEnchantmentLevel(ModContent.ATLAS_SUNDER.get()) > 0
+                || st.getEnchantmentLevel(ModContent.FLARIAL_SUNDER.get()) > 0);
     }
 
     /** Right Shift with a sword in hand. */

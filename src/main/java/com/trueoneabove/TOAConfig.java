@@ -18,7 +18,7 @@ public final class TOAConfig {
     /** Phones and other ARM devices default to Medium effects. */
     private static boolean isMobile() {
         String arch = System.getProperty("os.arch", "").toLowerCase(java.util.Locale.ROOT);
-        return arch.contains("aarch64") || arch.startsWith("arm");
+        return arch.contains("aarch64") || arch.startsWith("arm") || new java.io.File("/system/build.prop").exists();
     }
 
     static {
@@ -32,7 +32,7 @@ public final class TOAConfig {
         SHAKE = b.comment("Camera shake strength (0 = off, 1 = full).")
                 .defineInRange("screenShake", 1.0D, 0.0D, 1.0D);
         PARTICLES = b.comment("Particle density for the effects (0 = off, 1 = full).")
-                .defineInRange("particleDensity", 1.0D, 0.0D, 1.0D);
+                .defineInRange("particleDensity", isMobile() ? 0.75D : 1.0D, 0.0D, 1.0D);
         QUALITY = b.comment("Effects quality: 0 = Low, 1 = Medium, 2 = High. Defaults to Medium on phones/ARM, High elsewhere.")
                 .defineInRange("effectsQuality", isMobile() ? 1 : 2, 0, 2);
         MENU_BLUR = b.comment("Real background blur behind the Alt menu (frosted glass). Off by default on phones/ARM.")

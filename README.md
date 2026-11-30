@@ -18,4 +18,11 @@ Every push builds it in GitHub Actions. Download it from the **Releases** page, 
 - **Enchantments** (enchanting table, anvil, or the creative tab):
   - *Atlas Ward* / *Flarial Ward* on any armor: that piece counts as an Atlas / Flarial piece for its slot, with the same power. Four pieces give the full Power of JayRSky.
   - *Atlas Edge* / *Flarial Edge* on any sword: Right Shift cuts the universe, like the real swords.
+  - *Atlas Sunder* / *Flarial Sunder* on any sword (the real ones too): the cut is 10x stronger (10x damage, 3x reach, 2x height).
+  - Every Flarial / Atlas item TheTrueOneAbove carries gets its enchantments automatically (armor: Ward; swords and tools: Edge + Sunder).
 - **The cut** is now drawn only in the world, Cleave-style: one hairline stroke, then a burst of short razor slashes across the cut plane. No screen overlay, flash, shake or FOV kick.
+
+## Animations and phones
+- Every effect uses one motion style: iOS-like springs on the way in, a short "inhale" before things collapse. Title cards (domain, arrivals) reveal word by word.
+- The title screen's yellow splash text animates in word by word, iOS-style, then pulses like vanilla.
+- Phones (e.g. Galaxy S25 / Snapdragon 8 Elite via Pojav, Zalith, Mojo): detected automatically. Effects default to Medium, menu blur off, particles at 75%, big effects cull sooner, and effects quality drops a step whenever FPS stays under 45 (thermal throttling) and comes back when it recovers.
