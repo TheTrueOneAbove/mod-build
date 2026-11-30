@@ -64,10 +64,12 @@ public final class ClientState {
         public final double ox, oy, oz;
         public final float fx, fy, fz, ax, ay, az, len, h;
         public final int kind, start;
+        /** Cut with Flarial / Atlas Sunder: 10x stronger, drawn bigger. */
+        public final boolean sunder;
 
         public Cut(com.trueoneabove.Packets.Cut m, int start) {
             ox = m.ox; oy = m.oy; oz = m.oz; fx = m.fx; fy = m.fy; fz = m.fz; ax = m.ax; ay = m.ay; az = m.az;
-            len = m.len; h = m.h; kind = m.kind; this.start = start;
+            len = m.len; h = m.h; kind = m.kind & 3; sunder = (m.kind & 4) != 0; this.start = start;
         }
     }
 

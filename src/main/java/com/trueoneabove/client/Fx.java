@@ -28,6 +28,11 @@ public final class Fx {
     private static final float[] CYAN = {0.25f, 0.85f, 1.00f};
     private static final float[] PURPLE = {0.55f, 0.15f, 0.95f};
 
+    /** Squared cull distance, pulled in on phones (see Device.lodScale), refreshed once per tick. */
+    public static float lod = 1f;
+
+    private static float far2(float d) { d *= lod; return d * d; }
+
     private static int qi() { return q < 0 ? 0 : (q > 2 ? 2 : q); }
 
     private static final float[] SEGMUL = {0.45f, 0.7f, 1f};
@@ -49,6 +54,27 @@ public final class Fx {
         float c1 = 1.70158f, c3 = c1 + 1f, t = x - 1f;
         return 1f + c3 * t * t * t + c1 * t * t;
     }
+
+    /**
+     * The shared motion language: everything enters on an iOS-style spring (fast, a small overshoot, settles by
+     * x = 1) and leaves with a short anticipation before it snaps away.
+     */
+    public static float spring(float x) {
+        if (x <= 0f) return 0f;
+        if (x >= 1f) return 1f;
+        return 1f - (float) (Math.exp(-6.0 * x) * Math.cos(9.0 * x));
+    }
+
+    /** 0 -> 1, dipping slightly below 0 first (the inhale before a collapse). */
+    public static float easeInBack(float x) {
+        x = clamp01(x);
+        float c1 = 1.70158f, c3 = c1 + 1f;
+        return c3 * x * x * x - c1 * x * x;
+    }
+
+    public static float easeOutExpo(float x) { return x >= 1f ? 1f : (x <= 0f ? 0f : 1f - (float) Math.pow(2.0, -10.0 * x)); }
+
+    public static float easeInCubic(float x) { x = clamp01(x); return x * x * x; }
 
     /** Deterministic pseudo-random in [-1, 1]. */
     private static float hash(int n) {
@@ -298,7 +324,8 @@ public final class Fx {
         ps.pushPose();
         ps.translate(0f, y, 0f);
         ps.mulPose(Axis.XP.rotationDegrees(7f));
-        ps.mulPose(Axis.YP.rotationDegrees(age * 3f));
+        ps.mulPose(Axis.YP.rotationDegrees(age * 3f - 40f * (1f - easeOutCubic(age / 30f))));
+        ps.mulPose(Axis.XP.rotationDegrees(2.5f * Mth.sin(age * 0.11f)));
         ps.scale(scale, scale, scale);
         Matrix4f m = ps.last().pose();
 
@@ -344,8 +371,8 @@ public final class Fx {
     public static void drawAscension(PoseStack ps, MultiBufferSource.BufferSource buf, Camera cam,
                                      double px, double py, double pz, double groundY, float age, int duration,
                                      float bodyYaw) {
-        float fadeIn = smooth(age / 10f);
-        float fadeOut = 1f - smooth((age - (duration - 14f)) / 14f);
+        float fadeIn = Math.min(1f, spring(age / 16f));
+        float fadeOut = 1f - easeInCubic((age - (duration - 14f)) / 14f);
         float alpha = fadeIn * fadeOut;
         if (alpha < 0.01f) return;
 
@@ -505,16 +532,17 @@ public final class Fx {
         Vec3 c = cam.getPosition();
         float hx = (float) (h.x - c.x), hy = (float) (h.y - c.y), hz = (float) (h.z - c.z);
         float dist2 = hx * hx + hy * hy + hz * hz;
-        if (dist2 > 120f * 120f) return;
+        if (dist2 > far2(120f)) return;
 
         camBasis(cam);
         if (behind(hx, hy, hz, 20f)) return;
         int ql = qi();
 
         float rmax = 2.4f;
-        float appear = easeOutBack(age / 9f);
-        float collapse = clamp01((age - 86f) / 14f);
-        float R = rmax * appear * (1f - collapse * collapse) * (1f + 0.035f * Mth.sin(age * 0.9f));
+        float appear = spring(age / 14f);
+        // the rift inhales (swells a touch) and then snaps shut
+        float collapse = easeInBack((age - 86f) / 14f);
+        float R = rmax * appear * (1f - collapse) * (1f + 0.035f * Mth.sin(age * 0.9f));
         float fade = 1f - smooth((age - 80f) / 20f);
         float intro = clamp01(age / 6f);
         float spin = age * 0.18f;
@@ -681,7 +709,7 @@ public final class Fx {
     public static final float DOMAIN_R = 40f;
 
     /** Radius of the expanding barrier, in blocks, {@code age} ticks after the cast. */
-    public static float waveRadius(float age) { return DOMAIN_R * easeOutCubic(age / 50f); }
+    public static float waveRadius(float age) { return DOMAIN_R * easeOutExpo(age / 50f); }
 
     private static final int[] SKY_ST = {10, 14, 20}, SKY_SL = {16, 24, 36};
     private static final float[][] SKY_DIR = new float[3][];
@@ -924,7 +952,7 @@ public final class Fx {
         Vec3 c = cam.getPosition();
         int ql = qi();
         float wave = waveRadius(age);
-        float outFade = 1f - smooth((age - (duration - 25f)) / 25f);
+        float outFade = 1f - easeInCubic((age - (duration - 25f)) / 25f);
         float x0 = (float) (cx - c.x), y0 = (float) (cy - c.y), z0 = (float) (cz - c.z);
         float camDist = Mth.sqrt(x0 * x0 + y0 * y0 + z0 * z0);
         if (camDist > wave + 160f) return;
@@ -1036,19 +1064,19 @@ public final class Fx {
         camBasis(cam);
         Vec3 c = cam.getPosition();
         float x0 = (float) (px - c.x), y0 = (float) (py - c.y), z0 = (float) (pz - c.z);
-        if (x0 * x0 + y0 * y0 + z0 * z0 > 140f * 140f || behind(x0, y0, z0, 40f)) return;
+        if (x0 * x0 + y0 * y0 + z0 * z0 > far2(140f) || behind(x0, y0, z0, 40f)) return;
         int ql = qi();
         float[] A = colA(kind), Bc = colB(kind);
-        float out = 1f - smooth((age - 40f) / 20f);
+        float out = 1f - easeInCubic((age - 40f) / 20f);
         VertexConsumer vc = buf.getBuffer(FxRenderTypes.GLOW);
         ps.pushPose();
         ps.translate(x0, y0, z0);
         Matrix4f m = ps.last().pose();
 
-        // beam from the heavens
+        // beam from the heavens: slams down wide, then tightens onto the player
         if (age < 22f) {
             float t = age / 22f;
-            float r = Mth.lerp(easeOutCubic(t), 2.4f, 0.35f);
+            float r = Mth.lerp(easeOutExpo(t), 2.4f, 0.35f);
             float a = (1f - t) * 0.9f;
             column(vc, m, r, seg(18), 0f, 80f, A, a * 0.55f, 0f);
             column(vc, m, r * 0.4f, seg(12), 0f, 80f, WHITE, a, 0f);
@@ -1103,12 +1131,14 @@ public final class Fx {
         camBasis(cam);
         Vec3 c = cam.getPosition();
         float x0 = (float) (px - c.x), y0 = (float) (py - c.y), z0 = (float) (pz - c.z);
-        if (x0 * x0 + y0 * y0 + z0 * z0 > 64f * 64f || fade < 0.01f) return;
+        if (x0 * x0 + y0 * y0 + z0 * z0 > far2(64f) || fade < 0.01f) return;
         int ql = qi();
         float[] A = colA(kind), Bc = colB(kind);
         VertexConsumer vc = buf.getBuffer(FxRenderTypes.GLOW);
         Matrix4f m = ps.last().pose();
-        float pulse = 0.75f + 0.25f * Mth.sin(t * 0.15f);
+        // breathing: quick inhale, slow exhale
+        float br = 0.5f + 0.5f * Mth.sin(t * 0.15f);
+        float pulse = 0.75f + 0.25f * br * br * (3f - 2f * br);
         ringAxes(vc, m, x0, y0 + 0.05f, z0, 1, 0, 0, 0, 0, 1, 0.75f, 1.0f, seg(32), t * 0.05f, WHITE, 0.7f * fade * pulse, A, 0f);
         ringAxes(vc, m, x0, y0 + 0.05f, z0, 1, 0, 0, 0, 0, 1, 0f, 0.8f, seg(24), 0f, A, 0.18f * fade, A, 0f);
         int sparks = ql == 0 ? 2 : (ql == 1 ? 3 : 5);
@@ -1133,7 +1163,7 @@ public final class Fx {
         Vec3 c = cam.getPosition();
         float x0 = (float) (ex - c.x), y0 = (float) (ey - c.y), z0 = (float) (ez - c.z);
         float x1 = (float) (hx - c.x), y1 = (float) (hy - c.y), z1 = (float) (hz - c.z);
-        if (x0 * x0 + y0 * y0 + z0 * z0 > 96f * 96f) return;
+        if (x0 * x0 + y0 * y0 + z0 * z0 > far2(96f)) return;
         int ql = qi();
         VertexConsumer vc = buf.getBuffer(FxRenderTypes.GLOW);
         Matrix4f m = ps.last().pose();
@@ -1186,11 +1216,12 @@ public final class Fx {
         camBasis(cam);
         Vec3 c = cam.getPosition();
         float x0 = (float) (x - c.x), y0 = (float) (y - c.y), z0 = (float) (z - c.z);
-        if (x0 * x0 + y0 * y0 + z0 * z0 > 160f * 160f || behind(x0, y0, z0, 24f)) return;
+        if (x0 * x0 + y0 * y0 + z0 * z0 > far2(160f) || behind(x0, y0, z0, 24f)) return;
         int ql = qi();
         float sc = lesser ? 0.7f : 1f;
-        float appear = easeOutBack(age / 12f);
-        float R = 1.5f * sc * appear * (1f - closing * closing) * (1f + 0.04f * Mth.sin(age * 0.7f));
+        float appear = spring(age / 16f);
+        float shut = easeInBack(closing);
+        float R = 1.5f * sc * appear * (1f - shut) * (1f + 0.04f * Mth.sin(age * 0.7f));
         float a = clamp01(age / 4f) * (1f - closing);
         if (a < 0.01f) return;
 
@@ -1249,11 +1280,11 @@ public final class Fx {
         float x0 = (float) (cx * 16 - c.x), z0 = (float) (cz * 16 - c.z), x1 = x0 + 16f, z1 = z0 + 16f;
         float yb = (float) (baseY - 24 - c.y), yt = (float) (baseY + 48 - c.y);
         float mx = x0 + 8f, mz = z0 + 8f;
-        if (mx * mx + mz * mz > 220f * 220f) return;
+        if (mx * mx + mz * mz > far2(220f)) return;
         int ql = qi();
         VertexConsumer vc = buf.getBuffer(FxRenderTypes.GLOW);
         Matrix4f m = ps.last().pose();
-        float in = smooth(age / 10f);
+        float in = Math.min(1f, spring(age / 14f));
 
         if (doneAge < 0f) {
             float pulse = 0.7f + 0.3f * Mth.sin(age * 0.2f);
@@ -1316,7 +1347,7 @@ public final class Fx {
         ps.translate(ox, oy, oz);
         Matrix4f m = ps.last().pose();
         float d0 = 1.5f, L = ct.len;
-        float big = ct.kind == 2 ? 1.5f : 1f;
+        float big = (ct.kind == 2 ? 1.5f : 1f) * (ct.sunder ? 1.8f : 1f);
 
         // 1. the main stroke: a hairline that outruns the eye, then thins away
         float head = d0 + (L - d0) * easeOutCubic(age / 3f);
@@ -1398,7 +1429,7 @@ public final class Fx {
         float x0 = (float) (com.trueoneabove.Monolith.CX + 0.5 - c.x), z0 = (float) (com.trueoneabove.Monolith.CZ + 0.5 - c.z);
         float top = (float) (com.trueoneabove.Monolith.TOP + 1 - c.y);
         float d2 = x0 * x0 + z0 * z0;
-        if (d2 > 420f * 420f) return false;
+        if (d2 > far2(420f)) return false;
         int ql = qi();
         VertexConsumer vc = buf.getBuffer(FxRenderTypes.GLOW);
         Matrix4f m = ps.last().pose();
