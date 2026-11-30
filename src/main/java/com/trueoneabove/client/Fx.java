@@ -532,10 +532,11 @@ public final class Fx {
         Vec3 c = cam.getPosition();
         float hx = (float) (h.x - c.x), hy = (float) (h.y - c.y), hz = (float) (h.z - c.z);
         float dist2 = hx * hx + hy * hy + hz * hz;
-        if (dist2 > far2(120f * Math.max(1f, h.scale))) return;
+        // quasar jets reach far past the hole itself, so it stays drawn from much further away
+        if (dist2 > far2(Math.min(1200f, 220f * Math.max(1f, h.scale)))) return;
 
         camBasis(cam);
-        if (behind(hx, hy, hz, 20f * h.scale)) return;
+        if (behind(hx, hy, hz, Math.min(700f, 100f * h.scale))) return;
         int ql = qi();
 
         float rmax = 2.4f;
@@ -622,16 +623,77 @@ public final class Fx {
             }
             ps.popPose();
 
-            // relativistic jets along the disc axis
-            if (ql > 0) {
-                float jl = (2.5f + 7f * easeOutCubic(age / 20f)) * fade;
-                float jw = R * 0.32f;
-                float ax = -0.309f, ay = 0.447f, az = 0.840f;
-                float flick = 0.8f + 0.2f * Mth.sin(age * 1.3f);
-                ribbon(add, m, ax * R * 1.1f, ay * R * 1.1f, az * R * 1.1f, ax * (R + jl), ay * (R + jl), az * (R + jl),
-                        jw, 0f, WHITE, 0.8f * flick * fade, CYAN, 0f);
-                ribbon(add, m, -ax * R * 1.1f, -ay * R * 1.1f, -az * R * 1.1f, -ax * (R + jl), -ay * (R + jl), -az * (R + jl),
-                        jw, 0f, WHITE, 0.8f * flick * fade, CYAN, 0f);
+            // QUASAR: twin relativistic jets blasting out of both poles along the disc's axis, with a hot
+            // collimated spine, a widening sheath, magnetic strands winding round it, knots of plasma racing
+            // out, and glowing lobes where the jets end. It outshines everything around it.
+            float jax, jay, jaz;
+            if (h.cutAxes != null) {
+                float[] k = h.cutAxes;
+                jax = k[1] * k[5] - k[2] * k[4]; jay = k[2] * k[3] - k[0] * k[5]; jaz = k[0] * k[4] - k[1] * k[3];
+            } else {
+                // the default disc tilt, Rx(62) * Rz(18), applied to +Y
+                jax = -0.309f; jay = 0.447f; jaz = 0.840f;
+            }
+            float jn = Mth.sqrt(jax * jax + jay * jay + jaz * jaz) + 1e-6f;
+            jax /= jn; jay /= jn; jaz /= jn;
+            // two axes across the jet, for the helix
+            float jpx, jpy, jpz;
+            if (Math.abs(jay) < 0.9f) { jpx = jaz; jpy = 0f; jpz = -jax; } else { jpx = 0f; jpy = -jaz; jpz = jay; }
+            float jpn = Mth.sqrt(jpx * jpx + jpy * jpy + jpz * jpz) + 1e-6f;
+            jpx /= jpn; jpy /= jpn; jpz /= jpn;
+            float jqx = jay * jpz - jaz * jpy, jqy = jaz * jpx - jax * jpz, jqz = jax * jpy - jay * jpx;
+            float launch = easeOutExpo((age - 3f) / 14f);
+            // jets reach ~28 horizons (40 for the slash's hole), never more than ~700 blocks
+            float jetMax = Math.min(rmax * (h.giant ? 40f : h.lesser ? 18f : 28f), 700f / sc);
+            float jl = jetMax * launch * (1f - Math.max(0f, collapse));
+            if (jl > 0.1f) {
+                float flick = 0.85f + 0.15f * Mth.sin(age * 1.7f);
+                float jr0 = R * 1.05f;
+                int js = ql == 0 ? 6 : (ql == 1 ? 10 : 16);
+                int knots = ql == 0 ? 2 : (ql == 1 ? 4 : 7);
+                for (int sd = -1; sd <= 1; sd += 2) {
+                    float dxj = jax * sd, dyj = jay * sd, dzj = jaz * sd;
+                    float bx = dxj * jr0, by = dyj * jr0, bz = dzj * jr0;
+                    float ex = dxj * (jr0 + jl), ey = dyj * (jr0 + jl), ez = dzj * (jr0 + jl);
+                    // sheath, core, spine
+                    ribbon(add, m, bx, by, bz, ex, ey, ez, R * 0.6f, R * 2.4f, CYAN, 0.32f * fade * flick, PURPLE, 0f);
+                    ribbon(add, m, bx, by, bz, ex, ey, ez, R * 0.24f, R * 0.55f, WHITE, fade, CYAN, 0.05f * fade);
+                    ribbon(add, m, bx, by, bz, ex, ey, ez, R * 0.08f, R * 0.16f, WHITE, fade, WHITE, 0.35f * fade);
+                    // magnetic strands spiralling round the jet
+                    if (ql > 0) {
+                        for (int strand = 0; strand < 2; strand++) {
+                            float spx = 0, spy = 0, spz = 0;
+                            for (int i = 0; i <= js; i++) {
+                                float jt = i / (float) js;
+                                float along = jr0 + jl * jt, rad = R * (0.35f + 0.9f * jt);
+                                float an = age * 0.6f * sd + strand * Mth.PI + jt * 14f;
+                                float co = Mth.cos(an) * rad, si = Mth.sin(an) * rad;
+                                float qx = dxj * along + jpx * co + jqx * si;
+                                float qy = dyj * along + jpy * co + jqy * si;
+                                float qz = dzj * along + jpz * co + jqz * si;
+                                if (i > 0) {
+                                    float wj = R * 0.07f * (1f - 0.5f * jt);
+                                    ribbon(add, m, spx, spy, spz, qx, qy, qz, wj, wj, strand == 0 ? MAGENTA : CYAN,
+                                            0.8f * (1f - jt) * fade, strand == 0 ? MAGENTA : CYAN, 0.8f * (1f - jt) * fade);
+                                }
+                                spx = qx; spy = qy; spz = qz;
+                            }
+                        }
+                    }
+                    // knots of plasma racing outward
+                    for (int kk = 0; kk < knots; kk++) {
+                        float kf = (age * 0.035f + kk / (float) knots + 0.1f * hash(kk * 13 + sd)) % 1f;
+                        float along = jr0 + jl * kf;
+                        ringAxes(add, m, dxj * along, dyj * along, dzj * along, rx, ry, rz, ux, uy, uz,
+                                0f, R * (0.25f + 0.45f * kf), 10, 0f, WHITE, (1f - kf) * fade, CYAN, 0f);
+                    }
+                    // the lobe where the jet runs out
+                    ringAxes(add, m, ex, ey, ez, rx, ry, rz, ux, uy, uz, 0f, R * (1.4f + 1.2f * launch), seg(20), 0f,
+                            CYAN, 0.35f * fade * launch, PURPLE, 0f);
+                }
+                // the quasar outshines everything around it
+                ringAxes(add, m, lx * 0.8f, ly * 0.8f, lz * 0.8f, rx, ry, rz, ux, uy, uz, R * 1.2f, R * 14f, seg(40), 0f,
+                        WHITE, 0.3f * fade * launch, PURPLE, 0f);
             }
         }
 
@@ -1364,7 +1426,8 @@ public final class Fx {
         camBasis(cam);
         Vec3 c = cam.getPosition();
         float ox = (float) (ct.ox - c.x), oy = (float) (ct.oy - c.y), oz = (float) (ct.oz - c.z);
-        if (ox * ox + oy * oy + oz * oz > (160f + ct.len) * (160f + ct.len)) return;
+        float reach = 200f + ct.len + ct.h;
+        if (ox * ox + oy * oy + oz * oz > reach * reach) return;
         int ql = qi();
         float[] A = ct.kind == 0 ? FL_A : ct.kind == 1 ? AT_A : TT_A;
         float fx = ct.fx, fy = ct.fy, fz = ct.fz, ax = ct.ax, ay = ct.ay, az = ct.az;
@@ -1377,6 +1440,8 @@ public final class Fx {
         float d0 = 1.5f, L = ct.len;
         // giant slashes: everything drawn ~1.8x thicker and longer
         float big = 1.8f * (ct.kind == 2 ? 1.5f : 1f) * (ct.sunder ? 1.8f : 1f);
+        // mountain-size cuts: the cleave scales with the cut's height (1 = the old 26-block cut)
+        float mount = Math.max(1f, ct.h / 26f);
 
         // 1. the main stroke: a hairline that outruns the eye, then thins away
         float head = d0 + (L - d0) * easeOutCubic(age / 3f);
@@ -1384,7 +1449,37 @@ public final class Fx {
         if (ma > 0.01f) {
             float mid = (d0 + head) * 0.5f;
             slash(glow, m, fx * d0, fy * d0, fz * d0, fx * mid, fy * mid, fz * mid, fx * head, fy * head, fz * head,
-                    0.32f * big, ma, A);
+                    0.32f * big * (0.5f + 0.5f * mount), ma, A);
+        }
+
+        // 1b. mountain-size crescents: huge curved blades sweeping the cut's full height, one after another
+        int crescents = ql == 0 ? 1 : 3;
+        float Hc = ct.h * 0.95f;
+        int csegs = ql == 0 ? 14 : (ql == 1 ? 22 : 32);
+        for (int ci = 0; ci < crescents; ci++) {
+            float frac = crescents == 1 ? 0.55f : 0.3f + 0.25f * ci;
+            float la = age - (1f + ci * 1.2f);
+            if (la < 0f || la > 15f) continue;
+            float dC = d0 + (L - d0) * frac, bow = Hc * 0.22f;
+            float sweep = easeOutCubic(la / 2f);
+            float ca = (1f - smooth((la - 4f) / 11f)) * (ct.sunder ? 1f : 0.9f);
+            float W = Hc * 0.035f * (ct.sunder ? 1.3f : 1f);
+            float side = (ci & 1) == 0 ? 1f : -1f;
+            float pxc = 0, pyc = 0, pzc = 0, pw = 0;
+            int last = Math.max(1, Math.round(csegs * sweep));
+            for (int i = 0; i <= last; i++) {
+                float t = -1f + 2f * i / csegs;
+                float tt = side * t;
+                float along = dC + bow * (1f - tt * tt);
+                float qx = fx * along + ax * Hc * tt, qy = fy * along + ay * Hc * tt, qz = fz * along + az * Hc * tt;
+                float w = W * (float) Math.pow(Math.max(0f, 1f - t * t), 0.6f);
+                if (i > 0) {
+                    ribbon(glow, m, pxc, pyc, pzc, qx, qy, qz, pw * 2.6f, w * 2.6f, A, ca * 0.4f, A, ca * 0.4f);
+                    ribbon(glow, m, pxc, pyc, pzc, qx, qy, qz, pw * 1.3f, w * 1.3f, A, ca * 0.8f, WHITE, ca);
+                    ribbon(glow, m, pxc, pyc, pzc, qx, qy, qz, pw * 0.55f, w * 0.55f, WHITE, ca, WHITE, ca);
+                }
+                pxc = qx; pyc = qy; pzc = qz; pw = w;
+            }
         }
 
         // 2. the cleave: short slashes snapping open all across the plane
@@ -1402,7 +1497,7 @@ public final class Fx {
             float phi = Mth.HALF_PI + 0.9f * hash(k + 4);
             float co = Mth.cos(phi), si = Mth.sin(phi);
             float dx = fx * co + ax * si, dy = fy * co + ay * si, dz = fz * co + az * si;
-            float half = (1.6f + 2.4f * (0.5f + 0.5f * hash(k + 5))) * big;
+            float half = (1.6f + 2.4f * (0.5f + 0.5f * hash(k + 5))) * big * mount;
             float cx = fx * d + ax * s + nx * off, cy = fy * d + ay * s + ny * off, cz = fz * d + az * s + nz * off;
             // drawn from one end to the other in about a tick, then fades
             float grow = easeOutCubic(la / 1.2f);
@@ -1410,7 +1505,7 @@ public final class Fx {
             float x0 = cx - dx * half, y0 = cy - dy * half, z0 = cz - dz * half;
             float x1 = x0 + dx * half * 2f * grow, y1 = y0 + dy * half * 2f * grow, z1 = z0 + dz * half * 2f * grow;
             slash(glow, m, x0, y0, z0, (x0 + x1) * 0.5f, (y0 + y1) * 0.5f, (z0 + z1) * 0.5f, x1, y1, z1,
-                    0.22f * big, a, A);
+                    0.22f * big * (0.5f + 0.5f * mount), a, A);
         }
 
         // 3. the blade's thin crescent right in front of the caster
