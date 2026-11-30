@@ -63,15 +63,16 @@ public final class UniverseCut {
         boolean full = TrueOneAboveMod.isTheOne(sp);
         int pieces = Armor.pieces(sp);
         boolean sunder = sunder(sp.getItemInHand(hand == null ? InteractionHand.MAIN_HAND : hand));
-        double len = full ? 64.0D : 26.0D + 5.0D * pieces;
-        double h = full ? 20.0D : 7.0D + 1.5D * pieces;
+        // giant cuts: twice the old reach and height
+        double len = full ? 128.0D : 52.0D + 10.0D * pieces;
+        double h = full ? 40.0D : 14.0D + 3.0D * pieces;
         float dmg = full ? 60.0F : 14.0F + 4.0F * pieces;
         if (sunder) {
             // Sunder: ten times the damage; the reach triples and the cut doubles in height (capped so the
             // carve stays cheap for the server)
             dmg *= 10.0F;
-            len = Math.min(192.0D, len * 3.0D);
-            h = Math.min(48.0D, h * 2.0D);
+            len = Math.min(256.0D, len * 3.0D);
+            h = Math.min(72.0D, h * 2.0D);
         }
         ServerLevel level = sp.serverLevel();
 
@@ -111,7 +112,7 @@ public final class UniverseCut {
 
         CARVES.add(new Carve(level, o, f, a, len, h));
         // ...and the cut leaves a giant black hole that drags everyone in, the slasher too
-        Reality.slashHole(sp, o.add(f.scale(Math.min(len * 0.5D, sunder ? 40.0D : 22.0D))));
+        Reality.slashHole(sp, o.add(f.scale(Math.min(len * 0.5D, sunder ? 60.0D : 36.0D))));
         int cd = full ? 30 : 60;
         sp.getCooldowns().addCooldown(ModContent.FLARIAL_SWORD.get(), cd);
         sp.getCooldowns().addCooldown(ModContent.ATLAS_SWORD.get(), cd);

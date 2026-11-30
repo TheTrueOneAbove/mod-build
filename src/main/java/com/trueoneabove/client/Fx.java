@@ -953,6 +953,9 @@ public final class Fx {
         int ql = qi();
         float wave = waveRadius(age);
         float outFade = 1f - easeInCubic((age - (duration - 25f)) / 25f);
+        // at the end the dome inhales, then collapses onto the caster
+        float endT = (age - (duration - 25f)) / 25f;
+        if (endT > 0f) wave *= 1f - 0.92f * easeInBack(endT);
         float x0 = (float) (cx - c.x), y0 = (float) (cy - c.y), z0 = (float) (cz - c.z);
         float camDist = Mth.sqrt(x0 * x0 + y0 * y0 + z0 * z0);
         if (camDist > wave + 160f) return;
@@ -997,6 +1000,75 @@ public final class Fx {
             columnAt(glow, m, x0, z0, 1.8f * pulse, seg(20), y0 + wave, y0 + wave + 90f, GOLD, 0.45f * outFade, 0f);
             columnAt(glow, m, x0, z0, 0.7f, seg(16), y0 + wave, y0 + wave + 90f, WHITE, 0.85f * outFade, 0f);
             clouds(glow, m, x0, y0, z0, wave * 0.95f, ql == 0 ? 10 : (ql == 1 ? 18 : 28), 9f, 0.35f * outFade, age);
+        }
+
+        // a wall of light riding the expanding edge
+        if (age < 56f && wave > 1f) {
+            float t = clamp01(age / 56f);
+            float wa = (1f - t) * (1f - t);
+            columnAt(glow, m, x0, z0, wave, seg(64), y0 - 1f, y0 + 4f + 18f * (1f - t), WHITE, 0.75f * wa, 0f);
+            columnAt(glow, m, x0, z0, wave * 0.985f, seg(64), y0 - 1f, y0 + 9f, GOLD, 0.45f * wa, 0f);
+        }
+
+        // God's Rule: pillars of light rise one after another around the wall once it's sealed
+        if (age > 46f && wave > 4f) {
+            int n = ql == 0 ? 8 : (ql == 1 ? 14 : 22);
+            for (int i = 0; i < n; i++) {
+                float ap = Math.min(1.05f, spring((age - 46f - i * 1.3f) / 14f));
+                if (ap <= 0.01f) continue;
+                float an = i * Mth.TWO_PI / n + age * 0.0015f;
+                float px = x0 + Mth.cos(an) * wave * 0.995f, pz = z0 + Mth.sin(an) * wave * 0.995f;
+                float hgt = (45f + 25f * (0.5f + 0.5f * hash(i * 7))) * ap;
+                float flick = 0.85f + 0.15f * Mth.sin(age * 0.3f + i);
+                columnAt(glow, m, px, pz, 0.9f * ap, 8, y0 - 1f, y0 + hgt, GOLD, 0.35f * outFade * flick, 0f);
+                columnAt(glow, m, px, pz, 0.28f * ap, 6, y0 - 1f, y0 + hgt, WHITE, 0.8f * outFade * flick, 0f);
+            }
+        }
+
+        // a vast sigil across the whole floor: three rings, turning spokes and glyphs
+        float sig = smooth((age - 40f) / 30f) * outFade;
+        if (sig > 0.01f && wave > 6f) {
+            float sy = y0 + 0.05f;
+            float[] rr = {0.35f, 0.62f, 0.9f};
+            for (int i = 0; i < 3; i++) {
+                float R = wave * rr[i];
+                ringAxes(glow, m, x0, sy, z0, 1, 0, 0, 0, 0, 1, R - 0.12f, R + 0.12f, seg(72), 0f,
+                        GOLD, 0.55f * sig, WHITE, 0.55f * sig);
+            }
+            int spokes = ql == 0 ? 6 : 12;
+            float sp = age * 0.006f;
+            for (int i = 0; i < spokes; i++) {
+                float an = sp + i * Mth.TWO_PI / spokes;
+                float co = Mth.cos(an), si = Mth.sin(an);
+                flatLine(glow, m, x0 + co * wave * 0.35f, z0 + si * wave * 0.35f, x0 + co * wave * 0.9f, z0 + si * wave * 0.9f,
+                        sy, 0.08f, GOLD, 0.45f * sig);
+            }
+            if (ql > 0) {
+                int glyphs = ql == 1 ? 12 : 24;
+                float gs = 0.9f;
+                for (int i = 0; i < glyphs; i++) {
+                    float an = -age * 0.01f + i * Mth.TWO_PI / glyphs;
+                    float gx = x0 + Mth.cos(an) * wave * 0.62f, gz = z0 + Mth.sin(an) * wave * 0.62f;
+                    float ga = sig * (0.6f + 0.4f * Mth.sin(age * 0.15f + i * 0.9f));
+                    // a small diamond
+                    flatLine(glow, m, gx - gs, gz, gx, gz - gs, sy, 0.07f, WHITE, ga);
+                    flatLine(glow, m, gx, gz - gs, gx + gs, gz, sy, 0.07f, WHITE, ga);
+                    flatLine(glow, m, gx + gs, gz, gx, gz + gs, sy, 0.07f, WHITE, ga);
+                    flatLine(glow, m, gx, gz + gs, gx - gs, gz, sy, 0.07f, WHITE, ga);
+                }
+            }
+        }
+
+        // a crown of light turning above the dome
+        float cr = spring((age - 52f) / 18f) * outFade;
+        if (cr > 0.01f && wave > 4f) {
+            float top = y0 + wave + 7f + Mth.sin(age * 0.06f) * 0.8f;
+            float s0 = age * 0.012f;
+            ringAxes(glow, m, x0, top, z0, Mth.cos(s0), 0, Mth.sin(s0), -Mth.sin(s0), 0, Mth.cos(s0),
+                    9f * cr, 9.4f * cr, seg(48), 0f, WHITE, 0.9f * cr, GOLD, 0.6f * cr);
+            ringAxes(glow, m, x0, top, z0, 1, 0, 0, 0, Mth.cos(s0 * 2f), Mth.sin(s0 * 2f),
+                    6.5f * cr, 6.75f * cr, seg(40), 0f, GOLD, 0.8f * cr, WHITE, 0.4f * cr);
+            if (ql > 0) sunburst(glow, m, x0, top, z0, ql == 1 ? 10 : 16, 1f, 8f * cr, s0, GOLD, 0.25f * cr);
         }
 
         // ground shockwave while the barrier expands
@@ -1372,7 +1444,8 @@ public final class Fx {
         ps.translate(ox, oy, oz);
         Matrix4f m = ps.last().pose();
         float d0 = 1.5f, L = ct.len;
-        float big = (ct.kind == 2 ? 1.5f : 1f) * (ct.sunder ? 1.8f : 1f);
+        // giant slashes: everything drawn ~1.8x thicker and longer
+        float big = 1.8f * (ct.kind == 2 ? 1.5f : 1f) * (ct.sunder ? 1.8f : 1f);
 
         // 1. the main stroke: a hairline that outruns the eye, then thins away
         float head = d0 + (L - d0) * easeOutCubic(age / 3f);
@@ -1398,7 +1471,7 @@ public final class Fx {
             float phi = Mth.HALF_PI + 0.9f * hash(k + 4);
             float co = Mth.cos(phi), si = Mth.sin(phi);
             float dx = fx * co + ax * si, dy = fy * co + ay * si, dz = fz * co + az * si;
-            float half = (1.2f + 1.8f * (0.5f + 0.5f * hash(k + 5))) * big;
+            float half = (1.6f + 2.4f * (0.5f + 0.5f * hash(k + 5))) * big;
             float cx = fx * d + ax * s + nx * off, cy = fy * d + ay * s + ny * off, cz = fz * d + az * s + nz * off;
             // drawn from one end to the other in about a tick, then fades
             float grow = easeOutCubic(la / 1.2f);
@@ -1414,7 +1487,7 @@ public final class Fx {
             float hd = Mth.lerp(easeOutCubic(age / 3f), -1.6f, 1.6f);
             float ta = 1f - smooth((age - 2f) / 3f);
             int segs = ql == 0 ? 6 : 12;
-            float r = 2.6f, px = 0, py = 0, pz = 0;
+            float r = 2.6f * Math.min(2f, big), px = 0, py = 0, pz = 0;
             for (int i = 0; i <= segs; i++) {
                 float ph = hd - 1.2f + 1.2f * i / segs;
                 float qx = (fx * Mth.cos(ph) + ax * Mth.sin(ph)) * r, qy = (fy * Mth.cos(ph) + ay * Mth.sin(ph)) * r,
