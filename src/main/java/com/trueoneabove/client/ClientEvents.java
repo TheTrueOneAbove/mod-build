@@ -430,97 +430,13 @@ public class ClientEvents {
             }
         }
 
-        /** Rarity-reveal style cutscene: letterbox, dimmed screen, soft god-rays, the name spelled out in gold. */
+        /** The caster's cast: cinematic letterbox bars only (no title text, no gold overlay). */
         private static void domainCutscene(GuiGraphics g, int w, int h, float t, boolean flashing) {
             float out = 1f - Fx.smooth((t - 112f) / 20f);
-            float k = Fx.smooth(t / 12f) * out;
-            if (k < 0.01f) return;
-            Font font = Minecraft.getInstance().font;
-
-            g.fill(0, 0, w, h, argb(0.42f * k, 0f, 0f, 0f));
-            int edge = Math.max(8, h / 3);
-            g.fillGradient(0, 0, w, edge, argb(0.65f * k, 0.05f, 0.03f, 0f), 0x00000000);
-            g.fillGradient(0, h - edge, w, h, 0x00000000, argb(0.65f * k, 0.05f, 0.03f, 0f));
-
-            // god-rays: soft gold beams fanning out from the centre
-            if (t > 8f) {
-                float grow = Fx.easeOutCubic((t - 8f) / 30f);
-                float ra = Fx.smooth((t - 8f) / 10f) * out * (flashing ? 1f : 0.5f);
-                float diag = (float) Math.sqrt((double) w * w + (double) h * h) * 0.5f;
-                int n = Fx.q == 0 ? 12 : (Fx.q == 1 ? 18 : 28);
-                float spin = t * 0.004f;
-                final int beam = Math.max(10, h / 28);
-                final int c0 = argb(0.20f * ra, 1f, 0.85f, 0.45f);
-                final int c1 = argb(0.11f * ra, 1f, 0.85f, 0.45f);
-                final int c2 = argb(0.05f * ra, 1f, 0.85f, 0.45f);
-                final float fgrow = grow, fdiag = diag, fspin = spin;
-                final int fn = n;
-                g.drawManaged(() -> {
-                    for (int i = 0; i < fn; i++) {
-                        float ang = fspin + i * Mth.TWO_PI / fn;
-                        float len = fdiag * fgrow * (0.6f + 0.4f * ((i * 37) % 7) / 6f);
-                        int l1 = (int) (len / 3f), l2 = (int) (len * 2f / 3f), l3 = (int) len;
-                        if (l1 < 3) continue;
-                        g.pose().pushPose();
-                        g.pose().translate(w / 2f, h / 2f, 0f);
-                        g.pose().mulPose(Axis.ZP.rotation(ang));
-                        g.fillGradient(0, -beam, l1, 0, 0x00000000, c0);
-                        g.fillGradient(0, 0, l1, beam, c0, 0x00000000);
-                        g.fillGradient(l1, -beam, l2, 0, 0x00000000, c1);
-                        g.fillGradient(l1, 0, l2, beam, c1, 0x00000000);
-                        g.fillGradient(l2, -beam, l3, 0, 0x00000000, c2);
-                        g.fillGradient(l2, 0, l3, beam, c2, 0x00000000);
-                        g.pose().popPose();
-                    }
-                });
-            }
-
-            // letterbox
             int bar = (int) (h * 0.12f * Fx.easeOutCubic(t / 10f) * out);
             if (bar > 0) {
                 g.fill(0, 0, w, bar, 0xFF000000);
                 g.fill(0, h - bar, w, h, 0xFF000000);
-            }
-
-            // the reveal
-            if (t > 28f) {
-                float ta = Fx.smooth((t - 28f) / 10f) * out;
-                if (ta > 0.1f) {
-                    String name = "God's Rule";
-                    int shown = Mth.clamp((int) ((t - 30f) / 3f) + 1, 0, name.length());
-                    String part = name.substring(0, shown);
-                    float pulse = 1f + 0.03f * Mth.sin(t * 0.3f);
-                    int tw = font.width(name);
-                    float s = Math.min(4.5f, w * 0.8f / Math.max(1, tw));
-
-                    g.pose().pushPose();
-                    g.pose().translate(w / 2f, h * 0.42f, 0f);
-                    g.pose().scale(s * pulse, s * pulse, 1f);
-                    int glowC = argb(0.25f * ta, 1f, 0.8f, 0.3f);
-                    g.drawString(font, part, -tw / 2 - 1, 0, glowC, false);
-                    g.drawString(font, part, -tw / 2 + 1, 0, glowC, false);
-                    g.drawString(font, part, -tw / 2, -1, glowC, false);
-                    g.drawString(font, part, -tw / 2, 1, glowC, false);
-                    g.drawString(font, part, -tw / 2, 0, argb(ta, 1f, 0.92f, 0.6f), false);
-                    g.pose().popPose();
-
-                    int cx = w / 2;
-                    int ty = (int) (h * 0.42f);
-                    if (t >= 36f) {
-                        g.pose().pushPose();
-                        g.pose().translate(cx, ty - 12f * s * 0.9f - 6f, 0f);
-                        g.pose().scale(1.6f, 1.6f, 1f);
-                        WordReveal.draw(g, font, "DOMAIN EXPANSION", 0f, 0f, 0xFFFFFF, (t - 36f) / 20f, ta, true);
-                        g.pose().popPose();
-                    }
-                    if (t >= 56f) {
-                        g.pose().pushPose();
-                        g.pose().translate(cx, ty + 10f * s + 8f, 0f);
-                        g.pose().scale(2f, 2f, 1f);
-                        WordReveal.draw(g, font, "1 in 1,000,000,000", 0f, 0f, 0xFFD973, (t - 56f) / 20f, ta, true);
-                        g.pose().popPose();
-                    }
-                }
             }
         }
 
@@ -731,25 +647,6 @@ public class ClientEvents {
             event.setPitch(event.getPitch() + Mth.sin(t * 1.7f) * s * 1.6f);
             event.setYaw(event.getYaw() + Mth.cos(t * 1.3f) * s * 1.6f);
             event.setRoll(event.getRoll() + Mth.sin(t * 2.3f) * s * 2.4f);
-        }
-
-        @SubscribeEvent
-        public static void onFog(ViewportEvent.RenderFog event) {
-            float k = Mth.lerp((float) event.getPartialTick(), ClientState.prevDomainK, ClientState.domainK);
-            if (k < 0.02f) return;
-            event.setNearPlaneDistance(Mth.lerp(k, event.getNearPlaneDistance(), 0f));
-            event.setFarPlaneDistance(Mth.lerp(k, event.getFarPlaneDistance(), 21f));
-            event.setFogShape(FogShape.SPHERE);
-            event.setCanceled(true);
-        }
-
-        @SubscribeEvent
-        public static void onFogColor(ViewportEvent.ComputeFogColor event) {
-            float k = Mth.lerp((float) event.getPartialTick(), ClientState.prevDomainK, ClientState.domainK);
-            if (k < 0.02f) return;
-            event.setRed(Mth.lerp(k, event.getRed(), 0.92f));
-            event.setGreen(Mth.lerp(k, event.getGreen(), 0.82f));
-            event.setBlue(Mth.lerp(k, event.getBlue(), 0.60f));
         }
 
         @SubscribeEvent
@@ -1133,29 +1030,6 @@ public class ClientEvents {
                 if (mine != null && mine.init) {
                     float ct = ClientState.tick - mine.start + pt;
                     if (ct < 135f) domainCutscene(g, w, h, ct, flashing);
-                }
-            }
-
-            // domain title card
-            if (ClientState.domainK > 0.3f) {
-                for (ClientState.Domain d : ClientState.DOMAINS) {
-                    if (Minecraft.getInstance().player != null && d.caster.equals(Minecraft.getInstance().player.getUUID())) continue;
-                    float tt = ClientState.tick - d.start + pt;
-                    float ta = 1f - Fx.smooth((tt - 110f) / 30f);
-                    if (tt >= 40f && ta > 0.05f) {
-                        net.minecraft.client.gui.Font f = Minecraft.getInstance().font;
-                        g.pose().pushPose();
-                        g.pose().translate(w / 2f, h * 0.28f, 0f);
-                        g.pose().scale(2.6f, 2.6f, 1f);
-                        WordReveal.draw(g, f, "DOMAIN EXPANSION", 0f, 0f, 0xFFFFFF, (tt - 40f) / 20f, ta, true);
-                        g.pose().popPose();
-                        g.pose().pushPose();
-                        g.pose().translate(w / 2f, h * 0.28f + 30f, 0f);
-                        g.pose().scale(1.6f, 1.6f, 1f);
-                        WordReveal.draw(g, f, "God's Rule", 0f, 0f, 0xFFD966, (tt - 52f) / 20f, ta, true);
-                        g.pose().popPose();
-                        break;
-                    }
                 }
             }
 

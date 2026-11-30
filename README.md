@@ -36,6 +36,7 @@ Every push builds it in GitHub Actions. Download it from the **Releases** page, 
 ## Domain (God's Rule)
 - Sealed: once the barrier finishes expanding, nobody else gets in. Walking, flying, riding, teleporting and ender pearls are all bounced, and anything thrown in from outside vanishes at the wall.
 - New look: a wall of light rides the expanding edge, pillars of light rise around the wall, a vast turning sigil covers the floor, a crown of light turns above the dome, and at the end the dome inhales and collapses.
+- No title text, and no golden sky, fog or clouds inside: from inside you see the world as it is, with the floor sigil and the pillars marking the wall. The caster just gets cinematic letterbox bars while it opens.
 
 ## Optimizations (and wonderland.jar)
 - **Wonderland mobs far from players** (40+ blocks, configurable) only tick every 4th tick, like an entity activation range. Bosses, ridden, leashed, burning and just-hurt mobs always tick. `wonderlandOptimizations` / `wonderlandActiveRange` in `trueoneabove-common.toml`.

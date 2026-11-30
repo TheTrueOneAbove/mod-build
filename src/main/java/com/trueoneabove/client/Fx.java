@@ -851,86 +851,17 @@ public final class Fx {
         }
     }
 
-    private static final int MOTE_MAX = 380;
-    private static final float[] MD = new float[MOTE_MAX * 3];
-    private static final float[] M_SZ = new float[MOTE_MAX], M_CG = new float[MOTE_MAX], M_CB = new float[MOTE_MAX],
-            M_TW = new float[MOTE_MAX];
-
-    private static final int RAY_MAX = 130;
-    private static final float[] R_X = new float[RAY_MAX], R_Z = new float[RAY_MAX], R_SP = new float[RAY_MAX],
-            R_PH = new float[RAY_MAX], R_LEN = new float[RAY_MAX], R_W = new float[RAY_MAX];
-
     private static final int SHARD_MAX = 44;
     private static final float[] SD = new float[SHARD_MAX * 3];
     private static final float[] SD_SP = new float[SHARD_MAX], SD_SZ = new float[SHARD_MAX];
 
     static {
-        for (int i = 0; i < MOTE_MAX; i++) {
-            float dx = hash(i * 3 + 1), dy = hash(i * 3 + 2), dz = hash(i * 3 + 3);
-            float l = Mth.sqrt(dx * dx + dy * dy + dz * dz) + 1e-4f;
-            MD[i * 3] = dx / l; MD[i * 3 + 1] = dy / l; MD[i * 3 + 2] = dz / l;
-            M_SZ[i] = 0.07f + 0.2f * Math.abs(hash(i * 11 + 2)) * Math.abs(hash(i * 5 + 9));
-            float cm = hash(i * 13 + 7) * 0.5f + 0.5f;
-            M_CG[i] = 0.85f + 0.15f * cm;
-            M_CB[i] = 0.45f + 0.45f * cm;
-            M_TW[i] = 0.07f * (0.5f + Math.abs(hash(i * 7 + 5)));
-        }
-        for (int i = 0; i < RAY_MAX; i++) {
-            float a = hash(i * 5 + 1) * Mth.PI;
-            float rad = 2.5f + 13f * Math.abs(hash(i * 7 + 2));
-            R_X[i] = Mth.cos(a) * rad;
-            R_Z[i] = Mth.sin(a) * rad;
-            R_SP[i] = 0.5f + 1.2f * Math.abs(hash(i * 3 + 3));
-            R_PH[i] = (hash(i * 11 + 4) * 0.5f + 0.5f) * 60f;
-            R_LEN[i] = 3f + 7f * Math.abs(hash(i * 13 + 6));
-            R_W[i] = 0.03f + 0.04f * Math.abs(hash(i * 17 + 8));
-        }
         for (int i = 0; i < SHARD_MAX; i++) {
             float dx = hash(i * 3 + 11), dy = hash(i * 3 + 12), dz = hash(i * 3 + 13);
             float l = Mth.sqrt(dx * dx + dy * dy + dz * dz) + 1e-4f;
             SD[i * 3] = dx / l; SD[i * 3 + 1] = dy / l; SD[i * 3 + 2] = dz / l;
             SD_SP[i] = 0.55f + 0.45f * Math.abs(hash(i * 7 + 3));
             SD_SZ[i] = 0.25f + 0.3f * Math.abs(hash(i * 5 + 9));
-        }
-    }
-
-    /** Drifting sparkles of light on a camera-centred sphere; one quad per mote (tables are precomputed). */
-    private static void motes(VertexConsumer vc, Matrix4f m, float r, float t, float alpha) {
-        int ql = qi();
-        int n = ql == 0 ? 90 : (ql == 1 ? 200 : MOTE_MAX);
-        int glowN = ql == 0 ? 0 : (ql == 1 ? 10 : 22);
-        float ang = t * 0.0035f, ca = Mth.cos(ang), sa = Mth.sin(ang);
-        for (int i = 0; i < n; i++) {
-            float dx = MD[i * 3], dy = MD[i * 3 + 1], dz = MD[i * 3 + 2];
-            float x = (dx * ca - dz * sa) * r, y = dy * r, z = (dx * sa + dz * ca) * r;
-            float tw = 0.5f + 0.5f * Mth.sin(t * M_TW[i] + i);
-            float sz = M_SZ[i];
-            float cg = M_CG[i], cb = M_CB[i];
-            float a = alpha * tw;
-            float sx = rx * sz, sy = ry * sz, sz2 = rz * sz, tx = ux * sz, ty = uy * sz, tz = uz * sz;
-            set(0, x - sx - tx, y - sy - ty, z - sz2 - tz, 1f, cg, cb, a);
-            set(1, x + sx - tx, y + sy - ty, z + sz2 - tz, 1f, cg, cb, a);
-            set(2, x + sx + tx, y + sy + ty, z + sz2 + tz, 1f, cg, cb, a);
-            set(3, x - sx + tx, y - sy + ty, z - sz2 + tz, 1f, cg, cb, a);
-            flushPC(vc, m);
-            if (i < glowN) {
-                TMP[0] = 1f; TMP[1] = 0.85f; TMP[2] = 0.45f;
-                ringAxes(vc, m, x, y, z, rx, ry, rz, ux, uy, uz, 0f, 0.8f + sz * 3f, 6, 0f, TMP, a * 0.5f, TMP, 0f);
-            }
-        }
-    }
-
-    /** Beams of light rising around the viewer. */
-    private static void risingLight(VertexConsumer vc, Matrix4f m, float t, float alpha) {
-        int ql = qi();
-        int n = ql == 0 ? 30 : (ql == 1 ? 70 : RAY_MAX);
-        for (int i = 0; i < n; i++) {
-            float y = ((R_PH[i] + t * R_SP[i]) % 60f) - 30f;
-            float fade = 1f - Math.abs(y) / 30f;
-            fade *= fade;
-            float[] col = (i % 3 == 0) ? WHITE : GOLD;
-            ribbon(vc, m, R_X[i], y, R_Z[i], R_X[i], y + R_LEN[i], R_Z[i], R_W[i], 0f,
-                    col, alpha * fade * 0.7f, col, 0f);
         }
     }
 
@@ -971,14 +902,7 @@ public final class Fx {
         VertexConsumer glow = buf.getBuffer(FxRenderTypes.GLOW);
         VertexConsumer solid = buf.getBuffer(FxRenderTypes.VOID);
 
-        if (insideK > 0.01f) {
-            skySphere(solid, m, 0f, 0f, 0f, 22.5f, insideK, age);
-            motes(glow, m, 21.5f, age, insideK);
-            risingLight(glow, m, age, insideK);
-            sunburst(glow, m, 0.266f * 21f, 0.878f * 21f, 0.399f * 21f, ql == 0 ? 10 : (ql == 1 ? 16 : 24),
-                    1.5f, 30f, age * 0.004f, GOLD, 0.18f * insideK);
-            clouds(glow, m, x0, y0, z0, 12f, ql == 0 ? 8 : (ql == 1 ? 14 : 22), 9f, 0.22f * insideK, age);
-        }
+        // inside the domain the world stays as it is: no golden sky, fog or clouds around you
 
         if (camDist > wave - 2f && wave > 1f) {
             skySphere(solid, m, x0, y0, z0, wave, 0.5f * outFade, age);
