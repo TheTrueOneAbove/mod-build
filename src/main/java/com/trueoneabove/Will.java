@@ -169,6 +169,7 @@ public final class Will {
         s.busy = true;
         String name = rl.getPath().replace('_', ' ');
         JOBS.add(new Job(p.getUUID(), src, dst, name, pairs, minY, maxY));
+        com.trueoneabove.compat.DistantHorizonsCompat.busy(200 + 20 * pairs.size());
         for (int[] pr : pairs) {
             ChunkPos sp = new ChunkPos(pr[0], pr[1]);
             src.getChunkSource().addRegionTicket(TICKET, sp, 0, sp);
