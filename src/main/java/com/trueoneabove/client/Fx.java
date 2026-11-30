@@ -582,8 +582,15 @@ public final class Fx {
         // 4. tilted accretion disc + spiral arms
         if (R > 0.05f) {
             ps.pushPose();
-            ps.mulPose(Axis.XP.rotationDegrees(62f));
-            ps.mulPose(Axis.ZP.rotationDegrees(18f));
+            if (h.cutAxes != null) {
+                // disc in the plane of the slash: local X along the cut, local Z along the blade
+                float[] k = h.cutAxes;
+                float nx = k[1] * k[5] - k[2] * k[4], ny = k[2] * k[3] - k[0] * k[5], nz = k[0] * k[4] - k[1] * k[3];
+                ps.last().pose().mul(new Matrix4f(k[0], k[1], k[2], 0f, nx, ny, nz, 0f, k[3], k[4], k[5], 0f, 0f, 0f, 0f, 1f));
+            } else {
+                ps.mulPose(Axis.XP.rotationDegrees(62f));
+                ps.mulPose(Axis.ZP.rotationDegrees(18f));
+            }
             Matrix4f dm = ps.last().pose();
             ringAxes(add, dm, 1, 0, 0, 0, 0, 1, R * 1.15f, R * 3.4f, seg(56), spin * 0.6f,
                     GOLD, 0.85f * fade, MAGENTA, 0f);
@@ -1453,7 +1460,7 @@ public final class Fx {
         if (ma > 0.01f) {
             float mid = (d0 + head) * 0.5f;
             slash(glow, m, fx * d0, fy * d0, fz * d0, fx * mid, fy * mid, fz * mid, fx * head, fy * head, fz * head,
-                    0.05f * big, ma, A);
+                    0.32f * big, ma, A);
         }
 
         // 2. the cleave: short slashes snapping open all across the plane
@@ -1479,7 +1486,7 @@ public final class Fx {
             float x0 = cx - dx * half, y0 = cy - dy * half, z0 = cz - dz * half;
             float x1 = x0 + dx * half * 2f * grow, y1 = y0 + dy * half * 2f * grow, z1 = z0 + dz * half * 2f * grow;
             slash(glow, m, x0, y0, z0, (x0 + x1) * 0.5f, (y0 + y1) * 0.5f, (z0 + z1) * 0.5f, x1, y1, z1,
-                    0.035f * big, a, A);
+                    0.22f * big, a, A);
         }
 
         // 3. the blade's thin crescent right in front of the caster
@@ -1493,7 +1500,7 @@ public final class Fx {
                 float qx = (fx * Mth.cos(ph) + ax * Mth.sin(ph)) * r, qy = (fy * Mth.cos(ph) + ay * Mth.sin(ph)) * r,
                         qz = (fz * Mth.cos(ph) + az * Mth.sin(ph)) * r;
                 if (i > 0) {
-                    float w0 = 0.09f * (i - 1f) / segs, w1 = 0.09f * i / (float) segs;
+                    float w0 = 0.35f * (i - 1f) / segs, w1 = 0.35f * i / (float) segs;
                     ribbon(glow, m, px, py, pz, qx, qy, qz, w0 * 3f, w1 * 3f, A, ta * 0.35f, A, ta * 0.35f);
                     ribbon(glow, m, px, py, pz, qx, qy, qz, w0, w1, WHITE, ta, WHITE, ta);
                 }
@@ -1510,10 +1517,12 @@ public final class Fx {
     private static void slash(VertexConsumer glow, Matrix4f m,
                               float x0, float y0, float z0, float xm, float ym, float zm, float x1, float y1, float z1,
                               float w, float a, float[] col) {
-        ribbon(glow, m, x0, y0, z0, xm, ym, zm, 0f, w * 5f, col, 0f, col, a * 0.35f);
-        ribbon(glow, m, xm, ym, zm, x1, y1, z1, w * 5f, 0f, col, a * 0.35f, col, 0f);
-        ribbon(glow, m, x0, y0, z0, xm, ym, zm, 0f, w * 1.6f, WHITE, a, WHITE, a);
-        ribbon(glow, m, xm, ym, zm, x1, y1, z1, w * 1.6f, 0f, WHITE, a, WHITE, a);
+        ribbon(glow, m, x0, y0, z0, xm, ym, zm, 0f, w * 2.6f, col, 0f, col, a * 0.4f);
+        ribbon(glow, m, xm, ym, zm, x1, y1, z1, w * 2.6f, 0f, col, a * 0.4f, col, 0f);
+        ribbon(glow, m, x0, y0, z0, xm, ym, zm, 0f, w * 1.3f, col, a * 0.8f, WHITE, a);
+        ribbon(glow, m, xm, ym, zm, x1, y1, z1, w * 1.3f, 0f, WHITE, a, col, a * 0.8f);
+        ribbon(glow, m, x0, y0, z0, xm, ym, zm, 0f, w * 0.55f, WHITE, a, WHITE, a);
+        ribbon(glow, m, xm, ym, zm, x1, y1, z1, w * 0.55f, 0f, WHITE, a, WHITE, a);
     }
 
     // ---------------------------------------------------------------- the JayRSky monolith

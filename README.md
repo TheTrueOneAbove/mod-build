@@ -29,10 +29,16 @@ Every push builds it in GitHub Actions. Download it from the **Releases** page, 
 
 ## Wonderland link
 - **More Wonderland mobs:** while you wear any Flarial / Atlas armor (or a Ward), every natural Wonderland (wonderland.jar) mob spawn within 64 blocks brings 9 more: ten times the spawns. Capped at 90 Wonderland mobs in the area.
-- **Every slash is giant** (twice the old reach and height) **and opens a giant black hole** partway along the cut. It pulls in everything within ~50 blocks, tears the ground loose so blocks stream into it the whole time it's open, the slasher and TheTrueOneAbove included, spaghettifies it and sends it to Wonderland (or home if you're already there).
+- **Every slash is giant** (twice the old reach and height) **and opens a giant black hole** partway along the cut. It sits in the middle of the cut, sized to fit it (its spinning disc lies in the slash's plane and spans the cut's height), pulls in everything within 64 blocks, tears the ground loose so blocks stream into it the whole time it's open, the slasher and TheTrueOneAbove included, spaghettifies it and sends it to Wonderland (or home if you're already there).
 - **Spaghettification:** the tide grabs you (a shudder), then you're drawn out into a thinning, twisting strand. Light peels off in spirals that wind tighter near the hole, with shards flaking off your body.
 - **Mini Atlas / Flarial Shards** turn up in dungeon, temple, treasure, stronghold, mansion, bastion, end city and other chests, and more often in Wonderland's chests. Use one for 1 minute of **Protection of JayRSky**: 80% less damage, no fall / fire / lava / drowning / freezing damage. No powers.
 
 ## Domain (God's Rule)
 - Sealed: once the barrier finishes expanding, nobody else gets in. Walking, flying, riding, teleporting and ender pearls are all bounced, and anything thrown in from outside vanishes at the wall.
 - New look: a wall of light rides the expanding edge, pillars of light rise around the wall, a vast turning sigil covers the floor, a crown of light turns above the dome, and at the end the dome inhales and collapses.
+
+## Optimizations (and wonderland.jar)
+- **Wonderland mobs far from players** (40+ blocks, configurable) only tick every 4th tick, like an entity activation range. Bosses, ridden, leashed, burning and just-hurt mobs always tick. `wonderlandOptimizations` / `wonderlandActiveRange` in `trueoneabove-common.toml`.
+- **Wonderland mobs past 96 blocks (48 on phones) aren't drawn.** `wonderlandRenderDistance` in `trueoneabove-client.toml` (0 = off).
+- Giant cuts carve at most 2500 blocks a tick, spread over more ticks instead of lag spikes; carving uses primitive sets; Wonderland mob checks are cached.
+- The reality break and the slash's black hole both pull from **64 blocks** away. Slashes are drawn super thick.

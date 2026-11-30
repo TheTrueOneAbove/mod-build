@@ -130,11 +130,21 @@ public final class ClientHooks {
         }
     }
 
-    public static void onRealityBreak(double x, double y, double z, UUID puncher, int size) {
+    public static void onRealityBreak(double x, double y, double z, UUID puncher, int size, float scale) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null || mc.player == null) return;
         boolean lesser = size == 1, giant = size == 2;
-        ClientState.addHole(x, y, z, puncher, size);
+        ClientState.Hole hole = ClientState.addHole(x, y, z, puncher, size, scale);
+        if (giant) {
+            // the cut that made it arrived just before: lay the hole's disc in the same plane
+            for (int i = ClientState.CUTS.size() - 1; i >= 0; i--) {
+                ClientState.Cut ct = ClientState.CUTS.get(i);
+                if (puncher.equals(ct.owner)) {
+                    hole.cutAxes = new float[]{ct.fx, ct.fy, ct.fz, ct.ax, ct.ay, ct.az};
+                    break;
+                }
+            }
+        }
 
         double dist = mc.player.position().distanceTo(new Vec3(x, y, z));
         if (giant) {
