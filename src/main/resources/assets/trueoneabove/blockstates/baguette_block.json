@@ -1,0 +1,16 @@
+{
+  "variants": {
+    "axis=x": {
+      "model": "trueoneabove:block/baguette_block_horizontal",
+      "x": 90,
+      "y": 90
+    },
+    "axis=y": {
+      "model": "trueoneabove:block/baguette_block"
+    },
+    "axis=z": {
+      "model": "trueoneabove:block/baguette_block_horizontal",
+      "x": 90
+    }
+  }
+}

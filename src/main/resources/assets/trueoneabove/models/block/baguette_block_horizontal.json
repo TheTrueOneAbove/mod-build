@@ -1,0 +1,7 @@
+{
+  "parent": "minecraft:block/cube_column_horizontal",
+  "textures": {
+    "end": "trueoneabove:block/baguette_block_top",
+    "side": "trueoneabove:block/baguette_block_side"
+  }
+}

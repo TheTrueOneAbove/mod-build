@@ -104,7 +104,7 @@ public final class Wonderland {
 
     /** Wonderland dimensions and JayRSky: rifts opened inside them can lead home. */
     public static boolean isOtherworld(Level level) {
-        return isWonderland(level) || ModContent.isJayRSky(level);
+        return isWonderland(level) || ModContent.isJayRSky(level) || ModContent.isYuyoUru(level);
     }
 
     public static ServerLevel destinationFor(ServerLevel level, UUID who) {
@@ -132,6 +132,7 @@ public final class Wonderland {
             sp.teleportTo(dest, spot.x, spot.y, spot.z, sp.getYRot(), sp.getXRot());
             sp.sendSystemMessage(Component.literal(ModContent.isJayRSky(dest)
                     ? "§b§oThe horizon of JayRSky opens beneath you..."
+                    : ModContent.isYuyoUru(dest) ? "§d§oYou drill through into YuyoUru. Teto's world."
                     : isWonderland(dest) ? "§8§oReality gave way beneath you..." : "§7§oThe rift carried you home."));
             return true;
         }
