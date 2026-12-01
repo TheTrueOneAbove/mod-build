@@ -57,3 +57,11 @@ Also (with or without DH): changing dimension in singleplayer no longer pauses t
 - **Every black hole is a quasar:** the reality break, the lesser rifts and the slash's black hole all blast twin jets of light out of their poles, along the axis of their spinning disc. Each jet has a white-hot spine, a widening sheath, magnetic strands spiralling round it, knots of plasma racing outward and a glowing lobe at the end, and the whole thing outshines everything around it. Jets reach ~67 blocks on TheTrueOneAbove's rift and up to ~700 on the slash's.
 - **Mountain-size slashes:** cuts are ~128 blocks tall with full armor (192 for TheTrueOneAbove, up to 320 with Sunder). Three huge crescent blades sweep the cut's full height one after another, and the burst of cleave slashes scales up with it.
 - **Mountain-size slash hole:** sized so its disc spans the cut (event horizon up to ~58 blocks across). It opens far enough out that the one who swung starts outside it and gets dragged in; its pull reaches past 64 blocks when its own horizon is that big.
+
+## Teto and YuyoUru
+- **YuyoUru**, a dimension dedicated to Teto: rolling hills of Teto stone under pink Teto grass, a pink sunset sky that never ends, cherry trees, Teto's twin drills (red and crimson spirals up to ~30 blocks tall) rising out of the ground, and baguettes lying around. The biome is Teto Territory.
+- **Getting there:** craft a **Twin Drill** (4 Teto ingots around a baguette) and use it; use it again to drill back home. Teto ore is rare deep in the overworld and common in YuyoUru; it drops Teto ingots. A baguette is 3 bread in a row.
+- **Teto armor** (all four pieces) and **Teto tools** (sword, pickaxe, axe, shovel, hoe): netherite-strong. Cursed:
+  - Every armor piece you put on takes hearts away **permanently**, a quarter of everything above 1 heart per piece. With all four you're left with **1 heart**. Taking it off or dying doesn't bring them back. Operators can lift it with `/trueoneabove tetocure [players]`.
+  - The **Teto Sword and Teto Axe** cost you a heart (through any armor) every time you hit something.
+  - While you wear any Teto armor, **every kind of wonderland.jar creature** keeps appearing around you, one kind after another until all have come: every 10 s with one piece, every 2.5 s with all four (no more than 60 nearby).

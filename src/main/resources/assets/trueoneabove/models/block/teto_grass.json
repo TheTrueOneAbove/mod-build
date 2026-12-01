@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:block/cube_bottom_top",
+  "textures": {
+    "top": "trueoneabove:block/teto_grass_top",
+    "side": "trueoneabove:block/teto_grass_side",
+    "bottom": "trueoneabove:block/teto_stone"
+  }
+}

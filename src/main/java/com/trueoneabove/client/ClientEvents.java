@@ -232,6 +232,9 @@ public class ClientEvents {
                         mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.ELDER_GUARDIAN_CURSE, 0.7f, 0.8f));
                         ClientState.addShake(1.2f);
                     }
+                } else if (id.equals(com.trueoneabove.ModContent.YUYOURU_ID)) {
+                    ClientState.arrivalName = "YuyoUru"; ClientState.arrivalKind = 3; ClientState.arrivalStart = ClientState.tick;
+                    mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.AMETHYST_BLOCK_CHIME, 0.9f, 1.4f));
                 } else if (id.getNamespace().equals(com.trueoneabove.Wonderland.NAMESPACE)) {
                     StringBuilder nb = new StringBuilder();
                     for (String part : id.getPath().split("_")) {
@@ -570,8 +573,8 @@ public class ClientEvents {
             float in = Fx.smooth(t / 14f), out = 1f - Fx.smooth((t - 80f) / 28f);
             float k = in * out;
             if (k < 0.02f) return;
-            boolean sky = ClientState.arrivalKind == 1;
-            float cr = sky ? 0.45f : 0.75f, cg = sky ? 0.85f : 0.55f, cb = 1f;
+            boolean sky = ClientState.arrivalKind == 1, teto = ClientState.arrivalKind == 3;
+            float cr = teto ? 1f : sky ? 0.45f : 0.75f, cg = teto ? 0.42f : sky ? 0.85f : 0.55f, cb = teto ? 0.58f : 1f;
             int bar = (int) (h * 0.09f * Fx.easeOutCubic(t / 12f) * out);
             if (bar > 0) {
                 g.fill(0, 0, w, bar, 0xFF000000);
@@ -602,7 +605,7 @@ public class ClientEvents {
                 g.fillGradient(w / 2 - lw, ly, w / 2, ly + 1, 0x00FFFFFF, argb(0.9f * k, cr, cg, cb));
                 g.fillGradient(w / 2, ly, w / 2 + lw, ly + 1, argb(0.9f * k, cr, cg, cb), 0x00FFFFFF);
             }
-            String sub = sky ? "ATLAS  HORIZON" : "WONDERLAND";
+            String sub = teto ? "TETO  TERRITORY" : sky ? "ATLAS  HORIZON" : "WONDERLAND";
             if (t >= 22f) {
                 g.pose().pushPose();
                 g.pose().translate(w / 2f, ly + 8f, 0f);
