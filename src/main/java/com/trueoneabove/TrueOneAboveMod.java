@@ -38,6 +38,7 @@ public class TrueOneAboveMod {
         MinecraftForge.EVENT_BUS.register(new ServerEvents());
         MinecraftForge.EVENT_BUS.register(new WonderlandLink());
         MinecraftForge.EVENT_BUS.register(new WonderlandOptimizer());
+        MinecraftForge.EVENT_BUS.register(new com.trueoneabove.teto.TetoCurse());
         Packets.register(PACKET_HANDLER);
         ModLoadingContext.get().registerConfig(ModConfig.Type.CLIENT, TOAConfig.SPEC);
         ModLoadingContext.get().registerConfig(ModConfig.Type.COMMON, TOAServerConfig.SPEC);

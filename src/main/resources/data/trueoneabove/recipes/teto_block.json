@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "building",
+  "pattern": [
+    "XXX",
+    "XXX",
+    "XXX"
+  ],
+  "key": {
+    "X": {
+      "item": "trueoneabove:teto_ingot"
+    }
+  },
+  "result": {
+    "item": "trueoneabove:teto_block",
+    "count": 1
+  }
+}

@@ -165,7 +165,22 @@ public class ServerEvents {
                     ctx.getSource().sendSuccess(() -> Component.literal("All modded dimensions: "
                             + (all.length() == 0 ? "none" : all)), false);
                     return Command.SINGLE_SUCCESS;
-                })));
+                }))
+                // lift Teto's curse (operators only)
+                .then(Commands.literal("tetocure").requires(src -> src.hasPermission(2))
+                        .executes(ctx -> {
+                            com.trueoneabove.teto.TetoCurse.cure(ctx.getSource().getPlayerOrException());
+                            ctx.getSource().sendSuccess(() -> Component.literal("§dTeto gives your hearts back."), true);
+                            return Command.SINGLE_SUCCESS;
+                        })
+                        .then(Commands.argument("targets", net.minecraft.commands.arguments.EntityArgument.players())
+                                .executes(ctx -> {
+                                    var targets = net.minecraft.commands.arguments.EntityArgument.getPlayers(ctx, "targets");
+                                    for (ServerPlayer t : targets) com.trueoneabove.teto.TetoCurse.cure(t);
+                                    ctx.getSource().sendSuccess(() -> Component.literal("§dTeto's curse lifted from "
+                                            + targets.size() + " player(s)."), true);
+                                    return targets.size();
+                                }))));
     }
 
     @SubscribeEvent
@@ -184,6 +199,7 @@ public class ServerEvents {
         Will.forget(event.getEntity().getUUID());
         Armor.forget(event.getEntity().getUUID());
         UniverseCut.forget(event.getEntity().getUUID());
+        com.trueoneabove.teto.TetoCurse.forget(event.getEntity().getUUID());
     }
 
     /** Static fields outlive a world in singleplayer, so clear them whenever a world starts or stops. */
@@ -198,6 +214,7 @@ public class ServerEvents {
         Armor.reset();
         UniverseCut.reset();
         WonderlandLink.reset();
+        com.trueoneabove.teto.TetoCurse.reset();
         Monolith.reset();
     }
 
@@ -229,6 +246,34 @@ public class ServerEvents {
             for (int cx = -2; cx <= 2; cx++) for (int cz = -2; cz <= 2; cz++) sky.getChunk(cx, cz);
             log.info("TOA_SMOKE_OK JayRSky generated; landing spot " + Wonderland.probe(sky)
                     + "; levels " + server.levelKeys());
+        }
+        // YuyoUru: its terrain settings load and generate Teto ground
+        ServerLevel yu = server.getLevel(ModContent.YUYOURU);
+        if (yu == null) {
+            log.error("TOA_SMOKE_YUYOURU_FAIL: dimension missing");
+        } else {
+            int teto = 0, columns = 0;
+            for (int cx = -2; cx <= 2; cx++) {
+                for (int cz = -2; cz <= 2; cz++) {
+                    var chunk = yu.getChunk(cx, cz);
+                    for (int lx = 0; lx < 16; lx += 4) {
+                        for (int lz = 0; lz < 16; lz += 4) {
+                            columns++;
+                            int top = chunk.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, lx, lz);
+                            // the ground under any cherry tree is Teto grass
+                            for (int y = top; y > top - 16 && y > yu.getMinBuildHeight(); y--) {
+                                var st = chunk.getBlockState(new net.minecraft.core.BlockPos((cx << 4) + lx, y, (cz << 4) + lz));
+                                if (st.isAir()) continue;
+                                var key = net.minecraftforge.registries.ForgeRegistries.BLOCKS.getKey(st.getBlock());
+                                if (key != null && key.getNamespace().equals(TrueOneAboveMod.MODID)) { teto++; break; }
+                            }
+                        }
+                    }
+                }
+            }
+            if (teto * 10 >= columns * 8) log.info("TOA_SMOKE_YUYOURU_OK teto-topped columns " + teto + "/" + columns
+                    + "; landing spot " + Wonderland.probe(yu));
+            else log.error("TOA_SMOKE_YUYOURU_FAIL only " + teto + "/" + columns + " columns topped with Teto blocks");
         }
         // keep ticking until the Will has copied two Nether chunks into the Overworld
         Will.startSmoke(server);

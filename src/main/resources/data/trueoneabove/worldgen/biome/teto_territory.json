@@ -1,0 +1,65 @@
+{
+  "has_precipitation": false,
+  "temperature": 0.8,
+  "downfall": 0.4,
+  "effects": {
+    "sky_color": 16740241,
+    "fog_color": 16757702,
+    "water_color": 14696542,
+    "water_fog_color": 10231372,
+    "grass_color": 15227514,
+    "foliage_color": 16744114,
+    "particle": {
+      "options": {
+        "type": "minecraft:cherry_leaves"
+      },
+      "probability": 0.002
+    },
+    "mood_sound": {
+      "sound": "minecraft:ambient.cave",
+      "tick_delay": 6000,
+      "block_search_extent": 8,
+      "offset": 2.0
+    },
+    "music": {
+      "sound": "minecraft:music.overworld.cherry_grove",
+      "min_delay": 6000,
+      "max_delay": 12000,
+      "replace_current_music": false
+    }
+  },
+  "spawners": {
+    "monster": [],
+    "creature": [],
+    "ambient": [],
+    "axolotls": [],
+    "underground_water_creature": [],
+    "water_creature": [],
+    "water_ambient": [],
+    "misc": []
+  },
+  "spawn_costs": {},
+  "carvers": {},
+  "features": [
+    [],
+    [],
+    [],
+    [],
+    [
+      "trueoneabove:teto_drill_yuyouru",
+      "trueoneabove:baguette_yuyouru"
+    ],
+    [],
+    [
+      "trueoneabove:teto_ore_yuyouru"
+    ],
+    [],
+    [],
+    [
+      "minecraft:trees_cherry",
+      "minecraft:flower_cherry",
+      "minecraft:patch_grass_plain"
+    ],
+    []
+  ]
+}
