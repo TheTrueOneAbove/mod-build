@@ -83,3 +83,14 @@ Also (with or without DH): changing dimension in singleplayer no longer pauses t
 - Fewer Wonderland creatures crowd around at once (45 from the 10x spawns, 30 from Teto armor).
 - The freeze only touches dimensions with players in them, and only gives gravity back to what it took it from.
 - The quasars are cheaper to draw (far less overdraw), and the JayRSky sky no longer rebuilds when the frame rate dips.
+
+## The Gate of Babylon
+**Press Alt three times quickly while wearing any Atlas armor** (a single Alt still opens the menu, a moment later). For 30 seconds:
+- You rise into the sky on a pillar of light. The first golden gate ripples open behind your head, then hundreds more bloom across the sky in waves.
+- Weapons (longswords, spears, sabres, great axes, halberds, golden swords, wavy daggers, tridents) slide out of the gates and pour onto your opponent in an endless barrage: every hit a flash, a ring of light, sparks and dust, and the ground slowly bristles with blades that glow and then dissolve into motes of light. Near the end every gate fires at once, then a colossal gate opens over your opponent and one sword the size of a tower comes down.
+- **The opponent:** whatever just hurt you; otherwise whatever you were looking at; otherwise the nearest monster or player within 48 blocks. The barrage goes through armor and shields and builds up to ~40-80 damage a second; the colossal sword does 400 (100 to everything around it).
+- You hover, can't be hurt, and drift down gently when it ends. 10 s before it can open again.
+- **Your view is directed like a film:** letterbox, eleven shots (the rise, the reveal, over the shoulder, tracking the barrage, down at ground zero, the god's eye, circling you, everything at once, the finale, back to your eyes), the HUD hidden, and a film grade (bloom, golden anamorphic lens streaks, colour grade, vignette, grain, impact flashes). Everyone else nearby sees the whole Gate from where they stand. TheTrueOneAbove raises one arm to the sky to command it.
+- `[gateOfBabylon]` in `trueoneabove-client.toml`: `cinematicCamera`, `filmGrade` (turn off if it stutters).
+
+The world effects now draw through their own buffers. Before, every effect shared one buffer and its black cores were drawn as invisible glow, which is why the black holes had no black centre.
