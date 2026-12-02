@@ -65,3 +65,21 @@ Also (with or without DH): changing dimension in singleplayer no longer pauses t
   - Every armor piece you put on takes hearts away **permanently**, a quarter of everything above 1 heart per piece. With all four you're left with **1 heart**. Taking it off or dying doesn't bring them back. Operators can lift it with `/trueoneabove tetocure [players]`.
   - The **Teto Sword and Teto Axe** cost you a heart (through any armor) every time you hit something.
   - While you wear any Teto armor, **every kind of wonderland.jar creature** keeps appearing around you, one kind after another until all have come: every 10 s with one piece, every 2.5 s with all four (no more than 60 nearby).
+
+## /below
+`/below <player>` (TheTrueOneAbove or an operator): that player holds **TheTrueOneAbove's power** (every ability, invulnerable, the white light) for as long as they wear any Flarial or Atlas armor; take it off and they're themselves again. Saved with the world. `/below revoke <player>`, `/below list`. `/Below` works too.
+
+## More Wonderland
+- 4 mini shards (2x2) craft a full Atlas or Flarial shard.
+- Chopping a tree in any Wonderland dimension can make a Teto twin drill rise nearby.
+- YuyoUru has life: animals, monsters and every wonderland.jar creature spawn there, and every natural spawn brings 3 more (4x), up to 40 around.
+- Wonderland creatures killed by a player can drop mini shards (6%); their bosses drop full Flarial / Atlas shards.
+- Flarial, Atlas and Teto ore generate in Wonderland's biomes.
+
+## Performance
+- Universe cuts carve at most 700 blocks a tick (was 2500), at most 2 cuts at once, with tiny bounded memory (each cut used to keep a set of every block it visited, 300k+ entries).
+- Black holes no longer spawn falling-block entities: the server removes the blocks and sends one small packet; each client animates them flying in (60 on phones, up to 180 on PC). Orphaned debris and item drops are gone.
+- The pull only pushes motion packets to players; everything else the server moves itself.
+- Fewer Wonderland creatures crowd around at once (45 from the 10x spawns, 30 from Teto armor).
+- The freeze only touches dimensions with players in them, and only gives gravity back to what it took it from.
+- The quasars are cheaper to draw (far less overdraw), and the JayRSky sky no longer rebuilds when the frame rate dips.
