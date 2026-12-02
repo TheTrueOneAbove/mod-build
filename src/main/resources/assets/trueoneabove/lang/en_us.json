@@ -63,5 +63,7 @@
   "biome.trueoneabove.teto_territory": "Teto Territory",
   "dimension.trueoneabove.yuyouru": "YuyoUru",
   "death.attack.trueoneabove.teto_curse": "%1$s gave their last heart to Teto",
-  "death.attack.trueoneabove.teto_curse.player": "%1$s gave their last heart to Teto while fighting %2$s"
+  "death.attack.trueoneabove.teto_curse.player": "%1$s gave their last heart to Teto while fighting %2$s",
+  "death.attack.trueoneabove.gate_of_babylon": "%1$s was buried under the Gate of Babylon",
+  "death.attack.trueoneabove.gate_of_babylon.player": "%1$s was buried under %2$s's Gate of Babylon"
 }

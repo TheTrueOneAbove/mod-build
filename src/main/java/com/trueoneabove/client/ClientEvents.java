@@ -138,7 +138,8 @@ public class ClientEvents {
             Minecraft mc = Minecraft.getInstance();
             if (mc.player == null || mc.screen != null) return;
             while (MENU_KEY.consumeClick()) {
-                mc.setScreen(new ModMenuScreen());
+                // in Atlas armor, Alt three times opens the Gate of Babylon (a single press still opens the menu)
+                if (GateClient.onAlt(mc)) mc.setScreen(new ModMenuScreen());
             }
             while (PUNCH_KEY.consumeClick()) {
                 boolean one = TrueOneAboveMod.isTheOne(mc.player);
@@ -177,7 +178,8 @@ public class ClientEvents {
         @SubscribeEvent
         public static void onMovementInput(MovementInputUpdateEvent event) {
             Minecraft mc = Minecraft.getInstance();
-            if (ClientState.localAscension(mc) == null && !ClientState.domainLocks(mc)) return;
+            // the caster's keys do nothing while their Gate of Babylon directs them
+            if (ClientState.localAscension(mc) == null && !ClientState.domainLocks(mc) && !GateClient.localActive()) return;
             Input in = event.getInput();
             in.up = false; in.down = false; in.left = false; in.right = false;
             in.jumping = false; in.shiftKeyDown = false;
@@ -187,6 +189,7 @@ public class ClientEvents {
         @SubscribeEvent
         public static void onLogout(ClientPlayerNetworkEvent.LoggingOut event) {
             ClientState.clear();
+            GateClient.clear();
             com.trueoneabove.compat.DistantHorizonsCompat.leaveWorld();
         }
 
@@ -203,6 +206,7 @@ public class ClientEvents {
                         TOAConfig.DH_WONDERLAND_GENERATION.get(), TOAConfig.DH_YIELD.get());
             }
             if (mc.level == null || mc.player == null) {
+                if (GateClient.active()) GateClient.clear();
                 ClientState.destSent = false;
                 if (!ClientState.ASCENSIONS.isEmpty() || !ClientState.HOLES.isEmpty()) ClientState.clear();
                 return;
@@ -210,6 +214,7 @@ public class ClientEvents {
             if (mc.isPaused()) return;
             ClientState.tick++;
             ClientState.decay();
+            GateClient.tick(mc);
 
             if (!ClientState.destSent && mc.getConnection() != null) {
                 ClientState.destSent = true;
@@ -653,6 +658,7 @@ public class ClientEvents {
 
         @SubscribeEvent
         public static void onCameraAngles(ViewportEvent.ComputeCameraAngles event) {
+            if (GateClient.camera(event)) return;
             float pt = (float) event.getPartialTick();
             // entering JayRSky without authority: the head bows
             if (ClientState.arrivalKind == 1 && !ClientState.arrivalSovereign) {
@@ -672,6 +678,7 @@ public class ClientEvents {
 
         @SubscribeEvent
         public static void onFov(ViewportEvent.ComputeFov event) {
+            if (GateClient.fov(event)) return;
             float pt = (float) event.getPartialTick();
             float kick = Mth.lerp(pt, ClientState.prevFovKick, ClientState.fovKick);
             Minecraft mc = Minecraft.getInstance();
@@ -719,6 +726,12 @@ public class ClientEvents {
         @SubscribeEvent
         public static void onRenderPlayer(RenderPlayerEvent.Pre event) {
             AbstractClientPlayer player = (AbstractClientPlayer) event.getEntity();
+            // the Gate of Babylon: TheTrueOneAbove commands it, one arm raised to the sky
+            float gatePose = GateClient.pose(player, event.getPartialTick());
+            if (gatePose > 0.01f && TrueOneAboveMod.isTheOne(player)) {
+                renderGatePose(event, player, gatePose);
+                return;
+            }
             ClientState.Ascension asc = ClientState.ASCENSIONS.get(player.getUUID());
             if (asc == null) {
                 ClientState.Domain dom = ClientState.domainOf(player.getUUID());
@@ -800,6 +813,54 @@ public class ClientEvents {
         }
 
         /** The caster's hand sign, then arms thrown wide while hovering as the void opens. */
+        /** Opening the Gate of Babylon: right arm raised high, left arm pointing at the opponent, glowing gold-white. */
+        private static void renderGatePose(RenderPlayerEvent.Pre event, AbstractClientPlayer player, float k) {
+            event.setCanceled(true);
+            float pt = event.getPartialTick();
+            PlayerModel<AbstractClientPlayer> model = event.getRenderer().getModel();
+            PoseStack ps = event.getPoseStack();
+            MultiBufferSource buffer = event.getMultiBufferSource();
+            float bodyRot = Mth.rotLerp(pt, player.yBodyRotO, player.yBodyRot);
+            float age = player.tickCount + pt;
+
+            ps.pushPose();
+            ps.mulPose(Axis.YP.rotationDegrees(180.0F - bodyRot));
+            ps.scale(-0.9375F, -0.9375F, 0.9375F);
+            ps.translate(0.0F, -1.501F, 0.0F);
+
+            model.attackTime = 0f;
+            model.riding = false;
+            model.young = false;
+            model.crouching = false;
+            model.setAllVisible(true);
+            model.setupAnim(player, 0f, 0f, age, 0f, 0f);
+
+            float breathe = Mth.sin(age * 0.08f) * 0.04f;
+            model.rightArm.xRot = Mth.lerp(k, model.rightArm.xRot, -2.85f + breathe);
+            model.rightArm.yRot = Mth.lerp(k, model.rightArm.yRot, -0.1f);
+            model.rightArm.zRot = Mth.lerp(k, model.rightArm.zRot, 0.16f);
+            model.leftArm.xRot = Mth.lerp(k, model.leftArm.xRot, -1.38f - breathe);
+            model.leftArm.yRot = Mth.lerp(k, model.leftArm.yRot, 0.14f);
+            model.leftArm.zRot = Mth.lerp(k, model.leftArm.zRot, -0.08f);
+            model.rightLeg.xRot = Mth.lerp(k, model.rightLeg.xRot, 0.10f);
+            model.leftLeg.xRot = Mth.lerp(k, model.leftLeg.xRot, -0.04f);
+            model.rightLeg.zRot = Mth.lerp(k, model.rightLeg.zRot, 0.04f);
+            model.leftLeg.zRot = Mth.lerp(k, model.leftLeg.zRot, -0.04f);
+            model.head.xRot = Mth.lerp(k, model.head.xRot, -0.12f);
+            model.head.yRot = Mth.lerp(k, model.head.yRot, 0f);
+            model.head.zRot = Mth.lerp(k, model.head.zRot, 0f);
+            model.hat.copyFrom(model.head);
+            model.rightSleeve.copyFrom(model.rightArm);
+            model.leftSleeve.copyFrom(model.leftArm);
+            model.rightPants.copyFrom(model.rightLeg);
+            model.leftPants.copyFrom(model.leftLeg);
+            model.jacket.copyFrom(model.body);
+
+            VertexConsumer vc = buffer.getBuffer(RenderType.eyes(getWhiteTexture()));
+            model.renderToBuffer(ps, vc, Fx.FULL_BRIGHT, OverlayTexture.NO_OVERLAY, 1.0F, 0.95F, 0.82F, 1.0F);
+            ps.popPose();
+        }
+
         private static void renderDomainPose(RenderPlayerEvent.Pre event, AbstractClientPlayer player, ClientState.Domain dom) {
             event.setCanceled(true);
             float pt = event.getPartialTick();
@@ -911,7 +972,7 @@ public class ClientEvents {
             if (ClientState.HOLES.isEmpty() && ClientState.ASCENSIONS.isEmpty() && ClientState.DOMAINS.isEmpty()
                     && ClientState.EMPOWERS.isEmpty() && ClientState.auraCount == 0 && ClientState.SPAG.isEmpty()
                     && ClientState.WHITE_HOLES.isEmpty() && ClientState.WILL_CHUNKS.isEmpty() && ClientState.CUTS.isEmpty()
-                    && ClientState.DEBRIS.isEmpty()
+                    && ClientState.DEBRIS.isEmpty() && !GateClient.active()
                     && !com.trueoneabove.ModContent.isJayRSky(Minecraft.getInstance().level)) return;
             Minecraft mc = Minecraft.getInstance();
             if (mc.level == null) return;
@@ -919,7 +980,8 @@ public class ClientEvents {
             PoseStack ps = event.getPoseStack();
             Camera cam = event.getCamera();
             float pt = event.getPartialTick();
-            MultiBufferSource.BufferSource buf = mc.renderBuffers().bufferSource();
+            // the effects' own buffers (see FxBuffers: the shared one turned black cores into invisible glow)
+            MultiBufferSource.BufferSource buf = FxBuffers.get();
 
             for (ClientState.Hole h : ClientState.HOLES) {
                 Vec3 pp = null;
@@ -985,9 +1047,8 @@ public class ClientEvents {
                     Fx.drawAura(ps, buf, cam, apos.x, apos.y, apos.z, ClientState.tick + pt, kind == null ? -1 : kind, 1f);
                 }
             }
-            buf.endBatch(FxRenderTypes.CORE);
-            buf.endBatch(FxRenderTypes.VOID);
-            buf.endBatch(FxRenderTypes.GLOW);
+            GateClient.render(ps, buf, cam, pt);
+            buf.endBatch();
             if (!ClientState.DEBRIS.isEmpty()) {
                 // the torn-up ground, tumbling into the hole and shrinking as it falls through the horizon
                 Vec3 cp = cam.getPosition();
@@ -1030,6 +1091,18 @@ public class ClientEvents {
         }
 
         // ------------------------------------------------------------ screen effects
+
+        /** The Gate's film grade, applied to the world image before the HUD is drawn. */
+        @SubscribeEvent
+        public static void onGuiPre(RenderGuiEvent.Pre event) {
+            GateClient.filmPass(event.getPartialTick());
+        }
+
+        /** The HUD stays hidden while the Gate directs the camera. */
+        @SubscribeEvent
+        public static void onOverlay(net.minecraftforge.client.event.RenderGuiOverlayEvent.Pre event) {
+            if (GateClient.hidesHud()) event.setCanceled(true);
+        }
 
         @SubscribeEvent
         public static void onGui(RenderGuiEvent.Post event) {
@@ -1094,6 +1167,9 @@ public class ClientEvents {
                     g.fillGradient(0, h - edge, w, h, 0x00000000, top);
                 }
             }
+
+            // the Gate of Babylon: letterbox (and flashes, when the film grade is off)
+            GateClient.overlay(g, w, h, pt);
         }
     }
 }

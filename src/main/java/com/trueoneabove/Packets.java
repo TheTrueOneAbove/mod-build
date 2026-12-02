@@ -47,6 +47,14 @@ public final class Packets {
                 Optional.of(NetworkDirection.PLAY_TO_CLIENT));
         ch.registerMessage(14, Cut.class, Cut::encode, Cut::decode, Cut::handle,
                 Optional.of(NetworkDirection.PLAY_TO_CLIENT));
+        ch.registerMessage(18, GateCast.class, (m, b) -> {}, b -> new GateCast(), GateCast::handle,
+                Optional.of(NetworkDirection.PLAY_TO_SERVER));
+        ch.registerMessage(19, GateStart.class, GateStart::encode, GateStart::decode, GateStart::handle,
+                Optional.of(NetworkDirection.PLAY_TO_CLIENT));
+        ch.registerMessage(20, GateTarget.class, GateTarget::encode, GateTarget::decode, GateTarget::handle,
+                Optional.of(NetworkDirection.PLAY_TO_CLIENT));
+        ch.registerMessage(21, GateEnd.class, (m, b) -> b.writeUUID(m.caster), b -> new GateEnd(b.readUUID()), GateEnd::handle,
+                Optional.of(NetworkDirection.PLAY_TO_CLIENT));
         ch.registerMessage(17, BelowSync.class, BelowSync::encode, BelowSync::decode, BelowSync::handle,
                 Optional.of(NetworkDirection.PLAY_TO_CLIENT));
         ch.registerMessage(16, Debris.class, Debris::encode, Debris::decode, Debris::handle,
@@ -55,6 +63,86 @@ public final class Packets {
                 Optional.of(NetworkDirection.PLAY_TO_SERVER));
         ch.registerMessage(6, Empower.class, Empower::encode, Empower::decode,
                 Empower::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT));
+    }
+
+    // ------------------------------------------------------------ the Gate of Babylon
+
+    /** Client -> server: Alt three times in Atlas armor. */
+    public static class GateCast {
+        public static void handle(GateCast m, Supplier<NetworkEvent.Context> ctx) {
+            ctx.get().enqueueWork(() -> { ServerPlayer p = ctx.get().getSender(); if (p != null) Gate.cast(p); });
+            ctx.get().setPacketHandled(true);
+        }
+    }
+
+    /** Server -> clients: a Gate opened. Everything the clients draw follows from this, the target and the clock. */
+    public static class GateStart {
+        public final UUID caster;
+        public final int casterId, targetId;
+        public final long seed;
+        public final double x, y, z, ax, ay, az;
+        public final float yaw;
+
+        public GateStart(UUID caster, int casterId, long seed, double x, double y, double z, float yaw,
+                         int targetId, double ax, double ay, double az) {
+            this.caster = caster; this.casterId = casterId; this.seed = seed; this.x = x; this.y = y; this.z = z;
+            this.yaw = yaw; this.targetId = targetId; this.ax = ax; this.ay = ay; this.az = az;
+        }
+
+        public static void encode(GateStart m, FriendlyByteBuf b) {
+            b.writeUUID(m.caster); b.writeVarInt(m.casterId); b.writeLong(m.seed);
+            b.writeDouble(m.x); b.writeDouble(m.y); b.writeDouble(m.z); b.writeFloat(m.yaw);
+            b.writeInt(m.targetId); b.writeDouble(m.ax); b.writeDouble(m.ay); b.writeDouble(m.az);
+        }
+
+        public static GateStart decode(FriendlyByteBuf b) {
+            return new GateStart(b.readUUID(), b.readVarInt(), b.readLong(), b.readDouble(), b.readDouble(), b.readDouble(),
+                    b.readFloat(), b.readInt(), b.readDouble(), b.readDouble(), b.readDouble());
+        }
+
+        public static void handle(GateStart m, Supplier<NetworkEvent.Context> ctx) {
+            ctx.get().enqueueWork(() -> DistExecutor.unsafeRunWhenOn(Dist.CLIENT,
+                    () -> () -> com.trueoneabove.client.GateClient.onStart(m)));
+            ctx.get().setPacketHandled(true);
+        }
+    }
+
+    /** Server -> clients: who the Gate is firing at now (entity id, -1 for none) and where. */
+    public static class GateTarget {
+        public final UUID caster;
+        public final int targetId;
+        public final double x, y, z;
+
+        public GateTarget(UUID caster, int targetId, double x, double y, double z) {
+            this.caster = caster; this.targetId = targetId; this.x = x; this.y = y; this.z = z;
+        }
+
+        public static void encode(GateTarget m, FriendlyByteBuf b) {
+            b.writeUUID(m.caster); b.writeInt(m.targetId); b.writeDouble(m.x); b.writeDouble(m.y); b.writeDouble(m.z);
+        }
+
+        public static GateTarget decode(FriendlyByteBuf b) {
+            return new GateTarget(b.readUUID(), b.readInt(), b.readDouble(), b.readDouble(), b.readDouble());
+        }
+
+        public static void handle(GateTarget m, Supplier<NetworkEvent.Context> ctx) {
+            ctx.get().enqueueWork(() -> DistExecutor.unsafeRunWhenOn(Dist.CLIENT,
+                    () -> () -> com.trueoneabove.client.GateClient.onTarget(m)));
+            ctx.get().setPacketHandled(true);
+        }
+    }
+
+    /** Server -> clients: the Gate closed (time's up, or the caster died or left). */
+    public static class GateEnd {
+        public final UUID caster;
+
+        public GateEnd(UUID caster) { this.caster = caster; }
+
+        public static void handle(GateEnd m, Supplier<NetworkEvent.Context> ctx) {
+            ctx.get().enqueueWork(() -> DistExecutor.unsafeRunWhenOn(Dist.CLIENT,
+                    () -> () -> com.trueoneabove.client.GateClient.onEnd(m.caster)));
+            ctx.get().setPacketHandled(true);
+        }
     }
 
     // ------------------------------------------------------------ /below
