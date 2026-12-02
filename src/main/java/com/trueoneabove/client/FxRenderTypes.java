@@ -34,6 +34,47 @@ public final class FxRenderTypes extends RenderType {
                     .setCullState(NO_CULL)
                     .createCompositeState(false));
 
+    // ---------------------------------------------------------------- the Gate of Babylon (one sprite sheet)
+
+    public static final net.minecraft.resources.ResourceLocation GATE_TEX =
+            new net.minecraft.resources.ResourceLocation(com.trueoneabove.TrueOneAboveMod.MODID, "textures/fx/gate.png");
+
+    /** Weapons: textured, alpha-cut, lit like entities, depth-writing so they sort properly against each other. */
+    public static final RenderType GATE_BLADE = create("trueoneabove_gate_blade",
+            DefaultVertexFormat.NEW_ENTITY, VertexFormat.Mode.QUADS, 262144, true, false,
+            RenderType.CompositeState.builder()
+                    .setShaderState(RENDERTYPE_ENTITY_CUTOUT_NO_CULL_SHADER)
+                    .setTextureState(new TextureStateShard(GATE_TEX, true, false))
+                    .setTransparencyState(NO_TRANSPARENCY)
+                    .setCullState(NO_CULL)
+                    .setLightmapState(LIGHTMAP)
+                    .setOverlayState(OVERLAY)
+                    .createCompositeState(true));
+
+    private static final ShaderStateShard POS_COL_TEX = new ShaderStateShard(net.minecraft.client.renderer.GameRenderer::getPositionColorTexShader);
+
+    /** Gates, glows, trails, flares, sparks: textured and additive. */
+    public static final RenderType GATE_ADD = create("trueoneabove_gate_add",
+            DefaultVertexFormat.POSITION_COLOR_TEX, VertexFormat.Mode.QUADS, 262144, false, false,
+            RenderType.CompositeState.builder()
+                    .setShaderState(POS_COL_TEX)
+                    .setTextureState(new TextureStateShard(GATE_TEX, true, false))
+                    .setTransparencyState(LIGHTNING_TRANSPARENCY)
+                    .setCullState(NO_CULL)
+                    .setWriteMaskState(COLOR_WRITE)
+                    .createCompositeState(false));
+
+    /** Dust and smoke: textured and translucent. */
+    public static final RenderType GATE_SMOKE = create("trueoneabove_gate_smoke",
+            DefaultVertexFormat.POSITION_COLOR_TEX, VertexFormat.Mode.QUADS, 131072, false, false,
+            RenderType.CompositeState.builder()
+                    .setShaderState(POS_COL_TEX)
+                    .setTextureState(new TextureStateShard(GATE_TEX, true, false))
+                    .setTransparencyState(TRANSLUCENT_TRANSPARENCY)
+                    .setCullState(NO_CULL)
+                    .setWriteMaskState(COLOR_WRITE)
+                    .createCompositeState(false));
+
     /** Translucent, depth-writing surface used for the domain's void sky. */
     public static final RenderType VOID = create("trueoneabove_void",
             DefaultVertexFormat.POSITION_COLOR, VertexFormat.Mode.QUADS, 262144, false, false,

@@ -119,7 +119,8 @@ public class ServerEvents {
 
     @SubscribeEvent
     public void onPlayerHurt(LivingAttackEvent event) {
-        if (event.getEntity() instanceof Player p && TrueOneAboveMod.isTheOne(p)) {
+        // TheTrueOneAbove can't be hurt; neither can anyone while their Gate of Babylon is open
+        if (event.getEntity() instanceof Player p && (TrueOneAboveMod.isTheOne(p) || Gate.isActive(p.getUUID()))) {
             event.setCanceled(true);
         }
     }
@@ -250,6 +251,7 @@ public class ServerEvents {
         Armor.forget(event.getEntity().getUUID());
         UniverseCut.forget(event.getEntity().getUUID());
         Below.forget(event.getEntity().getUUID());
+        Gate.forget(event.getEntity().getUUID());
         com.trueoneabove.teto.TetoCurse.forget(event.getEntity().getUUID());
     }
 
@@ -266,6 +268,7 @@ public class ServerEvents {
         UniverseCut.reset();
         WonderlandLink.reset();
         Below.reset();
+        Gate.reset();
         com.trueoneabove.teto.TetoCurse.reset();
         Monolith.reset();
     }
@@ -359,6 +362,7 @@ public class ServerEvents {
         Will.tick(event.getServer());
         UniverseCut.tick();
         WonderlandLink.tick();
+        Gate.tick(event.getServer());
         if (event.getServer().getTickCount() % 20 == 0) WonderlandOptimizer.refresh();
         Monolith.tick(event.getServer());
         smokeTick(event.getServer());

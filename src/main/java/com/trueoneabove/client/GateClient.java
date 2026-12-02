@@ -1,0 +1,1131 @@
+package com.trueoneabove.client;
+
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.trueoneabove.Armor;
+import com.trueoneabove.Gate;
+import com.trueoneabove.Packets;
+import com.trueoneabove.TOAConfig;
+import com.trueoneabove.TrueOneAboveMod;
+import net.minecraft.Util;
+import net.minecraft.client.Camera;
+import net.minecraft.client.CameraType;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.PostChain;
+import net.minecraft.client.renderer.PostPass;
+import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import net.minecraft.core.BlockPos;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.sounds.SoundEvent;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.util.Mth;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.client.event.ViewportEvent;
+import org.joml.Matrix3f;
+import org.joml.Matrix4f;
+import org.joml.Vector3f;
+
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Map;
+import java.util.Random;
+import java.util.UUID;
+
+/**
+ * The Gate of Babylon, everything you see and hear.
+ *
+ * Thirty seconds, directed like a film for the one who opens it: the world tints gold and the frame goes wide; they
+ * rise into the sky on a pillar of light; the first gate ripples open behind their head, then hundreds more, wave
+ * after wave across the sky; weapons slide out of them and pour onto the opponent in an endless barrage, every
+ * hit a flash, a ring, sparks and dust, the ground slowly bristling with blades; then every gate fires at once,
+ * a colossal gate opens over the opponent, and one sword the size of a tower comes down.
+ *
+ * Everything is sprites from one 1024px sheet (gates, eight weapons, flares, rings, smoke, sparks), drawn with
+ * our own buffers; the caster's view also gets an eleven-shot camera and a film grade (bloom, anamorphic
+ * streaks, grade, vignette, grain). Everyone else nearby sees the Gate from where they stand.
+ */
+public final class GateClient {
+    private GateClient() {}
+
+    // ---------------------------------------------------------------- timeline (ticks from the cast)
+
+    static final int DURATION = Gate.DURATION;
+    static final int RISE_FROM = 24, RISE_TO = 80;
+    static final int OPEN_FROM = 68, OPEN_TO = 200;
+    static final int FIRE_START = Gate.FIRE_START, ALL_AT_ONCE = Gate.ALL_AT_ONCE;
+    static final int FINALE = Gate.FINALE, FINALE_HIT = Gate.FINALE_HIT;
+    static final int CLOSE_FROM = 582;
+    static final double RISE = 22.0D;
+    /** Ticks a weapon takes to slide out of its gate before it flies. */
+    static final int EMERGE = 7;
+    /** Camera cuts (a quick flash of light on each). */
+    private static final int[] CUTS = {80, 150, 215, 280, 345, 410, 470, 520};
+
+    // ---------------------------------------------------------------- the sprite sheet (1024 px)
+
+    private static final float T = 1f / 1024f, C128 = 127f * T;
+
+    private static float frameU(int f) { return ((f & 3) * 128 + 0.5f) * T; }
+    private static float frameV(int f) { return ((f >> 2) * 128 + 0.5f) * T; }
+    private static final float GLOW_U = 512.5f * T, GLOW_V = 0.5f * T, FLARE_U = 640.5f * T, RING_U = 768.5f * T,
+            SMOKE_U = 896.5f * T, SMOKE2_V = 128.5f * T;
+    private static final float SPARK_U0 = 512.5f * T, SPARK_U1 = 543.5f * T, SPARK_V0 = 128.5f * T, SPARK_V1 = 255.5f * T;
+    private static final float EMBER_U0 = 544.5f * T, EMBER_U1 = 575.5f * T, EMBER_V0 = 128.5f * T, EMBER_V1 = 159.5f * T;
+    private static final float WEAPON_V0 = 512.5f * T, WEAPON_V1 = 767.5f * T;
+    private static final float TRAIL_U0 = 0.5f * T, TRAIL_U1 = 31.5f * T, TRAIL_V0 = 768.5f * T, TRAIL_V1 = 1023.5f * T;
+    private static final float BEAM_U0 = 32.5f * T, BEAM_U1 = 95.5f * T, BEAM_V0 = 768.5f * T, BEAM_V1 = 1023.5f * T;
+
+    private static float weaponU0(int i) { return (64 * i + 0.5f) * T; }
+    private static float weaponU1(int i) { return (64 * i + 63.5f) * T; }
+    private static float glowU0(int i) { return (512 + 64 * i + 0.5f) * T; }
+    private static float glowU1(int i) { return (512 + 64 * i + 63.5f) * T; }
+
+    // ---------------------------------------------------------------- state
+
+    static final class Portal {
+        final double x, y, z;
+        final float size, rate;
+        final int open, frame, variant;
+        final boolean big;
+        float acc;
+        boolean opened;
+
+        Portal(double x, double y, double z, float size, int open, float rate, int frame, int variant, boolean big) {
+            this.x = x; this.y = y; this.z = z; this.size = size; this.open = open; this.rate = rate;
+            this.frame = frame; this.variant = variant; this.big = big;
+        }
+    }
+
+    static final class Sword {
+        double sx, sy, sz;
+        float dx, dy, dz, dist, speed, launch, size;
+        int variant;
+        boolean ground;
+    }
+
+    static final class Stuck {
+        final double x, y, z;
+        final float dx, dy, dz, size;
+        final int variant, born, life;
+
+        Stuck(double x, double y, double z, float dx, float dy, float dz, float size, int variant, int born, int life) {
+            this.x = x; this.y = y; this.z = z; this.dx = dx; this.dy = dy; this.dz = dz; this.size = size;
+            this.variant = variant; this.born = born; this.life = life;
+        }
+    }
+
+    static final byte FLASH = 0, RING = 1, GROUND_RING = 2, SMOKE = 3, SPARK = 4, EMBER = 5;
+
+    static final class Bit {
+        double x, y, z;
+        float vx, vy, vz, size, spin;
+        final float born;
+        final int life;
+        final byte kind;
+
+        Bit(byte kind, double x, double y, double z, float vx, float vy, float vz, float size, float born, int life, float spin) {
+            this.kind = kind; this.x = x; this.y = y; this.z = z; this.vx = vx; this.vy = vy; this.vz = vz;
+            this.size = size; this.born = born; this.life = life; this.spin = spin;
+        }
+    }
+
+    static final class G {
+        final UUID caster;
+        final int casterId, start;
+        final long seed;
+        final double ox, oy, oz;
+        final float fx, fz;
+        final boolean local;
+        int targetId, targetTick;
+        double tx, ty, tz, ptx, pty, ptz;
+        final List<Portal> portals = new ArrayList<>();
+        final List<Sword> flying = new ArrayList<>();
+        final ArrayDeque<Stuck> stuck = new ArrayDeque<>();
+        final List<Bit> bits = new ArrayList<>();
+        int end = -1;
+        boolean finaleSet, finaleHit;
+        double gx, gy, gz;
+        float shake, flash;
+        // the caster's own view when it all began (to cut away from and back to)
+        Vec3 startEye, startLook;
+        float startFov = 70f;
+
+        G(UUID caster, int casterId, int start, long seed, double ox, double oy, double oz, float fx, float fz, boolean local) {
+            this.caster = caster; this.casterId = casterId; this.start = start; this.seed = seed;
+            this.ox = ox; this.oy = oy; this.oz = oz; this.fx = fx; this.fz = fz; this.local = local;
+        }
+    }
+
+    private static final Map<UUID, G> GATES = new HashMap<>();
+    private static G localGate;
+    private static CameraType savedCamera;
+    private static PostChain film;
+    private static boolean filmBroken;
+    private static int filmW, filmH;
+
+    public static boolean active() { return !GATES.isEmpty(); }
+
+    public static boolean localActive() { return localGate != null; }
+
+    private static int q() { return Mth.clamp(Fx.q, 0, 2); }
+
+    private static int capFlying() { return q() == 2 ? 1600 : q() == 1 ? 800 : 350; }
+    private static int capStuck() { return q() == 2 ? 520 : q() == 1 ? 260 : 120; }
+    private static int capBits() { return q() == 2 ? 3200 : q() == 1 ? 1600 : 600; }
+    private static int portalCount() { return q() == 2 ? 420 : q() == 1 ? 260 : 140; }
+
+    // ---------------------------------------------------------------- packets
+
+    public static void onStart(Packets.GateStart m) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.level == null || mc.player == null) return;
+        if (mc.player.position().distanceToSqr(m.x, m.y, m.z) > 320.0 * 320.0) return;
+        G old = GATES.remove(m.caster);
+        if (old != null && old == localGate) endLocal(old);
+        boolean local = mc.player.getUUID().equals(m.caster);
+        float yaw = (float) Math.toRadians(m.yaw);
+        G g = new G(m.caster, m.casterId, ClientState.tick, m.seed, m.x, m.y, m.z, -Mth.sin(yaw), Mth.cos(yaw), local);
+        g.targetId = m.targetId;
+        g.tx = g.ptx = m.ax; g.ty = g.pty = m.ay; g.tz = g.ptz = m.az;
+        g.targetTick = ClientState.tick;
+        buildPortals(g);
+        GATES.put(m.caster, g);
+        play(SoundEvents.BELL_RESONATE, m.x, m.y + 2, m.z, 1.6f, 0.6f);
+        play(SoundEvents.BEACON_ACTIVATE, m.x, m.y + 2, m.z, 1.2f, 1.4f);
+        if (local) beginLocal(g, mc);
+    }
+
+    public static void onTarget(Packets.GateTarget m) {
+        G g = GATES.get(m.caster);
+        if (g == null) return;
+        Vec3 now = targetNow(g, 0f);
+        g.ptx = now.x; g.pty = now.y; g.ptz = now.z;
+        g.tx = m.x; g.ty = m.y; g.tz = m.z;
+        g.targetId = m.targetId;
+        g.targetTick = ClientState.tick;
+    }
+
+    public static void onEnd(UUID caster) {
+        G g = GATES.get(caster);
+        if (g == null || g.end >= 0) return;
+        g.end = ClientState.tick;
+        if (g == localGate) endLocal(g);
+    }
+
+    public static void clear() {
+        if (localGate != null) endLocal(localGate);
+        GATES.clear();
+    }
+
+    // ---------------------------------------------------------------- the sky of gates
+
+    private static void buildPortals(G g) {
+        Random r = new Random(g.seed);
+        double hx = g.ox, hy = g.oy + RISE + 1.6D, hz = g.oz;
+        double rx = -g.fz, rz = g.fx;
+        // the first gate: right behind the caster's head
+        g.portals.add(new Portal(hx - g.fx * 2.6D, hy + 1.6D, hz - g.fz * 2.6D, 2.1f, 52, 0.6f, r.nextInt(16), 5, true));
+        int n = portalCount();
+        for (int i = 1; i < n; i++) {
+            double ang = (r.nextDouble() * 2.0D - 1.0D) * Math.toRadians(105.0D);
+            double elev = Math.toRadians(-8.0D + r.nextDouble() * 68.0D);
+            double dist = 6.0D + Math.pow(r.nextDouble(), 0.75D) * 36.0D;
+            double bx = -g.fx * Math.cos(ang) + rx * Math.sin(ang), bz = -g.fz * Math.cos(ang) + rz * Math.sin(ang);
+            double ce = Math.cos(elev), se = Math.sin(elev);
+            boolean big = r.nextFloat() < 0.05f;
+            float size = big ? 3.0f + r.nextFloat() * 1.6f : 0.7f + (float) Math.pow(r.nextDouble(), 2.0D) * 1.5f;
+            // they open in waves spreading out from the caster
+            int open = OPEN_FROM + (int) ((dist / 42.0D) * 0.65D * (OPEN_TO - OPEN_FROM)
+                    + Math.abs(ang) / 1.83D * 0.35D * (OPEN_TO - OPEN_FROM)) + r.nextInt(10);
+            g.portals.add(new Portal(hx + bx * ce * dist, hy + 2.0D + se * dist, hz + bz * ce * dist, size,
+                    Math.min(open, OPEN_TO + 20), 0.6f + r.nextFloat() * 0.8f, r.nextInt(16), r.nextInt(8), big));
+        }
+    }
+
+    // ---------------------------------------------------------------- where things are
+
+    private static Vec3 targetNow(G g, float pt) {
+        Minecraft mc = Minecraft.getInstance();
+        Entity te = g.targetId >= 0 && mc.level != null ? mc.level.getEntity(g.targetId) : null;
+        if (te != null && te.isAlive()) {
+            Vec3 p = te.getPosition(pt);
+            return new Vec3(p.x, p.y + te.getBbHeight() * 0.55D, p.z);
+        }
+        float k = Fx.clamp01((ClientState.tick - g.targetTick + pt) / 5f);
+        return new Vec3(Mth.lerp(k, g.ptx, g.tx), Mth.lerp(k, g.pty, g.ty), Mth.lerp(k, g.ptz, g.tz));
+    }
+
+    private static Vec3 casterEye(G g, float pt) {
+        Minecraft mc = Minecraft.getInstance();
+        Entity e = mc.level == null ? null : mc.level.getEntity(g.casterId);
+        if (e != null) return e.getPosition(pt).add(0.0D, 1.55D, 0.0D);
+        return new Vec3(g.ox, g.oy + RISE + 1.55D, g.oz);
+    }
+
+    private static double groundAt(double x, double z, double fallback) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.level == null) return fallback;
+        int h = mc.level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, Mth.floor(x), Mth.floor(z));
+        return h > mc.level.getMinBuildHeight() + 1 ? h : fallback;
+    }
+
+    // ---------------------------------------------------------------- sound
+
+    private static void play(SoundEvent e, double x, double y, double z, float vol, float pitch) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.level == null) return;
+        mc.getSoundManager().play(new SimpleSoundInstance(e, SoundSource.PLAYERS, vol, pitch, mc.level.random, x, y, z));
+    }
+
+    // ---------------------------------------------------------------- the simulation (20 times a second)
+
+    public static void tick(Minecraft mc) {
+        tickAlt(mc);
+        if (GATES.isEmpty() || mc.level == null) return;
+        int now = ClientState.tick;
+        RandomSource rnd = mc.level.random;
+        Iterator<G> it = GATES.values().iterator();
+        while (it.hasNext()) {
+            G g = it.next();
+            int age = now - g.start;
+            if (age > DURATION + 50 || (g.end >= 0 && now - g.end > 50)) {
+                if (g == localGate) endLocal(g);
+                it.remove();
+                continue;
+            }
+            if (g == localGate && (age >= DURATION || g.end >= 0)) endLocal(g);
+            simulate(g, age, rnd);
+            if (g == localGate) controlLocal(g, age, mc);
+        }
+    }
+
+    private static void add(G g, Bit b) {
+        if (g.bits.size() < capBits()) g.bits.add(b);
+    }
+
+    private static void simulate(G g, int age, RandomSource rnd) {
+        g.shake *= 0.86f;
+        g.flash *= 0.78f;
+        if (g.local) for (int c : CUTS) if (age == c) g.flash = Math.max(g.flash, 0.3f);
+        boolean open = g.end < 0;
+        Vec3 tgt = targetNow(g, 1f);
+        double groundT = groundAt(tgt.x, tgt.z, tgt.y - 1.0D);
+        boolean grounded = tgt.y - groundT < 3.0D;
+
+        // gates opening (each one rings)
+        int chimes = 0;
+        for (Portal p : g.portals) {
+            if (p.opened || age < p.open || !open) continue;
+            p.opened = true;
+            if (chimes++ < 2) play(p.big ? SoundEvents.BELL_RESONATE : SoundEvents.AMETHYST_BLOCK_CHIME, p.x, p.y, p.z,
+                    p.big ? 1.2f : 0.7f, p.big ? 1.3f : 0.6f + rnd.nextFloat() * 0.8f);
+        }
+
+        // the barrage
+        if (open && age >= FIRE_START && age < FINALE) {
+            float rate = age >= ALL_AT_ONCE ? 0.33f : 0.035f + 0.075f * Fx.smooth((age - FIRE_START) / 140f);
+            if (age == ALL_AT_ONCE) for (Portal p : g.portals) p.acc += 1f;
+            int cap = capFlying(), throwsHeard = 0;
+            for (Portal p : g.portals) {
+                if (!p.opened || age < p.open + 14) continue;
+                p.acc += rate * p.rate;
+                while (p.acc >= 1f) {
+                    p.acc -= 1f;
+                    if (g.flying.size() >= cap) continue;
+                    launch(g, p, age, rnd, tgt, grounded, groundT);
+                    if (throwsHeard++ < 3) play(SoundEvents.TRIDENT_THROW, p.x, p.y, p.z, 0.45f, 1.2f + rnd.nextFloat() * 0.7f);
+                }
+            }
+        }
+
+        // weapons landing
+        int hitsHeard = 0;
+        Iterator<Sword> si = g.flying.iterator();
+        while (si.hasNext()) {
+            Sword s = si.next();
+            if (age < s.launch + s.dist / s.speed) continue;
+            si.remove();
+            impact(g, s, age, rnd, hitsHeard++ < 3);
+        }
+
+        // blades in the ground glow, then fade into motes of light
+        while (!g.stuck.isEmpty()) {
+            Stuck s = g.stuck.peekFirst();
+            if (g.stuck.size() <= capStuck() && age - s.born <= s.life) break;
+            g.stuck.pollFirst();
+            for (int i = 0; i < 3; i++) {
+                float f = rnd.nextFloat() * 2.4f * s.size;
+                add(g, new Bit(EMBER, s.x - s.dx * f, s.y - s.dy * f, s.z - s.dz * f,
+                        (rnd.nextFloat() - 0.5f) * 0.03f, 0.03f + rnd.nextFloat() * 0.04f, (rnd.nextFloat() - 0.5f) * 0.03f,
+                        0.35f, age, 20 + rnd.nextInt(20), 0f));
+            }
+        }
+
+        // light and sparks
+        Iterator<Bit> bi = g.bits.iterator();
+        while (bi.hasNext()) {
+            Bit b = bi.next();
+            if (age - b.born > b.life) { bi.remove(); continue; }
+            b.x += b.vx; b.y += b.vy; b.z += b.vz;
+            switch (b.kind) {
+                case SPARK -> { b.vx *= 0.93f; b.vz *= 0.93f; b.vy = b.vy * 0.95f - 0.045f; }
+                case SMOKE -> { b.vx *= 0.95f; b.vz *= 0.95f; b.vy = b.vy * 0.95f + 0.004f; }
+                case EMBER -> { b.vx *= 0.97f; b.vz *= 0.97f; b.vy = b.vy * 0.97f + 0.006f; }
+                default -> { }
+            }
+        }
+
+        // golden motes rising around the caster
+        if (open && age < CLOSE_FROM) {
+            Vec3 c = casterEye(g, 1f);
+            int n = q() == 0 ? 1 : 2;
+            for (int i = 0; i < n; i++) {
+                double a = rnd.nextDouble() * Math.PI * 2.0D, rr = 0.6D + rnd.nextDouble() * 1.4D;
+                add(g, new Bit(EMBER, c.x + Math.cos(a) * rr, c.y - 1.6D + rnd.nextDouble() * 2.0D, c.z + Math.sin(a) * rr,
+                        0f, 0.03f + rnd.nextFloat() * 0.03f, 0f, 0.28f, age, 30 + rnd.nextInt(20), 0f));
+            }
+        }
+
+        // the finale: a colossal gate over the opponent, one sword the size of a tower
+        if (!g.finaleSet && age >= FINALE - 12) {
+            g.finaleSet = true;
+            g.gx = tgt.x;
+            g.gz = tgt.z;
+            g.gy = grounded ? groundT : tgt.y - 1.0D;
+            play(SoundEvents.END_PORTAL_SPAWN, g.gx, g.gy + 40.0D, g.gz, 2.0f, 0.6f);
+            play(SoundEvents.BELL_RESONATE, g.gx, g.gy + 40.0D, g.gz, 2.0f, 0.45f);
+        }
+        if (!g.finaleHit && age >= FINALE_HIT && g.finaleSet) {
+            g.finaleHit = true;
+            megaImpact(g, age, rnd);
+        }
+        if (age == ALL_AT_ONCE) {
+            Vec3 c = casterEye(g, 1f);
+            play(SoundEvents.BELL_RESONATE, c.x, c.y, c.z, 2.0f, 0.5f);
+            play(SoundEvents.WARDEN_SONIC_BOOM, c.x, c.y, c.z, 0.7f, 1.6f);
+        }
+        if (age == RISE_FROM) {
+            play(SoundEvents.BEACON_POWER_SELECT, g.ox, g.oy + 1, g.oz, 1.4f, 0.7f);
+            add(g, new Bit(GROUND_RING, g.ox, g.oy + 0.1D, g.oz, 0f, 0f, 0f, 7f, age, 22, 0f));
+        }
+        if (age == CLOSE_FROM) {
+            Vec3 c = casterEye(g, 1f);
+            play(SoundEvents.BEACON_DEACTIVATE, c.x, c.y, c.z, 1.6f, 1.4f);
+        }
+    }
+
+    private static void launch(G g, Portal p, int age, RandomSource rnd, Vec3 tgt, boolean grounded, double groundT) {
+        Sword s = new Sword();
+        s.sx = p.x; s.sy = p.y; s.sz = p.z;
+        double spread = 0.3D + 2.6D * Math.pow(rnd.nextDouble(), 0.8D), a = rnd.nextDouble() * Math.PI * 2.0D;
+        double ex = tgt.x + Math.cos(a) * spread, ez = tgt.z + Math.sin(a) * spread, ey;
+        s.ground = grounded && rnd.nextFloat() < 0.65f;
+        if (s.ground) ey = groundAt(ex, ez, groundT) + 0.05D;
+        else ey = tgt.y + (rnd.nextDouble() - 0.5D) * 1.2D;
+        double dx = ex - s.sx, dy = ey - s.sy, dz = ez - s.sz;
+        double d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+        if (d < 1.0D) return;
+        s.dx = (float) (dx / d); s.dy = (float) (dy / d); s.dz = (float) (dz / d);
+        s.dist = (float) d;
+        s.speed = 2.4f + rnd.nextFloat() * 1.8f;
+        s.launch = age + EMERGE;
+        s.size = (p.big ? 1.6f : 0.75f) + rnd.nextFloat() * 0.5f;
+        s.variant = rnd.nextBoolean() ? p.variant : rnd.nextInt(8);
+        g.flying.add(s);
+    }
+
+    private static void impact(G g, Sword s, int age, RandomSource rnd, boolean heard) {
+        double ex = s.sx + s.dx * s.dist, ey = s.sy + s.dy * s.dist, ez = s.sz + s.dz * s.dist;
+        add(g, new Bit(FLASH, ex, ey, ez, 0f, 0f, 0f, 1.4f * s.size, age, 5, 0f));
+        if (rnd.nextFloat() < 0.5f) add(g, new Bit(RING, ex, ey, ez, 0f, 0f, 0f, 3.2f * s.size, age, 9, 0f));
+        if (s.ground) {
+            int dust = rnd.nextFloat() < 0.6f ? 2 : 1;
+            for (int i = 0; i < dust; i++) {
+                add(g, new Bit(SMOKE, ex, ey + 0.3D, ez, (rnd.nextFloat() - 0.5f) * 0.08f, 0.02f + rnd.nextFloat() * 0.02f,
+                        (rnd.nextFloat() - 0.5f) * 0.08f, 1.3f + rnd.nextFloat() * 1.2f, age, 26 + rnd.nextInt(24),
+                        (rnd.nextFloat() - 0.5f) * 0.2f));
+            }
+        }
+        int sparks = 3 + rnd.nextInt(3);
+        for (int i = 0; i < sparks; i++) {
+            double a = rnd.nextDouble() * Math.PI * 2.0D;
+            float up = 0.2f + rnd.nextFloat() * 0.5f, out = 0.15f + rnd.nextFloat() * 0.35f;
+            add(g, new Bit(SPARK, ex, ey + 0.1D, ez, (float) Math.cos(a) * out, up, (float) Math.sin(a) * out,
+                    0.5f + rnd.nextFloat() * 0.4f, age, 8 + rnd.nextInt(8), 0f));
+        }
+        if (s.ground) {
+            float l = 2.6f * s.size;
+            g.stuck.addLast(new Stuck(ex, ey, ez, s.dx, s.dy, s.dz, s.size, s.variant, age, 70 + rnd.nextInt(50)));
+            if (l > 0f && heard) play(SoundEvents.TRIDENT_HIT_GROUND, ex, ey, ez, 0.8f, 0.7f + rnd.nextFloat() * 0.6f);
+        } else if (heard) {
+            play(SoundEvents.TRIDENT_HIT, ex, ey, ez, 0.8f, 0.7f + rnd.nextFloat() * 0.6f);
+        }
+        if (g.local) g.shake = Math.min(1.4f, g.shake + 0.03f);
+    }
+
+    private static void megaImpact(G g, int age, RandomSource rnd) {
+        double x = g.gx, y = g.gy + 0.2D, z = g.gz;
+        add(g, new Bit(FLASH, x, y + 3.0D, z, 0f, 0f, 0f, 46f, age, 16, 0f));
+        add(g, new Bit(RING, x, y + 3.0D, z, 0f, 0f, 0f, 34f, age, 18, 0f));
+        add(g, new Bit(GROUND_RING, x, y, z, 0f, 0f, 0f, 48f, age, 30, 0f));
+        add(g, new Bit(GROUND_RING, x, y + 0.1D, z, 0f, 0f, 0f, 26f, age, 20, 0f));
+        int puffs = q() == 0 ? 18 : 42;
+        for (int i = 0; i < puffs; i++) {
+            double a = i * Math.PI * 2.0D / puffs + rnd.nextDouble() * 0.2D;
+            float sp = 0.45f + rnd.nextFloat() * 0.5f;
+            add(g, new Bit(SMOKE, x + Math.cos(a) * 2.0D, y + 0.6D, z + Math.sin(a) * 2.0D,
+                    (float) Math.cos(a) * sp, 0.03f + rnd.nextFloat() * 0.05f, (float) Math.sin(a) * sp,
+                    4.0f + rnd.nextFloat() * 3.5f, age, 60 + rnd.nextInt(40), (rnd.nextFloat() - 0.5f) * 0.1f));
+        }
+        int sparks = q() == 0 ? 40 : 110;
+        for (int i = 0; i < sparks; i++) {
+            double a = rnd.nextDouble() * Math.PI * 2.0D;
+            float up = 0.5f + rnd.nextFloat() * 1.3f, out = 0.5f + rnd.nextFloat() * 1.2f;
+            add(g, new Bit(SPARK, x, y + 1.0D, z, (float) Math.cos(a) * out, up, (float) Math.sin(a) * out,
+                    1.2f + rnd.nextFloat() * 1.2f, age, 16 + rnd.nextInt(16), 0f));
+        }
+        for (int i = 0; i < 50; i++) {
+            add(g, new Bit(EMBER, x + (rnd.nextDouble() - 0.5D) * 12.0D, y + rnd.nextDouble() * 6.0D, z + (rnd.nextDouble() - 0.5D) * 12.0D,
+                    (rnd.nextFloat() - 0.5f) * 0.1f, 0.05f + rnd.nextFloat() * 0.1f, (rnd.nextFloat() - 0.5f) * 0.1f,
+                    0.6f, age, 40 + rnd.nextInt(40), 0f));
+        }
+        play(SoundEvents.GENERIC_EXPLODE, x, y, z, 3.0f, 0.6f);
+        play(SoundEvents.LIGHTNING_BOLT_THUNDER, x, y, z, 2.5f, 0.8f);
+        play(SoundEvents.WARDEN_SONIC_BOOM, x, y, z, 2.0f, 0.6f);
+        if (g.local) { g.flash = 1.0f; g.shake = 2.4f; }
+    }
+
+    // ---------------------------------------------------------------- the caster: rise, hover, face the opponent
+
+    private static void beginLocal(G g, Minecraft mc) {
+        localGate = g;
+        LocalPlayer p = mc.player;
+        g.startEye = p.getEyePosition();
+        g.startLook = p.getLookAngle();
+        g.startFov = mc.options.fov().get().floatValue();
+        if (TOAConfig.GATE_CAMERA.get()) {
+            savedCamera = mc.options.getCameraType();
+            mc.options.setCameraType(CameraType.THIRD_PERSON_BACK);
+        }
+        openFilm(mc);
+    }
+
+    private static void endLocal(G g) {
+        if (localGate != g) return;
+        localGate = null;
+        Minecraft mc = Minecraft.getInstance();
+        if (savedCamera != null) {
+            mc.options.setCameraType(savedCamera);
+            savedCamera = null;
+        }
+        if (mc.player != null) mc.player.setNoGravity(false);
+        closeFilm();
+    }
+
+    private static void controlLocal(G g, int age, Minecraft mc) {
+        LocalPlayer p = mc.player;
+        if (p == null) return;
+        double rise = RISE * Fx.smoother(Fx.clamp01((age - RISE_FROM) / (float) (RISE_TO - RISE_FROM)));
+        double bob = age > RISE_TO ? Math.sin((age - RISE_TO) * 0.07D) * 0.25D : 0.0D;
+        double dx = Mth.clamp(g.ox - p.getX(), -1.2D, 1.2D), dy = Mth.clamp(g.oy + rise + bob - p.getY(), -1.2D, 1.2D),
+                dz = Mth.clamp(g.oz - p.getZ(), -1.2D, 1.2D);
+        p.setNoGravity(true);
+        p.fallDistance = 0.0F;
+        p.setDeltaMovement(dx, dy, dz);
+        face(p, g, 1f);
+    }
+
+    /** Turns the caster to face the opponent (body, head and view). */
+    private static void face(Player p, G g, float pt) {
+        Vec3 eye = p.getEyePosition(pt), t = targetNow(g, pt);
+        double dx = t.x - eye.x, dy = t.y - eye.y, dz = t.z - eye.z;
+        double h = Math.sqrt(dx * dx + dz * dz);
+        if (h < 1.0E-3D && Math.abs(dy) < 1.0E-3D) return;
+        float yaw = (float) Math.toDegrees(Math.atan2(-dx, dz));
+        float pitch = (float) Math.toDegrees(-Math.atan2(dy, h));
+        p.setYRot(yaw); p.yRotO = yaw;
+        p.setXRot(pitch); p.xRotO = pitch;
+        p.setYHeadRot(yaw); p.yHeadRotO = yaw;
+        p.yBodyRot = yaw; p.yBodyRotO = yaw;
+    }
+
+    /** How far into its pose a player opening a Gate is (0..1), for the TheTrueOneAbove pose. */
+    public static float pose(Player p, float pt) {
+        for (G g : GATES.values()) {
+            if (g.casterId != p.getId()) continue;
+            float age = ClientState.tick - g.start + pt;
+            float out = g.end >= 0 ? Fx.smooth((ClientState.tick - g.end + pt) / 10f) : Fx.smooth((age - (DURATION - 12f)) / 12f);
+            return Fx.spring((age - 16f) / 20f) * (1f - out);
+        }
+        return 0f;
+    }
+
+    // ---------------------------------------------------------------- triple Alt
+
+    private static int altCount;
+    private static long altFirst, altLast;
+    private static boolean menuPending;
+
+    /**
+     * Alt was pressed. In Atlas armor, three presses in a second open the Gate; a single press still opens the mod
+     * menu, a moment later (to see whether more presses come). Returns true to open the menu right away.
+     */
+    public static boolean onAlt(Minecraft mc) {
+        if (localGate != null) return false;
+        if (mc.player == null || Armor.atlasPieces(mc.player) <= 0) return true;
+        long now = Util.getMillis();
+        if (now - altFirst > 1000L) { altFirst = now; altCount = 0; }
+        altCount++;
+        altLast = now;
+        if (altCount >= 3) {
+            altCount = 0;
+            altFirst = 0L;
+            menuPending = false;
+            TrueOneAboveMod.PACKET_HANDLER.sendToServer(new Packets.GateCast());
+        } else {
+            menuPending = true;
+        }
+        return false;
+    }
+
+    private static void tickAlt(Minecraft mc) {
+        if (!menuPending || Util.getMillis() - altLast < 420L) return;
+        menuPending = false;
+        altCount = 0;
+        if (mc.screen == null && mc.player != null && localGate == null) mc.setScreen(new ModMenuScreen());
+    }
+
+    // ---------------------------------------------------------------- drawing
+
+    private static float rx, ry, rz, ux, uy, uz, lx, ly, lz;
+
+    /** A quad centred on (cx, cy, cz) spanning ±a and ±b; b points at the top of the sprite. */
+    private static void quad(VertexConsumer vc, Matrix4f m, float cx, float cy, float cz,
+                             float ax, float ay, float az, float bx, float by, float bz,
+                             float u0, float v0, float u1, float v1, float r, float g, float b, float a) {
+        vc.vertex(m, cx - ax - bx, cy - ay - by, cz - az - bz).color(r, g, b, a).uv(u0, v1).endVertex();
+        vc.vertex(m, cx + ax - bx, cy + ay - by, cz + az - bz).color(r, g, b, a).uv(u1, v1).endVertex();
+        vc.vertex(m, cx + ax + bx, cy + ay + by, cz + az + bz).color(r, g, b, a).uv(u1, v0).endVertex();
+        vc.vertex(m, cx - ax + bx, cy - ay + by, cz - az + bz).color(r, g, b, a).uv(u0, v0).endVertex();
+    }
+
+    private static void billboard(VertexConsumer vc, Matrix4f m, float cx, float cy, float cz, float s,
+                                  float u0, float v0, float u1, float v1, float r, float g, float b, float a) {
+        quad(vc, m, cx, cy, cz, rx * s, ry * s, rz * s, ux * s, uy * s, uz * s, u0, v0, u1, v1, r, g, b, a);
+    }
+
+    private static void bladeVertex(VertexConsumer vc, Matrix4f m, Matrix3f nm, float x, float y, float z,
+                                    float u, float v, float nx, float ny, float nz) {
+        vc.vertex(m, x, y, z).color(1f, 1f, 1f, 1f).uv(u, v).overlayCoords(OverlayTexture.NO_OVERLAY)
+                .uv2(Fx.FULL_BRIGHT).normal(nm, nx, ny, nz).endVertex();
+    }
+
+    /**
+     * One weapon, tip along (dx, dy, dz), centred on (cx, cy, cz) relative to the camera: the blade itself (lit,
+     * cut out), its golden aura, and a streak of light behind it when it flies.
+     */
+    private static void weapon(VertexConsumer blade, VertexConsumer add, Matrix4f m, Matrix3f nm,
+                               float cx, float cy, float cz, float dx, float dy, float dz, float len, int variant,
+                               float glow, float trail) {
+        float w = len * 0.25f;
+        // across the blade, facing the camera (the camera sits at the origin here)
+        float sx = dy * -cz - dz * -cy, sy = dz * -cx - dx * -cz, sz = dx * -cy - dy * -cx;
+        float sl = Mth.sqrt(sx * sx + sy * sy + sz * sz);
+        if (sl < 1.0E-4f) { sx = rx; sy = ry; sz = rz; } else { sx /= sl; sy /= sl; sz /= sl; }
+        float hx = dx * len * 0.5f, hy = dy * len * 0.5f, hz = dz * len * 0.5f;
+        float wx = sx * w * 0.5f, wy = sy * w * 0.5f, wz = sz * w * 0.5f;
+        // facing the camera
+        float nx = sy * dz - sz * dy, ny = sz * dx - sx * dz, nz = sx * dy - sy * dx;
+        if (nx * -cx + ny * -cy + nz * -cz < 0f) { nx = -nx; ny = -ny; nz = -nz; }
+        float u0 = weaponU0(variant), u1 = weaponU1(variant);
+        bladeVertex(blade, m, nm, cx - hx - wx, cy - hy - wy, cz - hz - wz, u0, WEAPON_V1, nx, ny, nz);
+        bladeVertex(blade, m, nm, cx - hx + wx, cy - hy + wy, cz - hz + wz, u1, WEAPON_V1, nx, ny, nz);
+        bladeVertex(blade, m, nm, cx + hx + wx, cy + hy + wy, cz + hz + wz, u1, WEAPON_V0, nx, ny, nz);
+        bladeVertex(blade, m, nm, cx + hx - wx, cy + hy - wy, cz + hz - wz, u0, WEAPON_V0, nx, ny, nz);
+        if (glow > 0.01f) {
+            quad(add, m, cx, cy, cz, wx * 1.6f, wy * 1.6f, wz * 1.6f, hx * 1.12f, hy * 1.12f, hz * 1.12f,
+                    glowU0(variant), WEAPON_V0, glowU1(variant), WEAPON_V1, 1f, 0.78f, 0.36f, glow);
+        }
+        if (trail > 0.05f) {
+            float bx = cx - hx - dx * trail * 0.5f, by = cy - hy - dy * trail * 0.5f, bz = cz - hz - dz * trail * 0.5f;
+            quad(add, m, bx, by, bz, wx * 0.9f, wy * 0.9f, wz * 0.9f, dx * trail * 0.5f, dy * trail * 0.5f, dz * trail * 0.5f,
+                    TRAIL_U0, TRAIL_V0, TRAIL_U1, TRAIL_V1, 1f, 0.86f, 0.55f, 0.75f);
+        }
+    }
+
+    public static void render(PoseStack ps, MultiBufferSource.BufferSource buf, Camera cam, float pt) {
+        if (GATES.isEmpty()) return;
+        Vector3f lk = cam.getLookVector(), lf = cam.getLeftVector(), up = cam.getUpVector();
+        rx = -lf.x(); ry = -lf.y(); rz = -lf.z();
+        ux = up.x(); uy = up.y(); uz = up.z();
+        lx = lk.x(); ly = lk.y(); lz = lk.z();
+        Vec3 c = cam.getPosition();
+        Matrix4f m = ps.last().pose();
+        Matrix3f nm = ps.last().normal();
+        VertexConsumer add = buf.getBuffer(FxRenderTypes.GATE_ADD);
+        VertexConsumer blade = buf.getBuffer(FxRenderTypes.GATE_BLADE);
+        VertexConsumer smoke = buf.getBuffer(FxRenderTypes.GATE_SMOKE);
+        for (G g : GATES.values()) draw(g, m, nm, add, blade, smoke, c, pt);
+    }
+
+    private static void draw(G g, Matrix4f m, Matrix3f nm, VertexConsumer add, VertexConsumer blade, VertexConsumer smoke,
+                             Vec3 c, float pt) {
+        float age = ClientState.tick - g.start + pt;
+        float closing = g.end >= 0 ? Fx.smooth((ClientState.tick - g.end + pt) / 24f) : Fx.smooth((age - CLOSE_FROM) / 16f);
+        float alive = 1f - Fx.easeInCubic(closing);
+        Vec3 tgt = targetNow(g, pt);
+
+        // 1. the pillar of light the caster rises on
+        if (age < 130f) {
+            float k = Fx.smooth((age - 10f) / 12f) * (1f - Fx.smooth((age - 92f) / 36f));
+            if (k > 0.01f) {
+                float bx = (float) (g.ox - c.x), by = (float) (g.oy - c.y), bz = (float) (g.oz - c.z);
+                float h = 34f;
+                // a vertical beam that always faces you: across = up x (to camera)
+                float ax = -bz, az = bx, al = Mth.sqrt(ax * ax + az * az);
+                if (al > 1.0E-4f) { ax /= al; az /= al; } else { ax = 1f; az = 0f; }
+                float wpx = 1.9f * k;
+                quad(add, m, bx, by + h * 0.5f, bz, ax * wpx * 2.4f, 0f, az * wpx * 2.4f, 0f, h * 0.5f, 0f,
+                        BEAM_U0, BEAM_V0, BEAM_U1, BEAM_V1, 1f, 0.72f, 0.3f, 0.35f * k);
+                quad(add, m, bx, by + h * 0.5f, bz, ax * wpx, 0f, az * wpx, 0f, h * 0.5f, 0f,
+                        BEAM_U0, BEAM_V0, BEAM_U1, BEAM_V1, 1f, 0.95f, 0.8f, 0.9f * k);
+            }
+        }
+
+        // 2. a soft golden aura around the caster
+        Vec3 ce = casterEye(g, pt);
+        float cpx = (float) (ce.x - c.x), cpy = (float) (ce.y - 0.6D - c.y), cpz = (float) (ce.z - c.z);
+        billboard(add, m, cpx, cpy, cpz, 2.6f * alive, GLOW_U, GLOW_V, GLOW_U + C128, GLOW_V + C128, 1f, 0.75f, 0.3f, 0.3f * alive);
+
+        // 3. the gates
+        for (Portal p : g.portals) {
+            float o = age - p.open;
+            if (o < 0f) continue;
+            float k = Fx.easeOutBack(Fx.clamp01(o / 12f)) * alive;
+            if (k < 0.01f) continue;
+            float px = (float) (p.x - c.x), py = (float) (p.y - c.y), pz = (float) (p.z - c.z);
+            if (px * lx + py * ly + pz * lz < -p.size * 4f) continue;
+            double nx = tgt.x - p.x, ny = tgt.y - p.y, nz = tgt.z - p.z;
+            double nl = Math.sqrt(nx * nx + ny * ny + nz * nz) + 1.0E-6D;
+            nx /= nl; ny /= nl; nz /= nl;
+            // the gate faces the opponent: a = n x up, b = a x n
+            float ax = (float) -nz, az = (float) nx, al = Mth.sqrt(ax * ax + az * az);
+            if (al < 1.0E-4f) { ax = 1f; az = 0f; } else { ax /= al; az /= al; }
+            float bx = (float) (0f * nz - az * ny), by = (float) (az * nx - ax * nz), bz = (float) (ax * ny - 0f * nx);
+            float s = p.size * k;
+            int fr = ((int) (age * 0.6f) + p.frame) & 15;
+            quad(add, m, px, py, pz, ax * s, 0f, az * s, bx * s, by * s, bz * s,
+                    frameU(fr), frameV(fr), frameU(fr) + C128, frameV(fr) + C128, 1f, 0.93f, 0.78f, 0.95f);
+            float d2 = px * px + py * py + pz * pz;
+            if (d2 < 160f * 160f) {
+                billboard(add, m, px, py, pz, s * 2.3f, GLOW_U, GLOW_V, GLOW_U + C128, GLOW_V + C128, 1f, 0.6f, 0.18f, 0.2f);
+            }
+            if (o < 10f) {
+                float f = 1f - o / 10f;
+                billboard(add, m, px, py, pz, s * 3.4f * f + 0.4f, FLARE_U, GLOW_V, FLARE_U + C128, GLOW_V + C128, 1f, 0.95f, 0.8f, f);
+            }
+        }
+
+        // 4. weapons sliding out of their gates, then flying
+        for (Sword s : g.flying) {
+            float since = age - s.launch;
+            float len = 2.6f * s.size, tip, glow;
+            if (since < 0f) {
+                float e = Fx.clamp01((since + EMERGE) / EMERGE);
+                if (e <= 0f) continue;
+                tip = len * 0.62f * Fx.smooth(e);
+                glow = 0.55f * e * alive;
+                if (e < 0.35f) continue;
+            } else {
+                tip = len * 0.62f + s.speed * since;
+                if (tip - len > s.dist) continue;
+                glow = 0.55f;
+            }
+            float cx = (float) (s.sx + s.dx * (tip - len * 0.5f) - c.x), cy = (float) (s.sy + s.dy * (tip - len * 0.5f) - c.y),
+                    cz = (float) (s.sz + s.dz * (tip - len * 0.5f) - c.z);
+            if (cx * lx + cy * ly + cz * lz < -len) continue;
+            float trail = since > 0f ? Math.min(since * s.speed, 7f * s.size) : 0f;
+            weapon(blade, add, m, nm, cx, cy, cz, s.dx, s.dy, s.dz, len, s.variant, glow, trail);
+        }
+
+        // 5. the ground, bristling with blades
+        for (Stuck s : g.stuck) {
+            float since = age - s.born;
+            float f = 1f - Fx.smooth((since - (s.life - 14f)) / 14f);
+            if (f < 0.05f) continue;
+            float len = 2.6f * s.size * (0.55f + 0.45f * f);
+            float tipOff = len * 0.32f;
+            float cx = (float) (s.x + s.dx * (tipOff - len * 0.5f) - c.x), cy = (float) (s.y + s.dy * (tipOff - len * 0.5f) - c.y),
+                    cz = (float) (s.z + s.dz * (tipOff - len * 0.5f) - c.z);
+            if (cx * lx + cy * ly + cz * lz < -len) continue;
+            float pulse = 0.18f + 0.1f * Mth.sin(age * 0.2f + s.born);
+            weapon(blade, add, m, nm, cx, cy, cz, s.dx, s.dy, s.dz, len, s.variant, pulse * f * alive, 0f);
+        }
+
+        // 6. the colossal gate and the sword the size of a tower
+        if (g.finaleSet) {
+            float fo = age - (FINALE - 12);
+            float gk = Fx.easeOutBack(Fx.clamp01(fo / 16f)) * alive;
+            float gx = (float) (g.gx - c.x), gy = (float) (g.gy + 46.0D - c.y), gz = (float) (g.gz - c.z);
+            if (gk > 0.01f) {
+                float s = 15f * gk, spin = age * 0.004f;
+                float ax = Mth.cos(spin) * s, az = Mth.sin(spin) * s;
+                int fr = ((int) (age * 0.35f)) & 15;
+                quad(add, m, gx, gy, gz, ax, 0f, az, -az, 0f, ax, frameU(fr), frameV(fr), frameU(fr) + C128, frameV(fr) + C128,
+                        1f, 0.93f, 0.78f, 1f);
+                billboard(add, m, gx, gy, gz, s * 2.6f, GLOW_U, GLOW_V, GLOW_U + C128, GLOW_V + C128, 1f, 0.62f, 0.2f, 0.35f * gk);
+            }
+            float len = 40f;
+            float e = Fx.clamp01((age - (FINALE + 8)) / (float) (FINALE_HIT - FINALE - 8));
+            float emerge = Fx.smooth(Fx.clamp01((fo - 6f) / 18f));
+            float topY = (float) (g.gy + 46.0D - 2.0D);
+            float tipY = e <= 0f ? topY - 8f * emerge : Mth.lerp(Fx.easeInCubic(e), topY - 8f, (float) g.gy - 3f);
+            float sw = alive * (g.finaleHit ? 1f : emerge);
+            if (sw > 0.02f) {
+                float cy = tipY + len * 0.5f - (float) c.y;
+                float trail = e > 0f && e < 1f ? 22f * e : 0f;
+                weapon(blade, add, m, nm, gx, cy, gz, 0f, -1f, 0f, len, 5, 0.8f * sw, trail);
+            }
+        }
+
+        // 7. light, sparks and dust
+        for (Bit b : g.bits) {
+            float a = (age - b.born) / b.life;
+            if (a < 0f || a >= 1f) continue;
+            float x = (float) (b.x + b.vx * pt - c.x), y = (float) (b.y + b.vy * pt - c.y), z = (float) (b.z + b.vz * pt - c.z);
+            if (x * lx + y * ly + z * lz < -b.size * 3f && b.kind != GROUND_RING) continue;
+            switch (b.kind) {
+                case FLASH -> {
+                    float f = (1f - a) * (1f - a);
+                    billboard(add, m, x, y, z, b.size * (0.6f + 0.8f * a), FLARE_U, GLOW_V, FLARE_U + C128, GLOW_V + C128, 1f, 0.95f, 0.8f, f);
+                    billboard(add, m, x, y, z, b.size * 1.6f, GLOW_U, GLOW_V, GLOW_U + C128, GLOW_V + C128, 1f, 0.7f, 0.3f, 0.5f * f);
+                }
+                case RING -> billboard(add, m, x, y, z, b.size * (0.2f + 0.8f * Fx.easeOutCubic(a)),
+                        RING_U, GLOW_V, RING_U + C128, GLOW_V + C128, 1f, 0.85f, 0.55f, 1f - a);
+                case GROUND_RING -> {
+                    float s = b.size * (0.1f + 0.9f * Fx.easeOutCubic(a));
+                    quad(add, m, x, y, z, s, 0f, 0f, 0f, 0f, s, RING_U, GLOW_V, RING_U + C128, GLOW_V + C128, 1f, 0.8f, 0.45f, (1f - a) * 0.9f);
+                }
+                case SMOKE -> {
+                    float s = b.size * (0.7f + 0.6f * a), f = Fx.smooth(a / 0.15f) * (1f - a) * 0.75f;
+                    float r = b.spin * (age - b.born), co = Mth.cos(r), si = Mth.sin(r);
+                    float ax = (rx * co + ux * si) * s, ay = (ry * co + uy * si) * s, az = (rz * co + uz * si) * s;
+                    float bx = (ux * co - rx * si) * s, by = (uy * co - ry * si) * s, bz = (uz * co - rz * si) * s;
+                    float v0 = b.spin > 0f ? SMOKE2_V : GLOW_V;
+                    quad(smoke, m, x, y, z, ax, ay, az, bx, by, bz, SMOKE_U, v0, SMOKE_U + C128, v0 + C128, 0.86f, 0.8f, 0.72f, f);
+                }
+                case SPARK -> {
+                    float sp = Mth.sqrt(b.vx * b.vx + b.vy * b.vy + b.vz * b.vz) + 1.0E-4f;
+                    float dx = b.vx / sp, dy = b.vy / sp, dz = b.vz / sp, l = b.size * (1f - a) * 1.6f + 0.1f;
+                    float sx = dy * -z - dz * -y, sy = dz * -x - dx * -z, sz = dx * -y - dy * -x;
+                    float sl = Mth.sqrt(sx * sx + sy * sy + sz * sz);
+                    if (sl < 1.0E-4f) { sx = rx; sy = ry; sz = rz; } else { sx /= sl; sy /= sl; sz /= sl; }
+                    float w = 0.06f;
+                    quad(add, m, x - dx * l * 0.5f, y - dy * l * 0.5f, z - dz * l * 0.5f, sx * w, sy * w, sz * w,
+                            dx * l * 0.5f, dy * l * 0.5f, dz * l * 0.5f, SPARK_U0, SPARK_V0, SPARK_U1, SPARK_V1, 1f, 0.85f, 0.5f, 1f - a);
+                }
+                default -> billboard(add, m, x, y, z, b.size * (1f - a * 0.5f), EMBER_U0, EMBER_V0, EMBER_U1, EMBER_V1,
+                        1f, 0.75f, 0.3f, 1f - a);
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------- the film grade (the caster's view only)
+
+    private static void openFilm(Minecraft mc) {
+        closeFilm();
+        if (filmBroken || !TOAConfig.GATE_FILM.get()) return;
+        try {
+            film = new PostChain(mc.getTextureManager(), mc.getResourceManager(), mc.getMainRenderTarget(),
+                    new ResourceLocation(TrueOneAboveMod.MODID, "shaders/post/gate.json"));
+            filmW = mc.getWindow().getWidth();
+            filmH = mc.getWindow().getHeight();
+            film.resize(filmW, filmH);
+        } catch (Exception | LinkageError e) {
+            filmBroken = true;
+            film = null;
+            com.mojang.logging.LogUtils.getLogger().warn("TheTrueOneAbove: the Gate's film grade couldn't load ({}); playing without it", e.toString());
+        }
+    }
+
+    private static void closeFilm() {
+        if (film != null) {
+            film.close();
+            film = null;
+        }
+    }
+
+    private static Field passesField;
+
+    @SuppressWarnings("unchecked")
+    private static void uniform(String name, float v) {
+        if (film == null) return;
+        try {
+            if (passesField == null) {
+                for (Field f : PostChain.class.getDeclaredFields()) {
+                    if (!List.class.isAssignableFrom(f.getType())) continue;
+                    f.setAccessible(true);
+                    List<?> l = (List<?>) f.get(film);
+                    if (!l.isEmpty() && l.get(0) instanceof PostPass) { passesField = f; break; }
+                }
+                if (passesField == null) return;
+            }
+            for (PostPass p : (List<PostPass>) passesField.get(film)) p.getEffect().safeGetUniform(name).set(v);
+        } catch (Exception e) {
+            // uniforms keep their defaults
+        }
+    }
+
+    /** Before the HUD is drawn: grade the world image. */
+    public static void filmPass(float pt) {
+        G g = localGate;
+        if (g == null || film == null) return;
+        Minecraft mc = Minecraft.getInstance();
+        int w = mc.getWindow().getWidth(), h = mc.getWindow().getHeight();
+        if (w != filmW || h != filmH) { filmW = w; filmH = h; film.resize(w, h); }
+        float age = ClientState.tick - g.start + pt;
+        float inten = Fx.smooth(age / 20f) * (1f - Fx.smooth((age - (DURATION - 18f)) / 18f));
+        uniform("Intensity", 0.92f * inten);
+        uniform("Flash", Math.min(1f, g.flash));
+        uniform("Aberration", Math.min(1f, g.shake * 0.6f));
+        uniform("Quality", q());
+        RenderSystem.disableBlend();
+        RenderSystem.disableDepthTest();
+        RenderSystem.resetTextureMatrix();
+        film.process(pt);
+        mc.getMainRenderTarget().bindWrite(true);
+        RenderSystem.enableBlend();
+        RenderSystem.defaultBlendFunc();
+        RenderSystem.enableDepthTest();
+    }
+
+    /** The HUD is hidden while the camera directs. */
+    public static boolean hidesHud() { return localGate != null && TOAConfig.GATE_CAMERA.get(); }
+
+    /** After the HUD: letterbox, and the flashes when there's no film grade. */
+    public static void overlay(GuiGraphics gg, int w, int h, float pt) {
+        G g = localGate;
+        if (g == null) return;
+        float age = ClientState.tick - g.start + pt;
+        float k = Fx.easeOutCubic(age / 18f) * (1f - Fx.smooth((age - (DURATION - 16f)) / 16f));
+        int bar = (int) (Math.max((h - w / 2.39f) * 0.5f, h * 0.09f) * k);
+        if (bar > 0) {
+            gg.fill(0, 0, w, bar, 0xFF000000);
+            gg.fill(0, h - bar, w, h, 0xFF000000);
+        }
+        if (film == null && g.flash > 0.02f) {
+            int a = (int) (Math.min(1f, g.flash) * 255f);
+            gg.fill(0, 0, w, h, (a << 24) | 0xFFF2D0);
+        }
+    }
+
+    // ---------------------------------------------------------------- the camera
+
+    private static Method setPosition;
+    private static boolean setPositionBroken;
+    private static double camX, camY, camZ, lookX, lookY, lookZ;
+    private static float camFov, camRoll;
+    private static long camKey = Long.MIN_VALUE;
+    private static boolean camValid;
+
+    private static void put(double px, double py, double pz, double qx, double qy, double qz, float fov, float roll) {
+        camX = px; camY = py; camZ = pz; lookX = qx; lookY = qy; lookZ = qz; camFov = fov; camRoll = roll;
+    }
+
+    /** Works out this frame's shot (cached per frame). */
+    private static boolean frame(float pt) {
+        G g = localGate;
+        Minecraft mc = Minecraft.getInstance();
+        if (g == null || mc.player == null || mc.level == null || !TOAConfig.GATE_CAMERA.get() || setPositionBroken) return false;
+        long key = ((long) ClientState.tick << 32) ^ Float.floatToIntBits(pt);
+        if (key == camKey) return camValid;
+        camKey = key;
+        float t = ClientState.tick - g.start + pt;
+        if (t < 0f || t >= DURATION) { camValid = false; return false; }
+        Vec3 P = mc.player.getPosition(pt).add(0.0D, 1.5D, 0.0D);
+        Vec3 Tt = targetNow(g, pt);
+        shot(g, t, P, Tt, pt);
+        // a little life in the hand-held camera
+        camX += Math.sin(t * 0.21D) * 0.05D;
+        camY += Math.sin(t * 0.17D + 1.3D) * 0.04D;
+        camZ += Math.cos(t * 0.19D + 0.7D) * 0.05D;
+        // never inside the ground
+        BlockPos.MutableBlockPos bp = new BlockPos.MutableBlockPos();
+        for (int i = 0; i < 12; i++) {
+            bp.set(Mth.floor(camX), Mth.floor(camY), Mth.floor(camZ));
+            if (!mc.level.getBlockState(bp).isSolidRender(mc.level, bp)) break;
+            camY += 1.0D;
+        }
+        camValid = true;
+        return true;
+    }
+
+    private static double lerp(double t, double a, double b) { return a + (b - a) * t; }
+
+    /** The eleven shots. P: the caster's eye, T: the opponent, F/R: forward/right of the Gate. */
+    private static void shot(G g, float t, Vec3 P, Vec3 T, float pt) {
+        double fx = g.fx, fz = g.fz, rx2 = -g.fz, rz2 = g.fx;
+        if (t < RISE_FROM) {
+            // from the caster's own eyes, gliding round to the low hero angle
+            float u = Fx.smoother(t / RISE_FROM);
+            shot(g, RISE_FROM, P, T, pt);
+            double ex = g.startEye.x, ey = g.startEye.y, ez = g.startEye.z;
+            put(lerp(u, ex, camX), lerp(u, ey, camY), lerp(u, ez, camZ),
+                    lerp(u, ex + g.startLook.x * 10.0D, lookX), lerp(u, ey + g.startLook.y * 10.0D, lookY),
+                    lerp(u, ez + g.startLook.z * 10.0D, lookZ), Mth.lerp(u, g.startFov, camFov), 0f);
+            return;
+        }
+        if (t < 80f) {
+            // the rise: low, in front, looking up as they ascend
+            float s = Fx.smoother((t - RISE_FROM) / (80f - RISE_FROM));
+            put(g.ox + fx * 7.5D + rx2 * (2.6D - 3.2D * s), g.oy + 0.9D + 1.5D * s, g.oz + fz * 7.5D + rz2 * (2.6D - 3.2D * s),
+                    P.x, P.y + 0.2D, P.z, 62f - 6f * s, 0f);
+            return;
+        }
+        if (t < 150f) {
+            // the reveal: wide, from the opponent's side, the sky filling with gates behind them
+            float s = Fx.smoother((t - 80f) / 70f);
+            put(P.x + fx * (24.0D - 6.0D * s) + rx2 * (-7.0D + 9.0D * s), P.y - 12.0D + 4.0D * s,
+                    P.z + fz * (24.0D - 6.0D * s) + rz2 * (-7.0D + 9.0D * s),
+                    P.x - fx * 2.4D, P.y + 3.0D + 1.5D * s, P.z - fz * 2.4D, 74f - 10f * s, 0f);
+            return;
+        }
+        if (t < 215f) {
+            // over the shoulder as the first volleys fly past
+            float u = (t - 150f) / 65f;
+            put(P.x - fx * (3.6D - 1.2D * u) + rx2 * 1.5D, P.y + 0.7D, P.z - fz * (3.6D - 1.2D * u) + rz2 * 1.5D,
+                    T.x, T.y + 0.5D, T.z, 58f, -3f);
+            return;
+        }
+        if (t < 280f) {
+            // tracking alongside the stream of weapons
+            float s = Fx.smoother((t - 215f) / 65f);
+            double mx = lerp(0.3D + 0.4D * s, P.x, T.x), my = lerp(0.3D + 0.4D * s, P.y, T.y), mz = lerp(0.3D + 0.4D * s, P.z, T.z);
+            double k = 0.55D + 0.25D * s;
+            put(mx + rx2 * (11.0D - 2.0D * s), my + 5.0D - 2.0D * s, mz + rz2 * (11.0D - 2.0D * s),
+                    lerp(k, P.x, T.x), lerp(k, P.y, T.y), lerp(k, P.z, T.z), 68f, 0f);
+            return;
+        }
+        if (t < 345f) {
+            // ground zero: down by the opponent, looking up into the rain
+            float s = Fx.smoother((t - 280f) / 65f);
+            double gy = groundAt(T.x, T.z, T.y - 1.0D);
+            double k = 0.35D + 0.1D * s;
+            put(T.x + fx * (7.5D - 1.5D * s) + rx2 * (-4.5D + 1.5D * s), gy + 1.0D + 0.4D * s,
+                    T.z + fz * (7.5D - 1.5D * s) + rz2 * (-4.5D + 1.5D * s),
+                    lerp(k, T.x, P.x), lerp(k, T.y, P.y) + 1.0D, lerp(k, T.z, P.z), 80f - 6f * s, 0f);
+            return;
+        }
+        if (t < 410f) {
+            // the god's eye, turning slowly
+            float s = Fx.smoother((t - 345f) / 65f);
+            double k = 0.12D * s;
+            put(T.x - fx * (3.0D + 9.0D * s) + rx2 * 3.0D, T.y + 26.0D + 8.0D * s, T.z - fz * (3.0D + 9.0D * s) + rz2 * 3.0D,
+                    lerp(k, T.x, P.x), lerp(k, T.y, P.y), lerp(k, T.z, P.z), 62f, 12f - 24f * s);
+            return;
+        }
+        if (t < 470f) {
+            // the king: circling them, the Gate blazing behind
+            float s = Fx.smoother((t - 410f) / 60f);
+            double ang = -0.95D + 1.9D * s, ca = Math.cos(ang), sa = Math.sin(ang);
+            double dx = fx * ca + rx2 * sa, dz = fz * ca + rz2 * sa;
+            put(P.x + dx * 7.5D, P.y + 0.2D + 0.6D * s, P.z + dz * 7.5D, P.x - fx * 1.5D, P.y + 0.3D, P.z - fz * 1.5D, 50f, 0f);
+            return;
+        }
+        if (t < FINALE) {
+            // everything at once, wide
+            float s = Fx.smoother((t - 470f) / 50f);
+            double mx = (P.x + T.x) * 0.5D, my = (P.y + T.y) * 0.5D, mz = (P.z + T.z) * 0.5D;
+            put(mx + rx2 * (42.0D - 6.0D * s) - fx * 6.0D * s, my + 12.0D + 4.0D * s, mz + rz2 * (42.0D - 6.0D * s) - fz * 6.0D * s,
+                    mx, my + 4.0D, mz, 74f, 0f);
+            return;
+        }
+        if (t < 575f) {
+            // the finale: low by the opponent, looking up as the colossal sword comes down
+            float s = Fx.smoother((t - FINALE) / 55f);
+            double gx = g.finaleSet ? g.gx : T.x, gy = g.finaleSet ? g.gy : groundAt(T.x, T.z, T.y - 1.0D), gz = g.finaleSet ? g.gz : T.z;
+            float e = Fx.clamp01((t - (FINALE + 8)) / (float) (FINALE_HIT - FINALE - 8));
+            double tipY = e <= 0f ? 38.0D : lerp(Fx.easeInCubic(e), 36.0D, -3.0D);
+            double lookUp = t < FINALE_HIT ? Math.max(4.0D, tipY + 6.0D) : 4.0D + 3.0D * Fx.smoother((t - FINALE_HIT) / 15f);
+            put(gx + fx * (17.0D - 4.0D * s) + rx2 * (7.0D - 2.0D * s), gy + 1.6D + 1.0D * s, gz + fz * (17.0D - 4.0D * s) + rz2 * (7.0D - 2.0D * s),
+                    gx, gy + lookUp, gz, 70f - 8f * s, 0f);
+            return;
+        }
+        // the return: back to the caster's own eyes
+        float s = Fx.smoother((t - 575f) / (DURATION - 575f));
+        shot(g, 574.9f, P, T, pt);
+        Minecraft mc = Minecraft.getInstance();
+        Vec3 eye = mc.player.getEyePosition(pt), look = mc.player.getViewVector(pt);
+        put(lerp(s, camX, eye.x), lerp(s, camY, eye.y), lerp(s, camZ, eye.z),
+                lerp(s, lookX, eye.x + look.x * 10.0D), lerp(s, lookY, eye.y + look.y * 10.0D), lerp(s, lookZ, eye.z + look.z * 10.0D),
+                Mth.lerp(s, camFov, g.startFov), 0f);
+    }
+
+    /** ComputeFov: the shot's lens. Returns true when the Gate owns the camera. */
+    public static boolean fov(ViewportEvent.ComputeFov event) {
+        if (!frame((float) event.getPartialTick())) return false;
+        event.setFOV(camFov);
+        return true;
+    }
+
+    /** ComputeCameraAngles: where the camera is and where it looks. Returns true when the Gate owns the camera. */
+    public static boolean camera(ViewportEvent.ComputeCameraAngles event) {
+        float pt = (float) event.getPartialTick();
+        if (!frame(pt)) return false;
+        G g = localGate;
+        double dx = lookX - camX, dy = lookY - camY, dz = lookZ - camZ;
+        float yaw = (float) Math.toDegrees(Math.atan2(-dx, dz));
+        float pitch = (float) Math.toDegrees(-Math.atan2(dy, Math.sqrt(dx * dx + dz * dz)));
+        float t = ClientState.tick + pt;
+        float sh = g == null ? 0f : g.shake * TOAConfig.SHAKE.get().floatValue();
+        yaw += Mth.sin(t * 0.11f) * 0.35f + Mth.cos(t * 1.3f) * sh * 1.4f;
+        pitch += Mth.cos(t * 0.13f) * 0.25f + Mth.sin(t * 1.7f) * sh * 1.2f;
+        // if the camera can't be moved on this setup, leave the normal camera alone rather than half-direct it
+        if (!moveCamera(event.getCamera(), new Vec3(camX, camY, camZ))) return false;
+        event.setYaw(yaw);
+        event.setPitch(Mth.clamp(pitch, -89.9f, 89.9f));
+        event.setRoll(camRoll + Mth.sin(t * 2.3f) * sh * 1.6f);
+        Minecraft mc = Minecraft.getInstance();
+        if (g != null && mc.player != null) face(mc.player, g, pt);
+        return true;
+    }
+
+    /** Camera#setPosition is protected: found once by its signature (works with any mappings). */
+    private static boolean moveCamera(Camera cam, Vec3 pos) {
+        if (setPositionBroken) return false;
+        try {
+            if (setPosition == null) {
+                for (Method mth : Camera.class.getDeclaredMethods()) {
+                    Class<?>[] ps = mth.getParameterTypes();
+                    if (ps.length == 1 && ps[0] == Vec3.class && mth.getReturnType() == void.class) {
+                        mth.setAccessible(true);
+                        setPosition = mth;
+                        break;
+                    }
+                }
+                if (setPosition == null) { setPositionBroken = true; return false; }
+            }
+            setPosition.invoke(cam, pos);
+            return true;
+        } catch (Exception | LinkageError e) {
+            setPositionBroken = true;
+            com.mojang.logging.LogUtils.getLogger().warn("TheTrueOneAbove: couldn't direct the camera ({}); the Gate plays from your normal view", e.toString());
+            return false;
+        }
+    }
+}

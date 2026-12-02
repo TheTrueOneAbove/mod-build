@@ -21,6 +21,8 @@ public final class TOAConfig {
     public static final ForgeConfigSpec.BooleanValue DH_WONDERLAND_GENERATION;
     public static final ForgeConfigSpec.BooleanValue DH_YIELD;
     public static final ForgeConfigSpec.BooleanValue NO_PAUSE_SAVE_ON_TRAVEL;
+    public static final ForgeConfigSpec.BooleanValue GATE_CAMERA;
+    public static final ForgeConfigSpec.BooleanValue GATE_FILM;
 
     /** Phones and other ARM devices default to Medium effects. */
     private static boolean isMobile() {
@@ -66,6 +68,13 @@ public final class TOAConfig {
         DH_YIELD = b.comment("While a universe cut, black hole or the Will is changing thousands of blocks, DH's threads",
                         "back off to 15% so the game doesn't stall (DH would rebuild every touched chunk at once).")
                 .define("backOffDuringHeavyEdits", true);
+        b.pop();
+        b.push("gateOfBabylon");
+        GATE_CAMERA = b.comment("Direct the camera like a film while your Gate of Babylon is open (letterbox, eleven shots, HUD hidden).")
+                .define("cinematicCamera", true);
+        GATE_FILM = b.comment("Film look while your Gate is open: bloom, golden lens streaks, colour grade, vignette, grain.",
+                        "Heavy on the graphics card; turn off if it stutters.")
+                .define("filmGrade", true);
         b.pop();
         NO_PAUSE_SAVE_ON_TRAVEL = b.comment("Singleplayer: don't pause (and save all ~50 dimensions) every time you change dimension.",
                         "Vanilla 1.20.1 does that for the split second the loading screen shows; autosave still runs as normal.")
