@@ -159,7 +159,7 @@ public final class UniverseCut {
      * Most blocks the cuts may remove per tick, all cuts together. Every removed block costs a lighting update,
      * a packet and a chunk re-render on every client nearby, so big cuts are spread over more ticks.
      */
-    private static final int BUDGET = 700;
+    private static final int BUDGET = Platform.ANDROID ? 280 : 700;
     /** Cuts carving at once; a new slash drops the oldest cut's unfinished work instead of queueing forever. */
     private static final int MAX_CARVES = 2;
 

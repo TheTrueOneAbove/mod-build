@@ -21,8 +21,7 @@ public final class Device {
     private Device() {}
 
     /** Android (any launcher). */
-    public static final boolean ANDROID = new File("/system/build.prop").exists()
-            || System.getenv("ANDROID_ROOT") != null || System.getenv("POJAV_RENDERER") != null;
+    public static final boolean ANDROID = com.trueoneabove.Platform.ANDROID;
 
     private static String renderer = "";
     private static boolean probed;

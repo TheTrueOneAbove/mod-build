@@ -595,8 +595,9 @@ public final class Fx {
             bzx = 0f; bzy = -0.8829f; bzz = 0.4695f;
         }
 
-        // 1. the event horizon
-        if (R > 0.02f) sphere(core, m, 0f, 0f, 0f, R, 0f, 0f, 0f, 1f);
+        // 1. the event horizon (not while the camera is inside it: someone being pulled in would see only black)
+        float horizon = R * sc * 1.08f;
+        if (R > 0.02f && dist2 > horizon * horizon) sphere(core, m, 0f, 0f, 0f, R, 0f, 0f, 0f, 1f);
 
         if (R > 0.05f) {
             // 2. soft warm bloom, pushed behind the hole

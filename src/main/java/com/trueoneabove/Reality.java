@@ -211,8 +211,10 @@ public final class Reality {
      * No entities are made on the server. Unbreakable blocks, containers, fluids and the monolith stay put.
      */
     private static void tear(Hole h) {
-        if (h.lesser || h.age >= h.life - 14 || h.torn >= (h.giant ? 240 : 60)) return;
-        int per = h.giant ? 6 : 2;
+        // on Android the built-in server shares the phone's CPU with the game itself: fewer blocks torn up
+        int cap = h.giant ? (Platform.ANDROID ? 140 : 240) : (Platform.ANDROID ? 36 : 60);
+        if (h.lesser || h.age >= h.life - 14 || h.torn >= cap) return;
+        int per = h.giant ? (Platform.ANDROID ? 3 : 6) : (Platform.ANDROID ? 1 : 2);
         double r0 = h.giant ? h.captureR * 0.8D : 4.0D;
         double r1 = h.giant ? Math.max(r0 + 6.0D, Math.min(h.pullRange, h.captureR * 2.2D)) : 10.0D;
         BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos();

@@ -94,3 +94,8 @@ Also (with or without DH): changing dimension in singleplayer no longer pauses t
 - `[gateOfBabylon]` in `trueoneabove-client.toml`: `cinematicCamera`, `filmGrade` (turn off if it stutters).
 
 The world effects now draw through their own buffers. Before, every effect shared one buffer and its black cores were drawn as invisible glow, which is why the black holes had no black centre.
+
+## Measuring
+`/trueoneabove perf` prints how many milliseconds each part of the mod costs per server tick (and, in singleplayer, per client frame and tick), as an average and a 10-second peak. When the mod's total stays over budget (4 ms per server tick, 6 ms per frame, 3 ms per client tick), one line goes to `latest.log`, at most once a minute.
+
+On Android the built-in server gets smaller budgets (it shares the phone's CPU with the game): cuts carve 280 blocks a tick, black holes tear up fewer blocks, and fewer Wonderland creatures crowd around.
