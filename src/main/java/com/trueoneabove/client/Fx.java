@@ -522,252 +522,187 @@ public final class Fx {
 
     // ---------------------------------------------------------------- reality hole
 
+    // ---------------------------------------------------------------- quasars
+
+    private static final float[] Q_HOT = {1.00f, 0.97f, 0.90f}, Q_YEL = {1.00f, 0.80f, 0.42f}, Q_ORA = {1.00f, 0.47f, 0.13f},
+            Q_RED = {0.60f, 0.09f, 0.04f}, Q_JET = {0.50f, 0.72f, 1.00f}, Q_JETC = {0.86f, 0.94f, 1.00f};
+    private static final float[] QC0 = new float[3], QC1 = new float[3];
+
+    /** Disc colour by radius (u: 0 inner edge .. 1 outer): white-hot, yellow, orange, deep red; then Doppler-shifted. */
+    private static void discColor(float u, float dop, float[] out) {
+        float[] a, b;
+        float t;
+        if (u < 0.22f) { a = Q_HOT; b = Q_YEL; t = u / 0.22f; }
+        else if (u < 0.58f) { a = Q_YEL; b = Q_ORA; t = (u - 0.22f) / 0.36f; }
+        else { a = Q_ORA; b = Q_RED; t = (u - 0.58f) / 0.42f; }
+        for (int i = 0; i < 3; i++) out[i] = a[i] + (b[i] - a[i]) * t;
+        // the side swinging towards you is brighter and whiter, the side swinging away dimmer and redder
+        if (dop > 0f) { for (int i = 0; i < 3; i++) out[i] += (1f - out[i]) * 0.55f * dop; }
+        else { out[1] *= 1f + 0.55f * dop; out[2] *= 1f + 0.85f * dop; }
+    }
+
+    /**
+     * A rift / black hole drawn as a quasar: a black event horizon; a thin white photon ring; a warm halo hugging the
+     * horizon (the far side of the disc, bent round the hole); a flat accretion disc running from white-hot at its
+     * inner edge to deep red at its rim, with orbiting streaks (inner ones faster) and Doppler beaming (the side
+     * coming at you brighter and whiter); and two narrow blue-white jets out of the poles with knots racing along
+     * them. Built to keep overdraw low: few layers, nothing much wider than the disc.
+     */
     public static void drawHole(PoseStack ps, MultiBufferSource.BufferSource buf, Camera cam,
                                 ClientState.Hole h, float age, Vec3 puncher) {
         // Timings below are written for a 100-tick rift; lesser rifts play the same animation faster.
         age = age * 100f / h.life;
-        final float life = 100f;
-        if (age < 0f || age > life + 2f) return;
+        if (age < 0f || age > 102f) return;
 
         Vec3 c = cam.getPosition();
         float hx = (float) (h.x - c.x), hy = (float) (h.y - c.y), hz = (float) (h.z - c.z);
         float dist2 = hx * hx + hy * hy + hz * hz;
-        // quasar jets reach far past the hole itself, so it stays drawn from much further away
+        // the jets reach far past the hole, so it stays drawn from much further away
         if (dist2 > far2(Math.min(1200f, 220f * Math.max(1f, h.scale)))) return;
-
         camBasis(cam);
         if (behind(hx, hy, hz, Math.min(700f, 100f * h.scale))) return;
         int ql = qi();
 
-        float rmax = 2.4f;
+        final float rmax = 2.4f;
         float appear = spring(age / 14f);
-        // the rift inhales (swells a touch) and then snaps shut
+        // the hole inhales (swells a touch) and then snaps shut
         float collapse = easeInBack((age - 86f) / 14f);
-        float R = rmax * appear * (1f - collapse) * (1f + 0.035f * Mth.sin(age * 0.9f));
+        float R = rmax * appear * (1f - collapse);
         float fade = 1f - smooth((age - 80f) / 20f);
         float intro = clamp01(age / 6f);
-        float spin = age * 0.18f;
+        if (R < 0.02f && age > 50f) return;
 
         VertexConsumer core = buf.getBuffer(FxRenderTypes.CORE);
         VertexConsumer add = buf.getBuffer(FxRenderTypes.GLOW);
-
         ps.pushPose();
         ps.translate(hx, hy, hz);
         float sc = h.scale;
         if (sc != 1f) ps.scale(sc, sc, sc);
         Matrix4f m = ps.last().pose();
 
-        // 1. black event horizon
+        // disc plane (X, Z) and spin axis (Y), in world directions
+        float bxx, bxy, bxz, byx, byy, byz, bzx, bzy, bzz;
+        if (h.cutAxes != null) {
+            float[] k = h.cutAxes;
+            bxx = k[0]; bxy = k[1]; bxz = k[2]; bzx = k[3]; bzy = k[4]; bzz = k[5];
+            byx = k[1] * k[5] - k[2] * k[4]; byy = k[2] * k[3] - k[0] * k[5]; byz = k[0] * k[4] - k[1] * k[3];
+            float n = Mth.sqrt(byx * byx + byy * byy + byz * byz) + 1e-6f;
+            byx /= n; byy /= n; byz /= n;
+        } else {
+            // a fixed, slightly tilted disc: Rx(62) * Rz(18)
+            bxx = 0.951f; bxy = 0.1451f; bxz = 0.2728f;
+            byx = -0.309f; byy = 0.4465f; byz = 0.8397f;
+            bzx = 0f; bzy = -0.8829f; bzz = 0.4695f;
+        }
+
+        // 1. the event horizon
         if (R > 0.02f) sphere(core, m, 0f, 0f, 0f, R, 0f, 0f, 0f, 1f);
 
-        // 2. wide soft glow, pushed slightly behind so the core occludes it
-        if (ql > 0) {
-            ringAxes(add, m, lx * 0.7f, ly * 0.7f, lz * 0.7f, rx, ry, rz, ux, uy, uz,
-                    R * 0.9f, R * (ql == 2 ? 6.5f : 5f), seg(40), 0f, PURPLE, 0.42f * intro * fade, MAGENTA, 0f);
-        }
-
-        // 3. photon ring hugging the horizon
         if (R > 0.05f) {
-            ringAxes(add, m, rx, ry, rz, ux, uy, uz, R * 0.97f, R * 1.45f, seg(48), spin,
-                    WHITE, 0.95f * fade, MAGENTA, 0f);
-            ringAxes(add, m, rx, ry, rz, ux, uy, uz, R * 1.0f, R * 1.06f, seg(48), spin,
-                    WHITE, fade, WHITE, fade);
-            if (ql > 0) sphere(add, m, 0f, 0f, 0f, R * 1.07f, 0.8f, 0.3f, 1f, 0.16f * fade);
-            if (ql > 1) {
-                // faint Einstein ring
-                ringAxes(add, m, rx, ry, rz, ux, uy, uz, R * 2.15f, R * 2.3f, 48, -spin * 0.5f,
-                        CYAN, 0.30f * fade, WHITE, 0.05f * fade);
-            }
-        }
+            // 2. soft warm bloom, pushed behind the hole
+            if (ql > 0) ringAxes(add, m, lx * R * 0.6f, ly * R * 0.6f, lz * R * 0.6f, rx, ry, rz, ux, uy, uz,
+                    R * 1.05f, R * 4.0f, seg(40), 0f, Q_ORA, 0.26f * fade * intro, Q_RED, 0f);
+            // 3. the far side of the disc, lensed round the horizon
+            ringAxes(add, m, rx, ry, rz, ux, uy, uz, R * 1.04f, R * 1.9f, seg(56), 0f, Q_HOT, 0.85f * fade, Q_ORA, 0f);
+            // 4. photon ring
+            ringAxes(add, m, rx, ry, rz, ux, uy, uz, R * 0.99f, R * 1.06f, seg(56), 0f, WHITE, fade, WHITE, 0.55f * fade);
 
-        // 4. tilted accretion disc + spiral arms
-        if (R > 0.05f) {
-            ps.pushPose();
-            if (h.cutAxes != null) {
-                // disc in the plane of the slash: local X along the cut, local Z along the blade
-                float[] k = h.cutAxes;
-                float nx = k[1] * k[5] - k[2] * k[4], ny = k[2] * k[3] - k[0] * k[5], nz = k[0] * k[4] - k[1] * k[3];
-                ps.last().pose().mul(new Matrix4f(k[0], k[1], k[2], 0f, nx, ny, nz, 0f, k[3], k[4], k[5], 0f, 0f, 0f, 0f, 1f));
-            } else {
-                ps.mulPose(Axis.XP.rotationDegrees(62f));
-                ps.mulPose(Axis.ZP.rotationDegrees(18f));
-            }
-            Matrix4f dm = ps.last().pose();
-            ringAxes(add, dm, 1, 0, 0, 0, 0, 1, R * 1.15f, R * 3.4f, seg(56), spin * 0.6f,
-                    GOLD, 0.85f * fade, MAGENTA, 0f);
-            ringAxes(add, dm, 1, 0, 0, 0, 0, 1, R * 1.12f, R * 1.35f, seg(56), 0f,
-                    WHITE, 0.9f * fade, GOLD, 0.3f * fade);
-
-            int arms = ql == 0 ? 2 : 4;
-            int armSegs = ql == 0 ? 12 : 22;
-            for (int arm = 0; arm < arms; arm++) {
-                float prevX = 0, prevZ = 0, prevW = 0, prevRx = 0, prevRz = 0, prevA = 0;
-                for (int s = 0; s <= armSegs; s++) {
-                    float t = s / (float) armSegs;
-                    float rad = R * (1.2f + 2.6f * t);
-                    float th = spin * (1.5f - 0.7f * t) + arm * Mth.TWO_PI / arms + t * 3.6f;
-                    float cx = Mth.cos(th), sz = Mth.sin(th);
-                    float ax = cx * rad, az = sz * rad;
-                    float w = 0.20f * (R / 2.4f) * (1f - 0.8f * t) + 0.02f;
-                    float a = (1f - t) * 0.85f * fade;
-                    if (s > 0) {
-                        float[] colA = t < 0.5f ? WHITE : CYAN;
-                        set(0, prevX - prevRx * prevW, 0f, prevZ - prevRz * prevW, colA, prevA);
-                        set(1, prevX + prevRx * prevW, 0f, prevZ + prevRz * prevW, colA, prevA);
-                        set(2, ax + cx * w, 0f, az + sz * w, MAGENTA, a);
-                        set(3, ax - cx * w, 0f, az - sz * w, MAGENTA, a);
-                        flushPC(add, dm);
+            // 5. the accretion disc
+            int nseg = seg(64), bands = ql == 0 ? 3 : (ql == 1 ? 5 : 7);
+            float rin = R * 1.3f, rout = R * 4.3f;
+            for (int bnd = 0; bnd < bands; bnd++) {
+                float u0 = bnd / (float) bands, u1 = (bnd + 1) / (float) bands;
+                float r0 = rin + (rout - rin) * u0, r1 = rin + (rout - rin) * u1;
+                float mid = (r0 + r1) * 0.5f / Math.max(0.05f, R);
+                // Kepler: inner rings turn faster
+                float omega = 0.6f / (float) Math.pow(mid, 1.5);
+                float bright = (0.78f + 0.22f * Mth.sin(bnd * 2.3f + age * 0.04f)) * fade;
+                float a0 = bright * (float) Math.pow(1f - u0, 0.7f), a1 = bright * (float) Math.pow(1f - u1, 0.7f);
+                float pc = 1f, ps0 = 0f, pdop = 0f, pstr = 0f;
+                for (int i = 0; i <= nseg; i++) {
+                    float th = i * Mth.TWO_PI / nseg;
+                    float co = Mth.cos(th), si = Mth.sin(th);
+                    // orbital velocity direction at this point, against the view direction: Doppler beaming
+                    float tvx = -bxx * si + bzx * co, tvy = -bxy * si + bzy * co, tvz = -bxz * si + bzz * co;
+                    float dop = Mth.clamp(-(tvx * lx + tvy * ly + tvz * lz) * 0.9f, -0.85f, 0.85f);
+                    float streak = 0.82f + 0.18f * Mth.sin(th * 5f - age * omega + bnd * 1.7f);
+                    if (i > 0) {
+                        float dx0 = bxx * pc + bzx * ps0, dy0 = bxy * pc + bzy * ps0, dz0 = bxz * pc + bzz * ps0;
+                        float dx1 = bxx * co + bzx * si, dy1 = bxy * co + bzy * si, dz1 = bxz * co + bzz * si;
+                        discColor(u0, pdop, QC0); discColor(u1, pdop, QC1);
+                        float bp = 1f + 0.6f * Math.max(0f, pdop), b1 = 1f + 0.6f * Math.max(0f, dop);
+                        set(0, dx0 * r0, dy0 * r0, dz0 * r0, QC0, Math.min(1f, a0 * pstr * bp));
+                        set(1, dx0 * r1, dy0 * r1, dz0 * r1, QC1, Math.min(1f, a1 * pstr * bp));
+                        discColor(u1, dop, QC1);
+                        set(2, dx1 * r1, dy1 * r1, dz1 * r1, QC1, Math.min(1f, a1 * streak * b1));
+                        discColor(u0, dop, QC0);
+                        set(3, dx1 * r0, dy1 * r0, dz1 * r0, QC0, Math.min(1f, a0 * streak * b1));
+                        flushPC(add, m);
                     }
-                    prevX = ax; prevZ = az; prevW = w; prevRx = cx; prevRz = sz; prevA = a;
+                    pc = co; ps0 = si; pdop = dop; pstr = streak;
                 }
             }
-            ps.popPose();
+            // the white-hot inner edge of the disc
+            ringAxes(add, m, bxx, bxy, bxz, bzx, bzy, bzz, R * 1.22f, R * 1.4f, seg(56), 0f, WHITE, 0.9f * fade, Q_HOT, 0.4f * fade);
 
-            // QUASAR: twin relativistic jets blasting out of both poles along the disc's axis, with a hot
-            // collimated spine, a widening sheath, magnetic strands winding round it, knots of plasma racing
-            // out, and glowing lobes where the jets end. It outshines everything around it.
-            float jax, jay, jaz;
-            if (h.cutAxes != null) {
-                float[] k = h.cutAxes;
-                jax = k[1] * k[5] - k[2] * k[4]; jay = k[2] * k[3] - k[0] * k[5]; jaz = k[0] * k[4] - k[1] * k[3];
-            } else {
-                // the default disc tilt, Rx(62) * Rz(18), applied to +Y
-                jax = -0.309f; jay = 0.447f; jaz = 0.840f;
+            // 6. hot sparks orbiting in the disc
+            if (ql > 0) {
+                int sparks = ql == 1 ? 14 : 30;
+                for (int i = 0; i < sparks; i++) {
+                    float ph = hash(i * 9 + 4) * 0.5f + 0.5f;
+                    float rr = rin + (rout - rin) * ph * 0.9f;
+                    float ang = age * 0.6f / (float) Math.pow(rr / Math.max(0.05f, R), 1.5) + i * 2.4f;
+                    float ex = (bxx * Mth.cos(ang) + bzx * Mth.sin(ang)) * rr, ey = (bxy * Mth.cos(ang) + bzy * Mth.sin(ang)) * rr,
+                            ez = (bxz * Mth.cos(ang) + bzz * Mth.sin(ang)) * rr;
+                    discColor(ph * 0.8f, 0f, QC0);
+                    ringAxes(add, m, ex, ey, ez, rx, ry, rz, ux, uy, uz, 0f, R * 0.06f + 0.05f, 6, 0f, QC0, 0.9f * fade, QC0, 0f);
+                }
             }
-            float jn = Mth.sqrt(jax * jax + jay * jay + jaz * jaz) + 1e-6f;
-            jax /= jn; jay /= jn; jaz /= jn;
-            // two axes across the jet, for the helix
-            float jpx, jpy, jpz;
-            if (Math.abs(jay) < 0.9f) { jpx = jaz; jpy = 0f; jpz = -jax; } else { jpx = 0f; jpy = -jaz; jpz = jay; }
-            float jpn = Mth.sqrt(jpx * jpx + jpy * jpy + jpz * jpz) + 1e-6f;
-            jpx /= jpn; jpy /= jpn; jpz /= jpn;
-            float jqx = jay * jpz - jaz * jpy, jqy = jaz * jpx - jax * jpz, jqz = jax * jpy - jay * jpx;
+
+            // 7. the jets: narrow blue-white beams out of both poles, with knots racing along them
             float launch = easeOutExpo((age - 3f) / 14f);
-            // jets reach ~28 horizons (40 for the slash's hole), never more than ~700 blocks
             float jetMax = Math.min(rmax * (h.giant ? 40f : h.lesser ? 18f : 28f), 700f / sc);
             float jl = jetMax * launch * (1f - Math.max(0f, collapse));
             if (jl > 0.1f) {
-                float flick = 0.85f + 0.15f * Mth.sin(age * 1.7f);
-                float jr0 = R * 1.05f;
-                int js = ql == 0 ? 6 : (ql == 1 ? 10 : 16);
-                int knots = ql == 0 ? 2 : (ql == 1 ? 4 : 7);
+                float flick = 0.88f + 0.12f * Mth.sin(age * 1.7f);
+                float jr0 = R * 1.02f;
+                int knots = ql == 0 ? 2 : (ql == 1 ? 4 : 6);
                 for (int sd = -1; sd <= 1; sd += 2) {
-                    float dxj = jax * sd, dyj = jay * sd, dzj = jaz * sd;
+                    float dxj = byx * sd, dyj = byy * sd, dzj = byz * sd;
                     float bx = dxj * jr0, by = dyj * jr0, bz = dzj * jr0;
                     float ex = dxj * (jr0 + jl), ey = dyj * (jr0 + jl), ez = dzj * (jr0 + jl);
-                    // sheath, core, spine
-                    ribbon(add, m, bx, by, bz, ex, ey, ez, R * 0.6f, R * 2.4f, CYAN, 0.32f * fade * flick, PURPLE, 0f);
-                    ribbon(add, m, bx, by, bz, ex, ey, ez, R * 0.24f, R * 0.55f, WHITE, fade, CYAN, 0.05f * fade);
-                    ribbon(add, m, bx, by, bz, ex, ey, ez, R * 0.08f, R * 0.16f, WHITE, fade, WHITE, 0.35f * fade);
-                    // magnetic strands spiralling round the jet
-                    if (ql > 0) {
-                        for (int strand = 0; strand < 2; strand++) {
-                            float spx = 0, spy = 0, spz = 0;
-                            for (int i = 0; i <= js; i++) {
-                                float jt = i / (float) js;
-                                float along = jr0 + jl * jt, rad = R * (0.35f + 0.9f * jt);
-                                float an = age * 0.6f * sd + strand * Mth.PI + jt * 14f;
-                                float co = Mth.cos(an) * rad, si = Mth.sin(an) * rad;
-                                float qx = dxj * along + jpx * co + jqx * si;
-                                float qy = dyj * along + jpy * co + jqy * si;
-                                float qz = dzj * along + jpz * co + jqz * si;
-                                if (i > 0) {
-                                    float wj = R * 0.07f * (1f - 0.5f * jt);
-                                    ribbon(add, m, spx, spy, spz, qx, qy, qz, wj, wj, strand == 0 ? MAGENTA : CYAN,
-                                            0.8f * (1f - jt) * fade, strand == 0 ? MAGENTA : CYAN, 0.8f * (1f - jt) * fade);
-                                }
-                                spx = qx; spy = qy; spz = qz;
-                            }
-                        }
-                    }
-                    // knots of plasma racing outward
+                    if (ql > 0) ribbon(add, m, bx, by, bz, ex, ey, ez, R * 0.5f, R * 1.3f, Q_JET, 0.28f * fade * flick, Q_JET, 0f);
+                    ribbon(add, m, bx, by, bz, ex, ey, ez, R * 0.2f, R * 0.32f, Q_JETC, fade, Q_JET, 0.08f * fade);
+                    ribbon(add, m, bx, by, bz, ex, ey, ez, R * 0.07f, R * 0.1f, WHITE, fade, WHITE, 0.3f * fade);
                     for (int kk = 0; kk < knots; kk++) {
                         float kf = (age * 0.035f + kk / (float) knots + 0.1f * hash(kk * 13 + sd)) % 1f;
                         float along = jr0 + jl * kf;
                         ringAxes(add, m, dxj * along, dyj * along, dzj * along, rx, ry, rz, ux, uy, uz,
-                                0f, R * (0.25f + 0.45f * kf), 10, 0f, WHITE, (1f - kf) * fade, CYAN, 0f);
+                                0f, R * (0.22f + 0.3f * kf), 8, 0f, WHITE, (1f - kf) * 0.9f * fade, Q_JET, 0f);
                     }
-                    // the lobe where the jet runs out
-                    ringAxes(add, m, ex, ey, ez, rx, ry, rz, ux, uy, uz, 0f, R * (1.4f + 1.2f * launch), seg(20), 0f,
-                            CYAN, 0.35f * fade * launch, PURPLE, 0f);
+                    if (ql > 0) ringAxes(add, m, ex, ey, ez, rx, ry, rz, ux, uy, uz, 0f, R * (1.0f + 0.8f * launch), seg(16), 0f,
+                            Q_JET, 0.3f * fade * launch, Q_JET, 0f);
                 }
-                // the quasar outshines everything around it
-                ringAxes(add, m, lx * 0.8f, ly * 0.8f, lz * 0.8f, rx, ry, rz, ux, uy, uz, R * 1.2f, R * 14f, seg(40), 0f,
-                        WHITE, 0.3f * fade * launch, PURPLE, 0f);
             }
         }
 
-        // 5. shockwaves: expanding at birth, contracting at collapse
+        // 8. a ring of light at birth, and the last breath at collapse
         if (age < 16f) {
             float t = age / 16f;
             float rr = 1.5f + 15f * easeOutCubic(t);
-            ringAxes(add, m, rx, ry, rz, ux, uy, uz, rr - 0.15f, rr + 0.35f, seg(56), 0f,
-                    WHITE, (1f - t) * 0.5f, GOLD, 0f);
-            ringAxes(add, m, rx, ry, rz, ux, uy, uz, rr - 1.2f, rr - 0.15f, seg(56), 0f,
-                    GOLD, 0f, WHITE, (1f - t) * 0.8f);
+            ringAxes(add, m, rx, ry, rz, ux, uy, uz, rr - 0.6f, rr + 0.3f, seg(56), 0f, Q_HOT, 0f, WHITE, (1f - t) * 0.75f);
         }
         if (age > 86f) {
             float t = clamp01((age - 86f) / 14f);
             float rr = 9f * (1f - t * t) + 0.5f;
-            ringAxes(add, m, rx, ry, rz, ux, uy, uz, rr - 0.1f, rr + 0.3f, seg(56), 0f,
-                    MAGENTA, 0f, WHITE, t * 0.85f);
+            ringAxes(add, m, rx, ry, rz, ux, uy, uz, rr - 0.1f, rr + 0.35f, seg(56), 0f, Q_ORA, 0f, WHITE, t * 0.85f);
         }
 
-        // 6. the punch: a bolt from the fist into the wound
+        // 9. the punch: a bolt from the fist into the wound
         if (puncher != null && age < 9f) {
             float bx = (float) (puncher.x - h.x) / sc, by = (float) (puncher.y - h.y) / sc, bz = (float) (puncher.z - h.z) / sc;
             bolt(add, m, bx, by, bz, 0f, 0f, 0f, ql == 0 ? 5 : 9, 0.45f,
-                    h.start * 7 + (int) (age * 2f), 0.05f, MAGENTA, (1f - age / 9f));
-        }
-
-        // 7. shards of reality flying outward
-        int shards = ql == 0 ? 12 : (ql == 1 ? 26 : SHARD_MAX);
-        if (age < 70f) {
-            float st = clamp01(age / 55f);
-            float sf = (1f - smooth((age - 30f) / 40f)) * intro;
-            float travel = easeOutCubic(st);
-            for (int i = 0; i < shards; i++) {
-                float dx = SD[i * 3], dy = SD[i * 3 + 1], dz = SD[i * 3 + 2];
-                float d = R * 1.3f + (3f + 13f * SD_SP[i]) * travel;
-                float ang = age * 0.15f + i;
-                float co = Mth.cos(ang), si = Mth.sin(ang);
-                kite(add, m, dx * d, dy * d, dz * d,
-                        dx * co + ux * si, dy * co + uy * si, dz * co + uz * si, SD_SZ[i], 0.9f * sf);
-            }
-        }
-
-        // 7b. impact starburst at the moment of the punch
-        if (ql > 0 && age < 10f) {
-            float t = age / 10f;
-            sunburst(add, m, 0f, 0f, 0f, ql == 1 ? 12 : 20, R * 0.8f + 0.5f, 3f + 7f * easeOutCubic(t),
-                    age * 0.25f, WHITE, (1f - t) * 0.65f);
-        }
-
-        // 8. orbiting embers spiralling into the horizon
-        if (R > 0.1f) {
-            int nd = ql == 0 ? 0 : (ql == 1 ? 22 : 44);
-            for (int i = 0; i < nd; i++) {
-                float ph = hash(i * 9 + 4) * 0.5f + 0.5f;
-                float lf = (age * 0.014f * (0.7f + 0.6f * ph) + ph * 7.3f) % 1f;
-                float rad = R * (3.8f - 2.6f * lf);
-                float ang = spin * 2.4f * (0.5f + lf) + i * 2.4f;
-                float dx0 = Mth.cos(ang) * rad, dz0 = Mth.sin(ang) * rad;
-                // same tilt as the disc: Rx(62) * Rz(18)
-                float xx = dx0 * 0.951f, yy = dx0 * 0.309f;
-                float ex = xx, ey = yy * 0.4695f - dz0 * 0.8829f, ez = yy * 0.8829f + dz0 * 0.4695f;
-                hue(0.08f + 0.75f * lf + age * 0.004f, TMP);
-                float da = Mth.sin(lf * Mth.PI) * fade * 0.95f;
-                ringAxes(add, m, ex, ey, ez, rx, ry, rz, ux, uy, uz, 0f, 0.09f + 0.12f * (1f - lf), 5, 0f,
-                        TMP, da, TMP, 0f);
-            }
-        }
-
-        // 9. iridescent halo and god rays (camera plane)
-        if (ql > 0 && R > 0.1f) {
-            hueRing(add, m, R * 1.55f, R * 2.0f, seg(48), age * 0.02f, age * 0.01f, 0.5f * fade, 0f);
-            float gr = easeOutCubic(age / 30f);
-            sunburst(add, m, lx * 0.9f, ly * 0.9f, lz * 0.9f, ql == 1 ? 12 : 22, R * 1.2f, (4f + 9f * gr) * (R / rmax),
-                    age * 0.012f, MAGENTA, 0.30f * fade * intro);
+                    h.start * 7 + (int) (age * 2f), 0.05f, Q_JETC, (1f - age / 9f));
         }
 
         ps.popPose();

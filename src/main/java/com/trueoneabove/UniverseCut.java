@@ -37,8 +37,14 @@ public final class UniverseCut {
         final ServerLevel level;
         final Vec3 o, f, a;
         final double len, h;
-        /** Blocks already handled (primitive longs: no boxing on cuts that touch 100k+ blocks). */
-        final it.unimi.dsi.fastutil.longs.LongOpenHashSet done = new it.unimi.dsi.fastutil.longs.LongOpenHashSet();
+        /**
+         * Blocks already handled, only for the last few blocks along the cut: a block can only be hit again by
+         * samples within ~1.8 blocks of where it was first hit, so two rolling windows of 2 blocks are enough.
+         * Memory stays tiny no matter how big the cut is (the old single set grew to 300k+ entries per cut).
+         */
+        it.unimi.dsi.fastutil.longs.LongOpenHashSet recent = new it.unimi.dsi.fastutil.longs.LongOpenHashSet(),
+                older = new it.unimi.dsi.fastutil.longs.LongOpenHashSet();
+        double swapAt = 4.0D;
         /** How far along the cut the carve has reached. */
         double d = 2.0D;
         int step;
@@ -112,6 +118,7 @@ public final class UniverseCut {
         sound(level, o.add(f.scale(len * 0.5D)), SoundEvents.GLASS_BREAK, 3.0F, 0.5F);
         if (sunder) sound(level, o.add(f.scale(len * 0.5D)), SoundEvents.GENERIC_EXPLODE, 3.0F, 0.6F);
 
+        while (CARVES.size() >= MAX_CARVES) CARVES.remove(0);
         CARVES.add(new Carve(level, o, f, a, len, h));
         // carving sweeps ~8 blocks a tick (longer when the per-tick budget runs out), plus the black hole's life
         com.trueoneabove.compat.DistantHorizonsCompat.busy((int) Math.max(len / 8.0D, len * h / BUDGET) + 140);
@@ -148,8 +155,13 @@ public final class UniverseCut {
         if (k >= 0) perform(sp, k, InteractionHand.MAIN_HAND);
     }
 
-    /** Most blocks the cuts may remove per tick, all cuts together: big cuts spread over more ticks instead of lagging. */
-    private static final int BUDGET = 2500;
+    /**
+     * Most blocks the cuts may remove per tick, all cuts together. Every removed block costs a lighting update,
+     * a packet and a chunk re-render on every client nearby, so big cuts are spread over more ticks.
+     */
+    private static final int BUDGET = 700;
+    /** Cuts carving at once; a new slash drops the oldest cut's unfinished work instead of queueing forever. */
+    private static final int MAX_CARVES = 2;
 
     public static void tick() {
         if (CARVES.isEmpty()) return;
@@ -164,10 +176,15 @@ public final class UniverseCut {
                 for (double s = -c.h; s <= c.h; s += 0.5D) {
                     double x = c.o.x + c.f.x * c.d + c.a.x * s, y = c.o.y + c.f.y * c.d + c.a.y * s, z = c.o.z + c.f.z * c.d + c.a.z * s;
                     p.set(Math.floor(x), Math.floor(y), Math.floor(z));
-                    if (!c.done.add(p.asLong())) continue;
+                    long key = p.asLong();
+                    if (c.older.contains(key) || !c.recent.add(key)) continue;
                     if (carve(c.level, p)) budget--;
                 }
                 c.d += 0.5D;
+                if (c.d >= c.swapAt) {
+                    var t = c.older; t.clear(); c.older = c.recent; c.recent = t;
+                    c.swapAt += 2.0D;
+                }
             }
             c.step++;
             if (c.d >= c.len) it.remove();

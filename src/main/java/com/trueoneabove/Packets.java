@@ -47,10 +47,78 @@ public final class Packets {
                 Optional.of(NetworkDirection.PLAY_TO_CLIENT));
         ch.registerMessage(14, Cut.class, Cut::encode, Cut::decode, Cut::handle,
                 Optional.of(NetworkDirection.PLAY_TO_CLIENT));
+        ch.registerMessage(17, BelowSync.class, BelowSync::encode, BelowSync::decode, BelowSync::handle,
+                Optional.of(NetworkDirection.PLAY_TO_CLIENT));
+        ch.registerMessage(16, Debris.class, Debris::encode, Debris::decode, Debris::handle,
+                Optional.of(NetworkDirection.PLAY_TO_CLIENT));
         ch.registerMessage(15, CutRequest.class, (m, b) -> {}, b -> new CutRequest(), CutRequest::handle,
                 Optional.of(NetworkDirection.PLAY_TO_SERVER));
         ch.registerMessage(6, Empower.class, Empower::encode, Empower::decode,
                 Empower::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT));
+    }
+
+    // ------------------------------------------------------------ /below
+
+    /** Server -> client: who TheTrueOneAbove has granted their power to. */
+    public static class BelowSync {
+        public final List<UUID> ids;
+
+        public BelowSync(List<UUID> ids) { this.ids = ids; }
+
+        public static void encode(BelowSync m, FriendlyByteBuf b) {
+            b.writeVarInt(m.ids.size());
+            for (UUID id : m.ids) b.writeUUID(id);
+        }
+
+        public static BelowSync decode(FriendlyByteBuf b) {
+            int n = Math.min(b.readVarInt(), 1024);
+            List<UUID> ids = new ArrayList<>(n);
+            for (int i = 0; i < n; i++) ids.add(b.readUUID());
+            return new BelowSync(ids);
+        }
+
+        public static void handle(BelowSync m, Supplier<NetworkEvent.Context> ctx) {
+            ctx.get().enqueueWork(() -> Below.setClient(m.ids));
+            ctx.get().setPacketHandled(true);
+        }
+    }
+
+    // ------------------------------------------------------------ black hole debris
+
+    /**
+     * Server -> clients: these blocks were just torn out of the ground by a black hole at (x, y, z). Clients
+     * animate them flying in; no entities exist on the server, so this costs one small packet per tick.
+     */
+    public static class Debris {
+        public final double x, y, z;
+        public final float captureR;
+        public final long[] pos;
+        public final int[] state;
+
+        public Debris(double x, double y, double z, float captureR, long[] pos, int[] state) {
+            this.x = x; this.y = y; this.z = z; this.captureR = captureR; this.pos = pos; this.state = state;
+        }
+
+        public static void encode(Debris m, FriendlyByteBuf b) {
+            b.writeDouble(m.x); b.writeDouble(m.y); b.writeDouble(m.z); b.writeFloat(m.captureR);
+            b.writeVarInt(m.pos.length);
+            for (int i = 0; i < m.pos.length; i++) { b.writeLong(m.pos[i]); b.writeVarInt(m.state[i]); }
+        }
+
+        public static Debris decode(FriendlyByteBuf b) {
+            double x = b.readDouble(), y = b.readDouble(), z = b.readDouble();
+            float r = b.readFloat();
+            int n = Math.min(b.readVarInt(), 64);
+            long[] pos = new long[n];
+            int[] st = new int[n];
+            for (int i = 0; i < n; i++) { pos[i] = b.readLong(); st[i] = b.readVarInt(); }
+            return new Debris(x, y, z, r, pos, st);
+        }
+
+        public static void handle(Debris m, Supplier<NetworkEvent.Context> ctx) {
+            ctx.get().enqueueWork(() -> DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> ClientHooks.onDebris(m)));
+            ctx.get().setPacketHandled(true);
+        }
     }
 
     // ------------------------------------------------------------ cutting the universe

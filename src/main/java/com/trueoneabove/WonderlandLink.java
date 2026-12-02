@@ -41,9 +41,13 @@ public final class WonderlandLink {
     /** Each natural Wonderland spawn near an armored player brings this many more: 1 + 9 = ten times. */
     private static final int EXTRA = 9;
     /** Stop multiplying once this many Wonderland mobs are already around. */
-    private static final int CROWD = 90;
+    private static final int CROWD = 45;
 
-    private record Pending(ServerLevel level, EntityType<?> type, BlockPos at) {}
+    /** {@code copies} more of {@code type} near {@code at}; {@code wonderCrowd}: count only Wonderland mobs for the cap. */
+    private record Pending(ServerLevel level, EntityType<?> type, BlockPos at, int copies, boolean wonderCrowd) {}
+
+    /** YuyoUru: every natural spawn brings 3 more (4x the spawns), up to this many mobs around. */
+    private static final int YUYO_EXTRA = 3, YUYO_CROWD = 40;
 
     private static final List<Pending> PENDING = new ArrayList<>();
 
@@ -54,14 +58,15 @@ public final class WonderlandLink {
         MobSpawnType why = event.getSpawnType();
         if (why != MobSpawnType.NATURAL && why != MobSpawnType.CHUNK_GENERATION) return;
         Mob mob = event.getEntity();
-        if (!isWonderlandMob(mob.getType())) return;
         ServerLevel level = event.getLevel().getLevel();
         if (level == null) return;
+        // queued: spawning more mobs from inside the spawner's own callback is asking for trouble
+        if (ModContent.isYuyoUru(level)) PENDING.add(new Pending(level, mob.getType(), mob.blockPosition(), YUYO_EXTRA, false));
+        if (!isWonderlandMob(mob.getType())) return;
         Player near = level.getNearestPlayer(mob.getX(), mob.getY(), mob.getZ(), 64.0D,
                 e -> e instanceof Player p && !p.isSpectator() && Armor.pieces(p) > 0);
         if (near == null) return;
-        // queued: spawning more mobs from inside the spawner's own callback is asking for trouble
-        PENDING.add(new Pending(level, mob.getType(), mob.blockPosition()));
+        PENDING.add(new Pending(level, mob.getType(), mob.blockPosition(), EXTRA, true));
     }
 
     /** Called at the end of every server tick. */
@@ -71,10 +76,10 @@ public final class WonderlandLink {
         PENDING.clear();
         for (Pending p : todo) {
             int around = p.level.getEntitiesOfClass(Mob.class, new AABB(p.at).inflate(48.0D),
-                    m -> isWonderlandMob(m.getType())).size();
-            int budget = Math.min(EXTRA, CROWD - around);
+                    m -> !p.wonderCrowd || isWonderlandMob(m.getType())).size();
+            int budget = Math.min(p.copies, (p.wonderCrowd ? CROWD : YUYO_CROWD) - around);
             RandomSource r = p.level.random;
-            for (int i = 0, tries = 0; i < budget && tries < EXTRA * 4; tries++) {
+            for (int i = 0, tries = 0; i < budget && tries < p.copies * 4; tries++) {
                 int x = p.at.getX() + r.nextInt(17) - 8, z = p.at.getZ() + r.nextInt(17) - 8;
                 if (!p.level.hasChunkAt(new BlockPos(x, p.at.getY(), z))) continue;
                 BlockPos at = new BlockPos(x, p.at.getY(), z);
@@ -93,7 +98,63 @@ public final class WonderlandLink {
         }
     }
 
-    public static void reset() { PENDING.clear(); }
+    public static void reset() {
+        PENDING.clear();
+        DRILL_COOLDOWN.clear();
+    }
+
+    // ------------------------------------------------------------------ Teto's drills grow where Wonderland's trees fall
+
+    private static final java.util.Map<java.util.UUID, Long> DRILL_COOLDOWN = new java.util.HashMap<>();
+
+    /** Chopping a tree in any Wonderland dimension can make a Teto twin drill rise out of the ground nearby. */
+    @SubscribeEvent
+    public void onBreak(net.minecraftforge.event.level.BlockEvent.BreakEvent event) {
+        if (!(event.getLevel() instanceof ServerLevel level) || !Wonderland.isWonderland(level)) return;
+        if (!event.getState().is(net.minecraft.tags.BlockTags.LOGS) || event.getPlayer() == null) return;
+        RandomSource r = level.random;
+        if (r.nextInt(4) != 0) return;
+        long now = level.getServer().getTickCount();
+        Long last = DRILL_COOLDOWN.get(event.getPlayer().getUUID());
+        if (last != null && now >= last && now - last < 100) return;
+        DRILL_COOLDOWN.put(event.getPlayer().getUUID(), now);
+        BlockPos log = event.getPos();
+        // a few blocks away from the tree, on the ground, not on top of the player
+        double ang = r.nextDouble() * Math.PI * 2.0D;
+        int dx = (int) Math.round(Math.cos(ang) * (7 + r.nextInt(5))), dz = (int) Math.round(Math.sin(ang) * (7 + r.nextInt(5)));
+        BlockPos base = level.getHeightmapPos(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, log.offset(dx, 0, dz));
+        if (Math.abs(base.getY() - log.getY()) > 16 || !level.hasChunkAt(base)) return;
+        com.trueoneabove.teto.TetoFeatures.build(level, base, r, 10 + r.nextInt(9), 2.0f + r.nextFloat(), true);
+        level.playSound(null, base, net.minecraft.sounds.SoundEvents.GRINDSTONE_USE, net.minecraft.sounds.SoundSource.BLOCKS, 2.0F, 0.6F);
+        level.playSound(null, base, net.minecraft.sounds.SoundEvents.AMETHYST_BLOCK_CHIME, net.minecraft.sounds.SoundSource.BLOCKS, 2.0F, 0.8F);
+        level.sendParticles(net.minecraft.core.particles.ParticleTypes.CHERRY_LEAVES, base.getX() + 0.5D, base.getY() + 2.0D,
+                base.getZ() + 0.5D, 40, 3.0D, 3.0D, 3.0D, 0.05D);
+    }
+
+    // ------------------------------------------------------------------ Wonderland's creatures carry JayRSky's shards
+
+    /** Wonderland creatures killed by a player: 6% a mini shard; their bosses always drop a full Flarial or Atlas. */
+    @SubscribeEvent
+    public void onDrops(net.minecraftforge.event.entity.living.LivingDropsEvent event) {
+        var e = event.getEntity();
+        if (e.level().isClientSide || !isWonderlandMob(e.getType())) return;
+        if (!(event.getSource().getEntity() instanceof Player)) return;
+        RandomSource r = e.getRandom();
+        boolean boss = e.getMaxHealth() >= 150.0F;
+        net.minecraft.world.item.Item drop = null;
+        int count = 1;
+        if (boss) {
+            drop = r.nextBoolean() ? ModContent.FLARIAL.get() : ModContent.ATLAS.get();
+            count = 1 + r.nextInt(2);
+        } else if (r.nextFloat() < 0.06F) {
+            drop = r.nextBoolean() ? ModContent.MINI_FLARIAL_SHARD.get() : ModContent.MINI_ATLAS_SHARD.get();
+        }
+        if (drop == null) return;
+        var item = new net.minecraft.world.entity.item.ItemEntity(e.level(), e.getX(), e.getY() + 0.5D, e.getZ(),
+                new net.minecraft.world.item.ItemStack(drop, count));
+        item.setDefaultPickUpDelay();
+        event.getDrops().add(item);
+    }
 
     // ------------------------------------------------------------------ shards in chests
 

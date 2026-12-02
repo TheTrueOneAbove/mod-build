@@ -279,6 +279,24 @@ public class ClientEvents {
                         (wc.done >= 0 && ClientState.tick - wc.done > 40) || ClientState.tick - wc.start > 2400);
             }
 
+            // black hole debris: spiral in, faster and faster, then vanish at the horizon
+            if (!ClientState.DEBRIS.isEmpty()) {
+                Iterator<ClientState.Debris> di = ClientState.DEBRIS.iterator();
+                while (di.hasNext()) {
+                    ClientState.Debris d = di.next();
+                    d.px = d.x; d.py = d.y; d.pz = d.z;
+                    double tx = d.hx - d.x, ty = d.hy - d.y, tz = d.hz - d.z;
+                    double dist = Math.sqrt(tx * tx + ty * ty + tz * tz) + 1e-6;
+                    if (++d.age > 140 || dist < d.capture * 0.5) { di.remove(); continue; }
+                    double pull = 0.08 + 0.9 * Math.min(1.0, 6.0 / dist);
+                    double sx = -tz / dist, sz = tx / dist; // swirl round the hole
+                    d.vx = d.vx * 0.86 + tx / dist * pull + sx * 0.12;
+                    d.vy = d.vy * 0.86 + ty / dist * pull;
+                    d.vz = d.vz * 0.86 + tz / dist * pull + sz * 0.12;
+                    d.x += d.vx; d.y += d.vy; d.z += d.vz;
+                }
+            }
+
             // spaghettification bookkeeping
             if (!ClientState.SPAG.isEmpty()) {
                 Iterator<Map.Entry<Integer, ClientState.Spag>> si = ClientState.SPAG.entrySet().iterator();
@@ -893,6 +911,7 @@ public class ClientEvents {
             if (ClientState.HOLES.isEmpty() && ClientState.ASCENSIONS.isEmpty() && ClientState.DOMAINS.isEmpty()
                     && ClientState.EMPOWERS.isEmpty() && ClientState.auraCount == 0 && ClientState.SPAG.isEmpty()
                     && ClientState.WHITE_HOLES.isEmpty() && ClientState.WILL_CHUNKS.isEmpty() && ClientState.CUTS.isEmpty()
+                    && ClientState.DEBRIS.isEmpty()
                     && !com.trueoneabove.ModContent.isJayRSky(Minecraft.getInstance().level)) return;
             Minecraft mc = Minecraft.getInstance();
             if (mc.level == null) return;
@@ -969,6 +988,28 @@ public class ClientEvents {
             buf.endBatch(FxRenderTypes.CORE);
             buf.endBatch(FxRenderTypes.VOID);
             buf.endBatch(FxRenderTypes.GLOW);
+            if (!ClientState.DEBRIS.isEmpty()) {
+                // the torn-up ground, tumbling into the hole and shrinking as it falls through the horizon
+                Vec3 cp = cam.getPosition();
+                var blocks = mc.getBlockRenderer();
+                float t = ClientState.tick + pt;
+                for (ClientState.Debris d : ClientState.DEBRIS) {
+                    double x = Mth.lerp(pt, d.px, d.x), y = Mth.lerp(pt, d.py, d.y), z = Mth.lerp(pt, d.pz, d.z);
+                    double dx = x - cp.x, dy = y - cp.y, dz = z - cp.z;
+                    if (dx * dx + dy * dy + dz * dz > 200.0 * 200.0) continue;
+                    double hd = Math.sqrt((d.hx - x) * (d.hx - x) + (d.hy - y) * (d.hy - y) + (d.hz - z) * (d.hz - z));
+                    float sc = Mth.clamp((float) (hd / (d.capture * 1.4f)), 0.15f, 1f);
+                    ps.pushPose();
+                    ps.translate(dx, dy, dz);
+                    ps.mulPose(Axis.XP.rotationDegrees(t * 9f * d.spinX));
+                    ps.mulPose(Axis.ZP.rotationDegrees(t * 9f * d.spinZ));
+                    ps.scale(sc, sc, sc);
+                    ps.translate(-0.5, -0.5, -0.5);
+                    blocks.renderSingleBlock(d.state, ps, buf, Fx.FULL_BRIGHT, net.minecraft.client.renderer.texture.OverlayTexture.NO_OVERLAY);
+                    ps.popPose();
+                }
+                buf.endBatch();
+            }
             if (monolithText) {
                 // the monolith's name, floating above it and always facing you
                 Vec3 cp = cam.getPosition();

@@ -57,7 +57,7 @@ public final class TetoCurse {
             ResourceKey.create(Registries.DAMAGE_TYPE, new ResourceLocation(TrueOneAboveMod.MODID, "teto_curse"));
 
     /** Most Wonderland creatures the armor will call around a player at once. */
-    private static final int CROWD = 60;
+    private static final int CROWD = 30;
 
     private static final Map<UUID, Integer> NEXT_TYPE = new HashMap<>();
     private static final Map<UUID, Integer> SPAWN_TIMER = new HashMap<>();

@@ -362,7 +362,9 @@ public final class JayRSkyRenderer {
     }
 
     public static void render(PoseStack ps, Matrix4f projection, float t) {
-        int q = Fx.q < 0 ? 0 : Math.min(2, Fx.q);
+        // the configured quality, not the adaptive one: rebuilding the sky's buffer whenever the frame rate dips
+        // would itself cause a hitch
+        int q = Mth.clamp(com.trueoneabove.TOAConfig.QUALITY.get(), 0, 2);
         if (statik == null || statikQuality != q) buildStatic(q);
 
         RenderSystem.setShaderColor(1f, 1f, 1f, 1f);

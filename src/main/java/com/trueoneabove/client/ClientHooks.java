@@ -120,6 +120,25 @@ public final class ClientHooks {
         }
     }
 
+    public static void onDebris(com.trueoneabove.Packets.Debris m) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.level == null || mc.player == null) return;
+        if (mc.player.position().distanceToSqr(m.x, m.y, m.z) > 256.0 * 256.0) return;
+        RandomSource r = mc.level.random;
+        int cap = ClientState.debrisCap();
+        for (int i = 0; i < m.pos.length; i++) {
+            var st = net.minecraft.world.level.block.Block.stateById(m.state[i]);
+            if (st.isAir()) continue;
+            long p = m.pos[i];
+            ClientState.DEBRIS.add(new ClientState.Debris(
+                    net.minecraft.core.BlockPos.getX(p) + 0.5, net.minecraft.core.BlockPos.getY(p) + 0.5, net.minecraft.core.BlockPos.getZ(p) + 0.5,
+                    m.x, m.y, m.z, m.captureR, st, r.nextFloat() * 2f - 1f, r.nextFloat() * 2f - 1f));
+        }
+        // oldest first out when there are too many
+        int over = ClientState.DEBRIS.size() - cap;
+        if (over > 0) ClientState.DEBRIS.subList(0, over).clear();
+    }
+
     public static void onSpaghetti(int entityId, double x, double y, double z, int ticks) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null || mc.player == null) return;

@@ -54,6 +54,31 @@ public final class ClientState {
     public static int arrivalKind;
     public static boolean arrivalSovereign;
 
+    /** Blocks a black hole tore out of the ground, flying in (purely visual; the server already removed them). */
+    public static final List<Debris> DEBRIS = new ArrayList<>();
+
+    public static final class Debris {
+        public double x, y, z, px, py, pz, vx, vy, vz;
+        public final double hx, hy, hz;
+        public final float capture, spinX, spinZ;
+        public final net.minecraft.world.level.block.state.BlockState state;
+        public int age;
+
+        public Debris(double x, double y, double z, double hx, double hy, double hz, float capture,
+                      net.minecraft.world.level.block.state.BlockState state, float spinX, float spinZ) {
+            this.x = px = x; this.y = py = y; this.z = pz = z;
+            this.hx = hx; this.hy = hy; this.hz = hz; this.capture = capture; this.state = state;
+            this.spinX = spinX; this.spinZ = spinZ;
+            vy = 0.35D;
+        }
+    }
+
+    /** How many flying blocks may exist at once: fewer on phones and low quality. */
+    public static int debrisCap() {
+        if (Device.phone()) return 60;
+        return quality == 0 ? 40 : quality == 1 ? 100 : 180;
+    }
+
     /** Universe cuts in progress. */
     public static final List<Cut> CUTS = new ArrayList<>();
     /** The local player's last cut, for the first-person follow-through swing: start tick and which way it went. */
@@ -236,6 +261,7 @@ public final class ClientState {
         SPAG.clear();
         WHITE_HOLES.clear();
         CUTS.clear();
+        DEBRIS.clear();
         WILL_CHUNKS.clear();
         AURA_KIND.clear();
         auraCount = 0;

@@ -1,7 +1,8 @@
 package com.trueoneabove;
 
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.entity.item.FallingBlockEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -60,8 +61,8 @@ public final class Reality {
         /** Size relative to TheTrueOneAbove's rift (the giant hole is sized to fit its slash). */
         final double scale;
         final Map<UUID, Capture> captured = new HashMap<>();
-        /** Blocks torn out of the ground and flying in. */
-        final List<FallingBlockEntity> debris = new ArrayList<>();
+        /** How many blocks this hole has torn out of the ground. */
+        int torn;
         int age;
         /** Where victims go; null only if nowhere is available. */
         final ServerLevel dest;
@@ -181,7 +182,6 @@ public final class Reality {
 
     /** Wipes all static state. Called when a server starts or stops so nothing leaks between worlds. */
     public static void reset() {
-        for (Hole h : HOLES) for (FallingBlockEntity fb : h.debris) if (fb.isAlive()) fb.discard();
         HOLES.clear();
         COOLDOWN.clear();
     }
@@ -206,46 +206,40 @@ public final class Reality {
     }
 
     /**
-     * The ground flows into the hole for as long as it's open: every tick a few blocks around it are torn loose
-     * and fly in as falling blocks (no gravity, no collisions) that vanish when they reach the horizon.
-     * Unbreakable blocks, containers, fluids and the JayRSky monolith stay put.
+     * The ground flows into the hole for as long as it's open: a few blocks a tick are torn out (giant hole: 6,
+     * up to 240 in all) and every nearby client is told in one small packet, so it can animate them flying in.
+     * No entities are made on the server. Unbreakable blocks, containers, fluids and the monolith stay put.
      */
     private static void tear(Hole h) {
-        if (h.lesser || h.age >= h.life - 14) return;
-        int per = h.giant ? 10 : 2, cap = h.giant ? 220 : 50;
+        if (h.lesser || h.age >= h.life - 14 || h.torn >= (h.giant ? 240 : 60)) return;
+        int per = h.giant ? 6 : 2;
         double r0 = h.giant ? h.captureR * 0.8D : 4.0D;
         double r1 = h.giant ? Math.max(r0 + 6.0D, Math.min(h.pullRange, h.captureR * 2.2D)) : 10.0D;
         BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos();
         var rnd = h.level.random;
-        for (int i = 0, tries = 0; i < per && tries < per * 6 && h.debris.size() < cap; tries++) {
+        long[] pos = new long[per];
+        int[] state = new int[per];
+        int n = 0;
+        for (int tries = 0; tries < per * 6 && n < per; tries++) {
             double ax = rnd.nextGaussian(), ay = rnd.nextGaussian() * 0.6D - 0.35D, az = rnd.nextGaussian();
             double l = Math.sqrt(ax * ax + ay * ay + az * az) + 1e-6D, d = r0 + rnd.nextDouble() * (r1 - r0);
             p.set(Math.floor(h.pos.x + ax / l * d), Math.floor(h.pos.y + ay / l * d), Math.floor(h.pos.z + az / l * d));
             if (!h.level.isLoaded(p) || h.level.isOutsideBuildHeight(p) || Monolith.protects(h.level, p)) continue;
             BlockState st = h.level.getBlockState(p);
             if (st.isAir() || st.hasBlockEntity() || !st.getFluidState().isEmpty() || st.getDestroySpeed(h.level, p) < 0) continue;
-            FallingBlockEntity fb = FallingBlockEntity.fall(h.level, p.immutable(), st);
-            fb.setNoGravity(true);
-            fb.noPhysics = true;
-            Vec3 to = h.pos.subtract(fb.position()).normalize();
-            fb.setDeltaMovement(to.scale(0.25D).add(0.0D, 0.35D, 0.0D));
-            h.debris.add(fb);
-            i++;
+            h.level.setBlock(p, Blocks.AIR.defaultBlockState(), 2 | 16 | 32);
+            pos[n] = p.asLong();
+            state[n] = Block.getId(st);
+            n++;
         }
-        // steer the debris in, spiralling, and let the horizon eat it
-        Iterator<FallingBlockEntity> di = h.debris.iterator();
-        while (di.hasNext()) {
-            FallingBlockEntity fb = di.next();
-            if (!fb.isAlive()) { di.remove(); continue; }
-            Vec3 to = h.pos.subtract(fb.position());
-            double dist = to.length();
-            if (dist < h.captureR * 0.55D) { fb.discard(); di.remove(); continue; }
-            Vec3 dir = to.scale(1.0D / dist);
-            Vec3 swirl = dir.cross(new Vec3(0, 1, 0)).scale(0.25D);
-            double sp = 0.25D + 0.9D * Math.min(1.0D, 6.0D / dist);
-            fb.setDeltaMovement(fb.getDeltaMovement().scale(0.75D).add(dir.scale(sp * 0.35D)).add(swirl.scale(0.2D)));
-            fb.hurtMarked = true;
-        }
+        if (n == 0) return;
+        h.torn += n;
+        if (n < per) { pos = java.util.Arrays.copyOf(pos, n); state = java.util.Arrays.copyOf(state, n); }
+        final long[] fp = pos;
+        final int[] fs = state;
+        TrueOneAboveMod.PACKET_HANDLER.send(PacketDistributor.NEAR.with(() -> new PacketDistributor.TargetPoint(
+                        h.pos.x, h.pos.y, h.pos.z, 160.0D + h.pullRange, h.level.dimension())),
+                new Packets.Debris(h.pos.x, h.pos.y, h.pos.z, (float) h.captureR, fp, fs));
     }
 
     /** Called every server tick; cheap when there are no holes. */
@@ -272,7 +266,8 @@ public final class Reality {
                     double kk = Math.min(1.0D, c.t / (double) spagTicks(h));
                     e.setDeltaMovement(to.scale(0.04D + 0.2D * kk * kk));
                     e.fallDistance = 0.0F;
-                    e.hurtMarked = true;
+                    // only players need their motion pushed to them; everything else the server moves itself
+                    if (e instanceof ServerPlayer) e.hurtMarked = true;
                     if (c.t >= spagTicks(h) || h.age >= h.life) {
                         ci.remove();
                         swallow(h, e);
@@ -283,7 +278,7 @@ public final class Reality {
             if (h.age < h.life - 14 && (h.age & 1) == 0) {
                 AABB box = new AABB(h.pos, h.pos).inflate(h.pullRange);
                 for (Entity e : h.level.getEntitiesOfClass(Entity.class, box,
-                        e -> !e.isSpectator() && !(e instanceof HangingEntity) && !(e instanceof FallingBlockEntity))) {
+                        e -> !e.isSpectator() && !(e instanceof HangingEntity))) {
                     if (h.captured.containsKey(e.getUUID())) continue;
                     Vec3 to = h.pos.subtract(e.position().add(0, e.getBbHeight() * 0.5D, 0));
                     double dist = to.length();
@@ -300,7 +295,7 @@ public final class Reality {
                                 : (h.lesser ? 0.07D : 0.10D) + (h.lesser ? 0.28D : 0.45D) * k);
                         e.setDeltaMovement(e.getDeltaMovement().scale(0.8D).add(pull));
                         e.fallDistance = 0.0F;
-                        e.hurtMarked = true;
+                        if (e instanceof ServerPlayer) e.hurtMarked = true;
                     }
                 }
             }
@@ -310,8 +305,6 @@ public final class Reality {
                 sound(h.level, h.pos, SoundEvents.END_GATEWAY_SPAWN, h.lesser ? 1.2F : 2.0F, 0.9F);
                 for (Capture c : h.captured.values()) if (c.e.isAlive() && c.e.level() == h.level) swallow(h, c.e);
                 h.captured.clear();
-                for (FallingBlockEntity fb : h.debris) if (fb.isAlive()) fb.discard();
-                h.debris.clear();
                 it.remove();
             }
         }
