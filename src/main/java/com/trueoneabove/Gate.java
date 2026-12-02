@@ -1,0 +1,279 @@
+package com.trueoneabove;
+
+import net.minecraft.core.registries.Registries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvent;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.util.Mth;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.damagesource.DamageType;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.TamableAnimal;
+import net.minecraft.world.entity.decoration.ArmorStand;
+import net.minecraft.world.entity.monster.Enemy;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.projectile.ProjectileUtil;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.EntityHitResult;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.network.PacketDistributor;
+
+import java.util.HashMap;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+/**
+ * The Gate of Babylon (Alt three times in Atlas armor). Thirty seconds: the caster rises into the sky, a wall of
+ * golden gates opens behind them, and an endless barrage of weapons pours out of it onto their opponent, ending
+ * with one colossal sword. The server owns everything that matters (hovering, invulnerability, who gets hit and
+ * how hard); clients get the start, the target and the end, and draw the rest themselves.
+ */
+public final class Gate {
+    private Gate() {}
+
+    public static final int DURATION = 600;
+    /** Timeline, in ticks from the cast. The client's visuals follow the same marks. */
+    public static final int FIRE_START = 150, ALL_AT_ONCE = 470, FINALE = 520, FINALE_HIT = 560;
+    /** How far the Gate looks for an opponent. */
+    private static final double RANGE = 48.0D;
+
+    public static final ResourceKey<DamageType> DAMAGE =
+            ResourceKey.create(Registries.DAMAGE_TYPE, new ResourceLocation(TrueOneAboveMod.MODID, "gate_of_babylon"));
+
+    private static final class Active {
+        final UUID caster;
+        final ServerLevel level;
+        final long seed;
+        int age;
+        LivingEntity target;
+        Vec3 aim;
+        boolean wasMayfly, wasFlying;
+        int sentTargetId = Integer.MIN_VALUE;
+
+        Active(UUID caster, ServerLevel level, long seed) {
+            this.caster = caster; this.level = level; this.seed = seed;
+        }
+    }
+
+    private static final Map<UUID, Active> ACTIVE = new HashMap<>();
+    private static final Map<UUID, Long> COOLDOWN = new HashMap<>();
+
+    public static boolean isActive(UUID id) { return ACTIVE.containsKey(id); }
+
+    private static void sound(ServerLevel level, Vec3 p, SoundEvent e, float vol, float pitch) {
+        level.playSound(null, p.x, p.y, p.z, e, SoundSource.PLAYERS, vol, pitch);
+    }
+
+    private static PacketDistributor.PacketTarget near(Active a, Vec3 p) {
+        return PacketDistributor.NEAR.with(() -> new PacketDistributor.TargetPoint(p.x, p.y, p.z, 256.0D, a.level.dimension()));
+    }
+
+    // ------------------------------------------------------------------ opening
+
+    public static void cast(ServerPlayer sp) {
+        if (ACTIVE.containsKey(sp.getUUID())) return;
+        if (Armor.atlasPieces(sp) <= 0) return;
+        long now = sp.server.getTickCount();
+        Long last = COOLDOWN.get(sp.getUUID());
+        if (last != null && now >= last && now - last < 200) {
+            sp.displayClientMessage(Component.literal("§6§oThe Gate is still closing..."), true);
+            return;
+        }
+        Active a = new Active(sp.getUUID(), sp.serverLevel(), sp.getRandom().nextLong());
+        a.wasMayfly = sp.getAbilities().mayfly;
+        a.wasFlying = sp.getAbilities().flying;
+        sp.getAbilities().mayfly = true;
+        sp.getAbilities().flying = true;
+        sp.onUpdateAbilities();
+        a.target = pick(sp, null, true);
+        a.aim = aimOf(a, sp);
+        ACTIVE.put(sp.getUUID(), a);
+
+        Vec3 o = sp.position();
+        Vec3 d = a.aim.subtract(o);
+        float yaw = (float) Math.toDegrees(Math.atan2(-d.x, d.z));
+        if (d.x * d.x + d.z * d.z < 1.0E-4D) yaw = sp.getYRot();
+        int tid = a.target == null ? -1 : a.target.getId();
+        a.sentTargetId = tid;
+        TrueOneAboveMod.PACKET_HANDLER.send(near(a, o),
+                new Packets.GateStart(sp.getUUID(), sp.getId(), a.seed, o.x, o.y, o.z, yaw, tid, a.aim.x, a.aim.y, a.aim.z));
+        sound(a.level, o, SoundEvents.BEACON_ACTIVATE, 2.0F, 0.7F);
+        sound(a.level, o, SoundEvents.BELL_RESONATE, 2.0F, 0.6F);
+    }
+
+    // ------------------------------------------------------------------ choosing the opponent
+
+    private static boolean valid(LivingEntity e, ServerPlayer sp) {
+        if (e == null || e == sp || !e.isAlive() || e.isRemoved() || e.isSpectator() || e.level() != sp.level()) return false;
+        if (e instanceof ArmorStand) return false;
+        if (e instanceof Player p && (p.isCreative() || TrueOneAboveMod.isTheOne(p))) return false;
+        if (e instanceof TamableAnimal t && sp.getUUID().equals(t.getOwnerUUID())) return false;
+        return e.distanceToSqr(sp) < (RANGE + 24.0D) * (RANGE + 24.0D);
+    }
+
+    /**
+     * Who the Gate fires at: whatever just hurt the caster; else, at the cast, whatever they're looking at; else the
+     * nearest monster or player within 48 blocks; else the nearest living thing at all.
+     */
+    private static LivingEntity pick(ServerPlayer sp, LivingEntity current, boolean fromLook) {
+        LivingEntity hurtBy = sp.getLastHurtByMob();
+        if (valid(hurtBy, sp)) return hurtBy;
+        if (fromLook) {
+            Vec3 eye = sp.getEyePosition(), look = sp.getLookAngle();
+            Vec3 end = eye.add(look.scale(64.0D));
+            EntityHitResult hit = ProjectileUtil.getEntityHitResult(sp, eye, end,
+                    sp.getBoundingBox().expandTowards(look.scale(64.0D)).inflate(2.0D),
+                    e -> e instanceof LivingEntity le && valid(le, sp), 64.0D * 64.0D);
+            if (hit != null && hit.getEntity() instanceof LivingEntity le) return le;
+        }
+        if (valid(current, sp)) return current;
+        List<LivingEntity> around = sp.serverLevel().getEntitiesOfClass(LivingEntity.class,
+                sp.getBoundingBox().inflate(RANGE, RANGE + 24.0D, RANGE), e -> valid(e, sp));
+        LivingEntity best = null;
+        double bestScore = Double.MAX_VALUE;
+        for (LivingEntity e : around) {
+            double score = e.distanceToSqr(sp) * ((e instanceof Enemy || e instanceof Player) ? 1.0D : 6.0D);
+            if (score < bestScore) { bestScore = score; best = e; }
+        }
+        return best;
+    }
+
+    /** Where the weapons go: the target's body, or with no target, wherever the caster was looking. */
+    private static Vec3 aimOf(Active a, ServerPlayer sp) {
+        if (a.target != null) return a.target.getBoundingBox().getCenter();
+        if (a.aim != null) return a.aim;
+        Vec3 eye = sp.getEyePosition(), look = sp.getLookAngle();
+        var hit = sp.level().clip(new ClipContext(eye, eye.add(look.scale(64.0D)), ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, sp));
+        return hit.getType() == HitResult.Type.MISS ? eye.add(look.scale(30.0D)) : hit.getLocation();
+    }
+
+    // ------------------------------------------------------------------ the barrage
+
+    private static DamageSource source(ServerPlayer sp) {
+        return new DamageSource(sp.level().registryAccess().registryOrThrow(Registries.DAMAGE_TYPE).getHolderOrThrow(DAMAGE), null, sp);
+    }
+
+    /** One hit, through the usual half-second of invulnerability; the weapons pin rather than fling. */
+    private static void strike(LivingEntity e, ServerPlayer sp, float dmg) {
+        Vec3 v = e.getDeltaMovement();
+        e.invulnerableTime = 0;
+        e.hurt(source(sp), dmg);
+        e.setDeltaMovement(v.x * 0.2D, Math.min(v.y, 0.0D) - 0.04D, v.z * 0.2D);
+        if (e instanceof ServerPlayer) e.hurtMarked = true;
+    }
+
+    /** How hard the barrage is right now: building up from the first volley, everything at once near the end. */
+    private static float intensity(int age) {
+        if (age < FIRE_START || age >= FINALE) return 0.0F;
+        if (age >= ALL_AT_ONCE) return 1.6F;
+        float t = Mth.clamp((age - FIRE_START) / 150.0F, 0.0F, 1.0F);
+        return 0.3F + 0.7F * t * t * (3.0F - 2.0F * t);
+    }
+
+    private static void barrage(Active a, ServerPlayer sp) {
+        float k = intensity(a.age);
+        if (k <= 0.0F) return;
+        float dmg = 3.0F + 5.0F * k;
+        if (a.target != null && valid(a.target, sp)) strike(a.target, sp, dmg);
+        // weapons that miss still land around the target
+        if (a.age % 10 == 0) {
+            Vec3 c = a.aim;
+            for (LivingEntity e : a.level.getEntitiesOfClass(LivingEntity.class, new AABB(c, c).inflate(5.0D),
+                    e -> e != a.target && valid(e, sp))) {
+                strike(e, sp, dmg * 2.0F);
+            }
+        }
+    }
+
+    private static void finale(Active a, ServerPlayer sp) {
+        Vec3 c = a.aim;
+        if (a.target != null && valid(a.target, sp)) strike(a.target, sp, 400.0F);
+        for (LivingEntity e : a.level.getEntitiesOfClass(LivingEntity.class, new AABB(c, c).inflate(10.0D),
+                e -> e != a.target && valid(e, sp))) {
+            strike(e, sp, 100.0F);
+            Vec3 away = e.position().subtract(c);
+            if (away.lengthSqr() > 1.0E-4D) {
+                Vec3 push = away.normalize().scale(1.4D);
+                e.setDeltaMovement(push.x, 0.6D, push.z);
+                e.hurtMarked = true;
+            }
+        }
+        sound(a.level, c, SoundEvents.GENERIC_EXPLODE, 4.0F, 0.6F);
+        sound(a.level, c, SoundEvents.LIGHTNING_BOLT_THUNDER, 4.0F, 0.8F);
+        sound(a.level, c, SoundEvents.WARDEN_SONIC_BOOM, 3.0F, 0.7F);
+    }
+
+    // ------------------------------------------------------------------ every tick
+
+    public static void tick(MinecraftServer server) {
+        if (ACTIVE.isEmpty()) return;
+        Iterator<Active> it = ACTIVE.values().iterator();
+        while (it.hasNext()) {
+            Active a = it.next();
+            a.age++;
+            ServerPlayer sp = server.getPlayerList().getPlayer(a.caster);
+            if (a.age >= DURATION || sp == null || !sp.isAlive() || sp.serverLevel() != a.level) {
+                end(a, sp, server);
+                it.remove();
+                continue;
+            }
+            // hovering in the sky for the whole Gate
+            sp.fallDistance = 0.0F;
+            if (!sp.getAbilities().mayfly || !sp.getAbilities().flying) {
+                sp.getAbilities().mayfly = true;
+                sp.getAbilities().flying = true;
+                sp.onUpdateAbilities();
+            }
+            if (a.age % 5 == 0) {
+                if (!valid(a.target, sp)) a.target = pick(sp, a.target, false);
+                if (a.target != null) a.aim = a.target.getBoundingBox().getCenter();
+                int tid = a.target == null ? -1 : a.target.getId();
+                a.sentTargetId = tid;
+                TrueOneAboveMod.PACKET_HANDLER.send(near(a, sp.position()),
+                        new Packets.GateTarget(a.caster, tid, a.aim.x, a.aim.y, a.aim.z));
+            }
+            if ((a.age & 1) == 0) barrage(a, sp);
+            if (a.age == FINALE_HIT) finale(a, sp);
+            if (a.age == ALL_AT_ONCE) sound(a.level, sp.position(), SoundEvents.BELL_RESONATE, 3.0F, 0.5F);
+        }
+    }
+
+    private static void end(Active a, ServerPlayer sp, MinecraftServer server) {
+        if (sp != null) {
+            if (!sp.isCreative() && !sp.isSpectator()) {
+                sp.getAbilities().mayfly = a.wasMayfly;
+                sp.getAbilities().flying = a.wasFlying && a.wasMayfly;
+                sp.onUpdateAbilities();
+            }
+            sp.fallDistance = 0.0F;
+            sp.addEffect(new MobEffectInstance(MobEffects.SLOW_FALLING, 240, 0, false, false));
+            sound(a.level, sp.position(), SoundEvents.BEACON_DEACTIVATE, 2.0F, 1.2F);
+        }
+        COOLDOWN.put(a.caster, (long) server.getTickCount());
+        Vec3 p = sp != null ? sp.position() : a.aim;
+        TrueOneAboveMod.PACKET_HANDLER.send(near(a, p), new Packets.GateEnd(a.caster));
+    }
+
+    public static void forget(UUID id) { COOLDOWN.remove(id); }
+
+    public static void reset() {
+        ACTIVE.clear();
+        COOLDOWN.clear();
+    }
+
+    /** For the "who's this entity" checks elsewhere (e.g. invulnerability). */
+    public static boolean isCasting(Entity e) { return e instanceof Player p && ACTIVE.containsKey(p.getUUID()); }
+}

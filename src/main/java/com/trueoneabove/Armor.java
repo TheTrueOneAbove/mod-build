@@ -75,6 +75,13 @@ public final class Armor {
         return p == null ? 0 : Integer.bitCount(mask(p) & 0xF);
     }
 
+    /** How many of the worn pieces are Atlas (real Atlas armor, or any armor with Atlas Ward). */
+    public static int atlasPieces(Player p) {
+        if (p == null) return 0;
+        int m = mask(p);
+        return Integer.bitCount((m >> 4) & m & 0xF);
+    }
+
     public static boolean fullSet(Player p) { return p != null && (mask(p) & 0xF) == 0xF; }
 
     /** 0 = Flarial, 1 = Atlas: the chestplate decides, else the first piece found. */
