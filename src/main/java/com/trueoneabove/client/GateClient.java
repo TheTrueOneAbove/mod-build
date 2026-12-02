@@ -348,7 +348,7 @@ public final class GateClient {
                     p.acc -= 1f;
                     if (g.flying.size() >= cap) continue;
                     launch(g, p, age, rnd, tgt, grounded, groundT);
-                    if (throwsHeard++ < 3) play(SoundEvents.TRIDENT_THROW, p.x, p.y, p.z, 0.45f, 1.2f + rnd.nextFloat() * 0.7f);
+                    if ((age & 1) == 0 && throwsHeard++ < 2) play(SoundEvents.TRIDENT_THROW, p.x, p.y, p.z, 0.45f, 1.2f + rnd.nextFloat() * 0.7f);
                 }
             }
         }
@@ -360,7 +360,7 @@ public final class GateClient {
             Sword s = si.next();
             if (age < s.launch + s.dist / s.speed) continue;
             si.remove();
-            impact(g, s, age, rnd, hitsHeard++ < 3);
+            impact(g, s, age, rnd, hitsHeard++ < 2);
         }
 
         // blades in the ground glow, then fade into motes of light
