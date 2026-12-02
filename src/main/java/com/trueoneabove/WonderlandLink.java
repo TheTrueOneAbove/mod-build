@@ -41,13 +41,13 @@ public final class WonderlandLink {
     /** Each natural Wonderland spawn near an armored player brings this many more: 1 + 9 = ten times. */
     private static final int EXTRA = 9;
     /** Stop multiplying once this many Wonderland mobs are already around. */
-    private static final int CROWD = 45;
+    private static final int CROWD = Platform.ANDROID ? 30 : 45;
 
     /** {@code copies} more of {@code type} near {@code at}; {@code wonderCrowd}: count only Wonderland mobs for the cap. */
     private record Pending(ServerLevel level, EntityType<?> type, BlockPos at, int copies, boolean wonderCrowd) {}
 
     /** YuyoUru: every natural spawn brings 3 more (4x the spawns), up to this many mobs around. */
-    private static final int YUYO_EXTRA = 3, YUYO_CROWD = 40;
+    private static final int YUYO_EXTRA = 3, YUYO_CROWD = Platform.ANDROID ? 25 : 40;
 
     private static final List<Pending> PENDING = new ArrayList<>();
 
