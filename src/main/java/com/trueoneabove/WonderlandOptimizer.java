@@ -52,9 +52,12 @@ public final class WonderlandOptimizer {
         // 3 of every 4 ticks may be skipped; the 4th always runs
         if (((e.tickCount + e.getId()) & 3) == 0) return;
         if (!isWonderland(e.getType())) return;
-        if (e.getMaxHealth() >= 150.0F || e.isVehicle() || e.isPassenger() || mob.isLeashed()
-                || e.hurtTime > 0 || e.isOnFire() || e.tickCount < 40) return;
-        if (e.level().hasNearbyAlivePlayer(e.getX(), e.getY(), e.getZ(), range)) return;
-        event.setCanceled(true);
+        long t = System.nanoTime();
+        if (!(e.getMaxHealth() >= 150.0F || e.isVehicle() || e.isPassenger() || mob.isLeashed()
+                || e.hurtTime > 0 || e.isOnFire() || e.tickCount < 40
+                || e.level().hasNearbyAlivePlayer(e.getX(), e.getY(), e.getZ(), range))) {
+            event.setCanceled(true);
+        }
+        Perf.SERVER.add(Perf.S_WONDER_AI, t);
     }
 }

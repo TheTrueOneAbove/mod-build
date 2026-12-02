@@ -57,7 +57,7 @@ public final class TetoCurse {
             ResourceKey.create(Registries.DAMAGE_TYPE, new ResourceLocation(TrueOneAboveMod.MODID, "teto_curse"));
 
     /** Most Wonderland creatures the armor will call around a player at once. */
-    private static final int CROWD = 30;
+    private static final int CROWD = com.trueoneabove.Platform.ANDROID ? 20 : 30;
 
     private static final Map<UUID, Integer> NEXT_TYPE = new HashMap<>();
     private static final Map<UUID, Integer> SPAWN_TIMER = new HashMap<>();
@@ -104,6 +104,12 @@ public final class TetoCurse {
     public void onPlayerTick(TickEvent.PlayerTickEvent event) {
         if (event.phase != TickEvent.Phase.END || !(event.player instanceof ServerPlayer sp)) return;
         if ((sp.tickCount % 5) != 0) return;
+        long t = System.nanoTime();
+        curseTick(sp);
+        com.trueoneabove.Perf.SERVER.add(com.trueoneabove.Perf.S_TETO, t);
+    }
+
+    private static void curseTick(ServerPlayer sp) {
         int worn = 0;
         for (int i = 0; i < 4; i++) if (sp.getItemBySlot(SLOTS[i]).getItem() instanceof TetoArmorItem) worn |= 1 << i;
         int mask = cursedMask(sp);

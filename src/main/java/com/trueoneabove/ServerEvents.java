@@ -60,7 +60,12 @@ public class ServerEvents {
     @SubscribeEvent
     public void onPlayerTick(TickEvent.PlayerTickEvent event) {
         if (event.phase != TickEvent.Phase.END || event.player.level().isClientSide) return;
-        ServerPlayer player = (ServerPlayer) event.player;
+        long t = System.nanoTime();
+        playerTick((ServerPlayer) event.player);
+        Perf.SERVER.add(Perf.S_PLAYERS, t);
+    }
+
+    private static void playerTick(ServerPlayer player) {
         Powers.tick(player);
         Armor.tick(player);
         Gifts.tick(player);
@@ -217,6 +222,15 @@ public class ServerEvents {
                             + (all.length() == 0 ? "none" : all)), false);
                     return Command.SINGLE_SUCCESS;
                 }))
+                // where the mod's time goes (server, and this game's client in singleplayer)
+                .then(Commands.literal("perf").executes(ctx -> {
+                    ctx.getSource().sendSuccess(() -> Component.literal("§6" + Perf.SERVER.report()), false);
+                    if (Perf.CLIENT_FRAME.hasData()) {
+                        ctx.getSource().sendSuccess(() -> Component.literal("§b" + Perf.CLIENT_FRAME.report()), false);
+                        ctx.getSource().sendSuccess(() -> Component.literal("§b" + Perf.CLIENT_TICK.report()), false);
+                    }
+                    return Command.SINGLE_SUCCESS;
+                }))
                 // lift Teto's curse (operators only)
                 .then(Commands.literal("tetocure").requires(src -> src.hasPermission(2))
                         .executes(ctx -> {
@@ -358,15 +372,24 @@ public class ServerEvents {
     @SubscribeEvent
     public void onServerTick(TickEvent.ServerTickEvent event) {
         if (event.phase != TickEvent.Phase.END) return;
-        Reality.tick();
-        Will.tick(event.getServer());
-        UniverseCut.tick();
-        WonderlandLink.tick();
-        Gate.tick(event.getServer());
-        if (event.getServer().getTickCount() % 20 == 0) WonderlandOptimizer.refresh();
-        Monolith.tick(event.getServer());
-        smokeTick(event.getServer());
-        Domain.tick();
+        var server = event.getServer();
+        Perf perf = Perf.SERVER;
+        long t = System.nanoTime(); Reality.tick(); perf.add(Perf.S_HOLES, t);
+        t = System.nanoTime(); Will.tick(server); perf.add(Perf.S_WILL, t);
+        t = System.nanoTime(); UniverseCut.tick(); perf.add(Perf.S_CUTS, t);
+        t = System.nanoTime(); WonderlandLink.tick(); perf.add(Perf.S_SPAWNS, t);
+        t = System.nanoTime(); Gate.tick(server); perf.add(Perf.S_GATE, t);
+        if (server.getTickCount() % 20 == 0) WonderlandOptimizer.refresh();
+        t = System.nanoTime(); Monolith.tick(server); perf.add(Perf.S_MONOLITH, t);
+        smokeTick(server);
+        t = System.nanoTime(); Domain.tick(); perf.add(Perf.S_DOMAIN, t);
+        t = System.nanoTime(); freeze(server); perf.add(Perf.S_FREEZE, t);
+        // everything the mod did this tick (player and mob handlers ran earlier in the same tick)
+        perf.end();
+    }
+
+    /** "Let there be light": everything that isn't alive hangs still for a few seconds. */
+    private static void freeze(net.minecraft.server.MinecraftServer server) {
         if (freezeTicks <= 0) return;
         freezeTicks--;
         if (freezeTicks <= 0) {
@@ -376,7 +399,7 @@ public class ServerEvents {
             return;
         }
         // only dimensions someone is in: no need to walk the entities of ~50 empty Wonderland dimensions
-        for (ServerLevel level : event.getServer().getAllLevels()) {
+        for (ServerLevel level : server.getAllLevels()) {
             if (level.players().isEmpty()) continue;
             for (Entity entity : level.getAllEntities()) {
                 if (entity instanceof Player || entity instanceof LivingEntity) continue;

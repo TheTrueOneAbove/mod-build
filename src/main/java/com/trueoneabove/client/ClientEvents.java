@@ -198,6 +198,22 @@ public class ClientEvents {
         @SubscribeEvent
         public static void onClientTick(TickEvent.ClientTickEvent event) {
             if (event.phase != TickEvent.Phase.END) return;
+            long t = System.nanoTime();
+            try {
+                clientTick();
+            } finally {
+                com.trueoneabove.Perf.CLIENT_TICK.add(com.trueoneabove.Perf.C_TICK, t);
+                com.trueoneabove.Perf.CLIENT_TICK.end();
+            }
+        }
+
+        /** Closes the profiler's frame (see /trueoneabove perf). */
+        @SubscribeEvent
+        public static void onRenderTick(TickEvent.RenderTickEvent event) {
+            if (event.phase == TickEvent.Phase.END) com.trueoneabove.Perf.CLIENT_FRAME.end();
+        }
+
+        private static void clientTick() {
             Minecraft mc = Minecraft.getInstance();
             if (com.trueoneabove.compat.DistantHorizonsCompat.PRESENT) {
                 com.trueoneabove.compat.DistantHorizonsCompat.tick(TOAConfig.DH_TUNING.get(), Device.phone(),
@@ -969,6 +985,15 @@ public class ClientEvents {
         @SubscribeEvent
         public static void onRenderLevel(RenderLevelStageEvent event) {
             if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_PARTICLES) return;
+            long t = System.nanoTime();
+            try {
+                renderEffects(event);
+            } finally {
+                com.trueoneabove.Perf.CLIENT_FRAME.add(com.trueoneabove.Perf.F_EFFECTS, t);
+            }
+        }
+
+        private static void renderEffects(RenderLevelStageEvent event) {
             if (ClientState.HOLES.isEmpty() && ClientState.ASCENSIONS.isEmpty() && ClientState.DOMAINS.isEmpty()
                     && ClientState.EMPOWERS.isEmpty() && ClientState.auraCount == 0 && ClientState.SPAG.isEmpty()
                     && ClientState.WHITE_HOLES.isEmpty() && ClientState.WILL_CHUNKS.isEmpty() && ClientState.CUTS.isEmpty()

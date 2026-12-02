@@ -297,6 +297,15 @@ public final class GateClient {
     public static void tick(Minecraft mc) {
         tickAlt(mc);
         if (GATES.isEmpty() || mc.level == null) return;
+        long t0 = System.nanoTime();
+        try {
+            tickGates(mc);
+        } finally {
+            com.trueoneabove.Perf.CLIENT_TICK.add(com.trueoneabove.Perf.C_GATE, t0);
+        }
+    }
+
+    private static void tickGates(Minecraft mc) {
         int now = ClientState.tick;
         RandomSource rnd = mc.level.random;
         Iterator<G> it = GATES.values().iterator();
@@ -353,15 +362,15 @@ public final class GateClient {
             }
         }
 
-        // weapons landing
-        int hitsHeard = 0;
-        Iterator<Sword> si = g.flying.iterator();
-        while (si.hasNext()) {
-            Sword s = si.next();
-            if (age < s.launch + s.dist / s.speed) continue;
-            si.remove();
+        // weapons landing (compacted in place: removing from the middle of a big list one by one is quadratic)
+        int hitsHeard = 0, keep = 0;
+        List<Sword> fl = g.flying;
+        for (int i = 0, n = fl.size(); i < n; i++) {
+            Sword s = fl.get(i);
+            if (age < s.launch + s.dist / s.speed) { fl.set(keep++, s); continue; }
             impact(g, s, age, rnd, hitsHeard++ < 2);
         }
+        if (keep < fl.size()) fl.subList(keep, fl.size()).clear();
 
         // blades in the ground glow, then fade into motes of light
         while (!g.stuck.isEmpty()) {
@@ -376,11 +385,13 @@ public final class GateClient {
             }
         }
 
-        // light and sparks
-        Iterator<Bit> bi = g.bits.iterator();
-        while (bi.hasNext()) {
-            Bit b = bi.next();
-            if (age - b.born > b.life) { bi.remove(); continue; }
+        // light and sparks (compacted in place, like the weapons)
+        List<Bit> bl = g.bits;
+        int live = 0;
+        for (int i = 0, n = bl.size(); i < n; i++) {
+            Bit b = bl.get(i);
+            if (age - b.born > b.life) continue;
+            bl.set(live++, b);
             b.x += b.vx; b.y += b.vy; b.z += b.vz;
             switch (b.kind) {
                 case SPARK -> { b.vx *= 0.93f; b.vz *= 0.93f; b.vy = b.vy * 0.95f - 0.045f; }
@@ -389,6 +400,7 @@ public final class GateClient {
                 default -> { }
             }
         }
+        if (live < bl.size()) bl.subList(live, bl.size()).clear();
 
         // golden motes rising around the caster
         if (open && age < CLOSE_FROM) {
@@ -856,6 +868,7 @@ public final class GateClient {
             filmW = mc.getWindow().getWidth();
             filmH = mc.getWindow().getHeight();
             film.resize(filmW, filmH);
+            findPasses();
         } catch (Exception | LinkageError e) {
             filmBroken = true;
             film = null;
@@ -868,33 +881,37 @@ public final class GateClient {
             film.close();
             film = null;
         }
+        filmPasses = List.of();
     }
 
-    private static Field passesField;
+    /** The film's passes, found once per chain (by type: works with any mappings). */
+    private static List<PostPass> filmPasses = List.of();
 
     @SuppressWarnings("unchecked")
-    private static void uniform(String name, float v) {
+    private static void findPasses() {
+        filmPasses = List.of();
         if (film == null) return;
         try {
-            if (passesField == null) {
-                for (Field f : PostChain.class.getDeclaredFields()) {
-                    if (!List.class.isAssignableFrom(f.getType())) continue;
-                    f.setAccessible(true);
-                    List<?> l = (List<?>) f.get(film);
-                    if (!l.isEmpty() && l.get(0) instanceof PostPass) { passesField = f; break; }
-                }
-                if (passesField == null) return;
+            for (Field f : PostChain.class.getDeclaredFields()) {
+                if (!List.class.isAssignableFrom(f.getType())) continue;
+                f.setAccessible(true);
+                List<?> l = (List<?>) f.get(film);
+                if (!l.isEmpty() && l.get(0) instanceof PostPass) { filmPasses = (List<PostPass>) l; return; }
             }
-            for (PostPass p : (List<PostPass>) passesField.get(film)) p.getEffect().safeGetUniform(name).set(v);
-        } catch (Exception e) {
+        } catch (Exception | LinkageError e) {
             // uniforms keep their defaults
         }
+    }
+
+    private static void uniform(String name, float v) {
+        for (PostPass p : filmPasses) p.getEffect().safeGetUniform(name).set(v);
     }
 
     /** Before the HUD is drawn: grade the world image. */
     public static void filmPass(float pt) {
         G g = localGate;
         if (g == null || film == null) return;
+        long t0 = System.nanoTime();
         Minecraft mc = Minecraft.getInstance();
         int w = mc.getWindow().getWidth(), h = mc.getWindow().getHeight();
         if (w != filmW || h != filmH) { filmW = w; filmH = h; film.resize(w, h); }
@@ -912,6 +929,7 @@ public final class GateClient {
         RenderSystem.enableBlend();
         RenderSystem.defaultBlendFunc();
         RenderSystem.enableDepthTest();
+        com.trueoneabove.Perf.CLIENT_FRAME.add(com.trueoneabove.Perf.F_FILM, t0);
     }
 
     /** The HUD is hidden while the camera directs. */
