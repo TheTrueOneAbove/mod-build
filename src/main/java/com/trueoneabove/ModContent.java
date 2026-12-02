@@ -175,6 +175,7 @@ public final class ModContent {
         EFFECTS.register(modBus);
         ENCHANTMENTS.register(modBus);
         com.trueoneabove.teto.TetoFeatures.FEATURES.register(modBus);
+        WonderlandBiomes.SERIALIZERS.register(modBus);
         TABS.register(modBus);
     }
 }

@@ -33,35 +33,43 @@ public final class TetoFeatures {
 
         @Override
         public boolean place(FeaturePlaceContext<NoneFeatureConfiguration> ctx) {
-            WorldGenLevel level = ctx.level();
-            BlockPos o = ctx.origin();
+            if (!ctx.level().getBlockState(ctx.origin().below()).is(ModContent.TETO_GRASS.get())) return false;
             RandomSource r = ctx.random();
-            if (!level.getBlockState(o.below()).is(ModContent.TETO_GRASS.get())) return false;
-            BlockState red = ModContent.TETO_BLOCK.get().defaultBlockState();
-            BlockState dark = ModContent.TETO_STONE.get().defaultBlockState();
-            int height = 14 + r.nextInt(16);
-            float radius = 2.5f + r.nextFloat() * 1.2f;
-            boolean twin = r.nextInt(3) != 0;
-            int[] centres = twin ? new int[]{-4, 4} : new int[]{0};
-            float twist = (r.nextBoolean() ? 1f : -1f) * (0.10f + 0.05f * r.nextFloat());
-            BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos();
-            for (int cx : centres) {
-                for (int y = -3; y <= height; y++) {
-                    float rr = y < 0 ? radius : radius * (1f - y / (float) height);
-                    int ri = Mth.ceil(rr);
-                    for (int dx = -ri; dx <= ri; dx++) {
-                        for (int dz = -ri; dz <= ri; dz++) {
-                            float d = Mth.sqrt(dx * dx + dz * dz);
-                            if (d > rr + 0.35f) continue;
-                            float band = (float) (Math.atan2(dz, dx) / (Math.PI * 2.0) + y * twist);
-                            band -= Mth.floor(band);
-                            p.set(o.getX() + cx + dx, o.getY() + y, o.getZ() + dz);
-                            level.setBlock(p, band < 0.5f ? red : dark, 2);
+            build(ctx.level(), ctx.origin(), r, 14 + r.nextInt(16), 2.5f + r.nextFloat() * 1.2f, false);
+            return true;
+        }
+    }
+
+    /**
+     * Builds one or two spiral drills, point up, rising from {@code o}. With {@code careful}, nothing that holds
+     * items, nothing unbreakable and no fluid is overwritten (for drills raised in a live world).
+     */
+    public static void build(WorldGenLevel level, BlockPos o, RandomSource r, int height, float radius, boolean careful) {
+        BlockState red = ModContent.TETO_BLOCK.get().defaultBlockState();
+        BlockState dark = ModContent.TETO_STONE.get().defaultBlockState();
+        boolean twin = r.nextInt(3) != 0;
+        int[] centres = twin ? new int[]{-4, 4} : new int[]{0};
+        float twist = (r.nextBoolean() ? 1f : -1f) * (0.10f + 0.05f * r.nextFloat());
+        BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos();
+        for (int cx : centres) {
+            for (int y = -3; y <= height; y++) {
+                float rr = y < 0 ? radius : radius * (1f - y / (float) height);
+                int ri = Mth.ceil(rr);
+                for (int dx = -ri; dx <= ri; dx++) {
+                    for (int dz = -ri; dz <= ri; dz++) {
+                        float d = Mth.sqrt(dx * dx + dz * dz);
+                        if (d > rr + 0.35f) continue;
+                        float band = (float) (Math.atan2(dz, dx) / (Math.PI * 2.0) + y * twist);
+                        band -= Mth.floor(band);
+                        p.set(o.getX() + cx + dx, o.getY() + y, o.getZ() + dz);
+                        if (careful) {
+                            BlockState cur = level.getBlockState(p);
+                            if (cur.hasBlockEntity() || !cur.getFluidState().isEmpty() || cur.getDestroySpeed(level, p) < 0) continue;
                         }
+                        level.setBlock(p, band < 0.5f ? red : dark, 2);
                     }
                 }
             }
-            return true;
         }
     }
 

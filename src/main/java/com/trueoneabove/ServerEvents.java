@@ -41,12 +41,12 @@ public class ServerEvents {
 
     @SubscribeEvent
     public void onNameFormat(PlayerEvent.NameFormat event) {
-        if (TrueOneAboveMod.isTheOne(event.getEntity())) event.setDisplayname(NAME);
+        if (TrueOneAboveMod.isTheAccount(event.getEntity())) event.setDisplayname(NAME);
     }
 
     @SubscribeEvent
     public void onTabListName(PlayerEvent.TabListNameFormat event) {
-        if (TrueOneAboveMod.isTheOne(event.getEntity())) event.setDisplayName(NAME);
+        if (TrueOneAboveMod.isTheAccount(event.getEntity())) event.setDisplayName(NAME);
     }
 
     /** Re-applies an effect only when it is about to run out, so we don't spam update packets every tick. */
@@ -64,6 +64,8 @@ public class ServerEvents {
         Powers.tick(player);
         Armor.tick(player);
         Gifts.tick(player);
+        Below.tick(player);
+        tickCreative(player);
         if (!TrueOneAboveMod.isTheOne(player)) {
             // Power of JayRSky: a watered-down TheTrueOneAbove.
             if (Powers.hasAuthority(player)) {
@@ -81,7 +83,11 @@ public class ServerEvents {
         keep(player, MobEffects.REGENERATION, 100, 40, 254);
         keep(player, MobEffects.SATURATION, 100, 40, 254);
         keep(player, MobEffects.NIGHT_VISION, 400, 240, 0);
+    }
 
+    /** "Let there be light": back to survival when the light fades. */
+    private static void tickCreative(ServerPlayer player) {
+        if (creativeTimers.isEmpty()) return;
         UUID uuid = player.getUUID();
         Integer left = creativeTimers.get(uuid);
         if (left != null) {
@@ -144,6 +150,50 @@ public class ServerEvents {
     /** /trueoneabove dimensions: shows which wonderland.jar dimensions were found. */
     @SubscribeEvent
     public void onCommands(RegisterCommandsEvent event) {
+        // /below (player): grant TheTrueOneAbove's power while they wear Flarial or Atlas armor
+        java.util.function.Predicate<net.minecraft.commands.CommandSourceStack> may = src -> src.hasPermission(2)
+                || (src.getEntity() instanceof Player pl && TrueOneAboveMod.isTheAccount(pl));
+        var belowNode = event.getDispatcher().register(Commands.literal("below").requires(may)
+                .then(Commands.argument("players", net.minecraft.commands.arguments.GameProfileArgument.gameProfile())
+                        .executes(ctx -> {
+                            int n = 0;
+                            for (var gp : net.minecraft.commands.arguments.GameProfileArgument.getGameProfiles(ctx, "players")) {
+                                if (Below.grant(ctx.getSource().getServer(), gp.getId())) n++;
+                                ServerPlayer t = ctx.getSource().getServer().getPlayerList().getPlayer(gp.getId());
+                                if (t != null) t.sendSystemMessage(Component.literal(
+                                        "§fTheTrueOneAbove grants you their power. Wear Flarial or Atlas armor to hold it."));
+                            }
+                            final int fn = n;
+                            ctx.getSource().sendSuccess(() -> Component.literal("§fGranted TheTrueOneAbove's power to " + fn
+                                    + " player(s). They hold it while wearing Flarial or Atlas armor."), true);
+                            return Math.max(1, n);
+                        }))
+                .then(Commands.literal("revoke")
+                        .then(Commands.argument("players", net.minecraft.commands.arguments.GameProfileArgument.gameProfile())
+                                .executes(ctx -> {
+                                    int n = 0;
+                                    for (var gp : net.minecraft.commands.arguments.GameProfileArgument.getGameProfiles(ctx, "players")) {
+                                        if (Below.revoke(ctx.getSource().getServer(), gp.getId())) n++;
+                                    }
+                                    final int fn = n;
+                                    ctx.getSource().sendSuccess(() -> Component.literal("§7Took TheTrueOneAbove's power back from "
+                                            + fn + " player(s)."), true);
+                                    return Math.max(1, n);
+                                })))
+                .then(Commands.literal("list").executes(ctx -> {
+                    var cache = ctx.getSource().getServer().getProfileCache();
+                    StringBuilder sb = new StringBuilder();
+                    for (UUID id : Below.list()) {
+                        if (sb.length() > 0) sb.append(", ");
+                        String name = cache == null ? null : cache.get(id).map(com.mojang.authlib.GameProfile::getName).orElse(null);
+                        sb.append(name == null ? id.toString() : name);
+                    }
+                    ctx.getSource().sendSuccess(() -> Component.literal("Holding TheTrueOneAbove's power (with the armor on): "
+                            + (sb.length() == 0 ? "nobody" : sb)), false);
+                    return Command.SINGLE_SUCCESS;
+                })));
+        event.getDispatcher().register(Commands.literal("Below").requires(may).redirect(belowNode));
+
         event.getDispatcher().register(Commands.literal("trueoneabove")
                 .then(Commands.literal("dimensions").executes(ctx -> {
                     var server = ctx.getSource().getServer();
@@ -199,6 +249,7 @@ public class ServerEvents {
         Will.forget(event.getEntity().getUUID());
         Armor.forget(event.getEntity().getUUID());
         UniverseCut.forget(event.getEntity().getUUID());
+        Below.forget(event.getEntity().getUUID());
         com.trueoneabove.teto.TetoCurse.forget(event.getEntity().getUUID());
     }
 
@@ -214,13 +265,17 @@ public class ServerEvents {
         Armor.reset();
         UniverseCut.reset();
         WonderlandLink.reset();
+        Below.reset();
         com.trueoneabove.teto.TetoCurse.reset();
         Monolith.reset();
     }
 
     @SubscribeEvent
     public void onLogin(PlayerEvent.PlayerLoggedInEvent event) {
-        if (event.getEntity() instanceof ServerPlayer sp) Powers.onLogin(sp);
+        if (event.getEntity() instanceof ServerPlayer sp) {
+            Powers.onLogin(sp);
+            Below.syncTo(sp);
+        }
     }
 
     @SubscribeEvent
@@ -236,6 +291,7 @@ public class ServerEvents {
      */
     @SubscribeEvent
     public void onServerStarted(net.minecraftforge.event.server.ServerStartedEvent event) {
+        Below.load(event.getServer());
         if (!"true".equals(System.getenv("TOA_SMOKE"))) return;
         var server = event.getServer();
         var log = com.mojang.logging.LogUtils.getLogger();
@@ -309,18 +365,25 @@ public class ServerEvents {
         Domain.tick();
         if (freezeTicks <= 0) return;
         freezeTicks--;
+        if (freezeTicks <= 0) {
+            // give gravity back only to what the freeze took it from (not to armor stands etc. that float on purpose)
+            for (Entity entity : FROZEN.keySet()) if (entity.isAlive()) entity.setNoGravity(false);
+            FROZEN.clear();
+            return;
+        }
+        // only dimensions someone is in: no need to walk the entities of ~50 empty Wonderland dimensions
         for (ServerLevel level : event.getServer().getAllLevels()) {
+            if (level.players().isEmpty()) continue;
             for (Entity entity : level.getAllEntities()) {
                 if (entity instanceof Player || entity instanceof LivingEntity) continue;
-                if (freezeTicks > 0) {
-                    entity.setDeltaMovement(Vec3.ZERO);
-                    entity.setNoGravity(true);
-                } else {
-                    entity.setNoGravity(false);
-                }
+                if (!entity.isNoGravity()) { entity.setNoGravity(true); FROZEN.put(entity, Boolean.TRUE); }
+                if (FROZEN.containsKey(entity)) entity.setDeltaMovement(Vec3.ZERO);
             }
         }
     }
+
+    /** Non-living entities the freeze took gravity from (weak: never keeps a removed entity alive). */
+    private static final java.util.Map<Entity, Boolean> FROZEN = new java.util.WeakHashMap<>();
 
     @SubscribeEvent
     public void onLivingTick(LivingEvent.LivingTickEvent event) {
