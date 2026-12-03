@@ -1,5 +1,6 @@
 package com.trueoneabove.ability;
 
+import com.trueoneabove.Sfx;
 import com.trueoneabove.Armor;
 import com.trueoneabove.Packets;
 import net.minecraft.core.BlockPos;
@@ -98,9 +99,9 @@ public final class SpatialPath extends Power {
         Abilities.cooldown(p, Ability.SPATIAL_PATH, 20);
         ServerLevel lvl = p.serverLevel();
         p.displayClientMessage(Component.literal("§bSpatial Path: on"), true);
-        lvl.playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.BEACON_ACTIVATE, SoundSource.PLAYERS, 0.75F, 1.25F);
-        lvl.playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.RESPAWN_ANCHOR_CHARGE, SoundSource.PLAYERS, 0.55F, 1.4F);
-        lvl.playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 0.65F, 1.15F);
+        lvl.playSound(null, p.getX(), p.getY(), p.getZ(), Sfx.POWER_UP.get(), SoundSource.PLAYERS, 0.75F, Sfx.p(1.25F));
+        lvl.playSound(null, p.getX(), p.getY(), p.getZ(), Sfx.SURGE.get(), SoundSource.PLAYERS, 0.55F, Sfx.p(1.4F));
+        lvl.playSound(null, p.getX(), p.getY(), p.getZ(), Sfx.CHIME.get(), SoundSource.PLAYERS, 0.65F, Sfx.p(1.15F));
         lvl.sendParticles(ParticleTypes.END_ROD, p.getX(), p.getY() + 1.0D, p.getZ(), 24, 0.5D, 0.7D, 0.5D, 0.15D);
         lvl.sendParticles(ParticleTypes.ENCHANTED_HIT, p.getX(), p.getY() + 1.0D, p.getZ(), 36, 0.6D, 0.8D, 0.6D, 0.22D);
         Abilities.fx(lvl, p.position(), 128.0D, new Packets.AbilityFx(Ability.SPATIAL_PATH, FX_ON, p.getId(), p.position()));
@@ -118,7 +119,7 @@ public final class SpatialPath extends Power {
         Abilities.cooldown(p, Ability.SPATIAL_PATH, 20);
         p.displayClientMessage(Component.literal("§7Spatial Path: off"), true);
         lvl.playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.RESPAWN_ANCHOR_DEPLETE.value(), SoundSource.PLAYERS, 0.45F, 0.9F);
-        lvl.playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.BEACON_DEACTIVATE, SoundSource.PLAYERS, 0.55F, 1.2F);
+        lvl.playSound(null, p.getX(), p.getY(), p.getZ(), Sfx.POWER_DOWN.get(), SoundSource.PLAYERS, 0.55F, Sfx.p(1.2F));
         // the field lets go with a shove
         for (LivingEntity e : lvl.getEntitiesOfClass(LivingEntity.class, p.getBoundingBox().inflate(5.0D),
                 e -> e != p && e.isAlive() && !e.isSpectator() && !e.isPassengerOfSameVehicle(p))) {
@@ -139,7 +140,7 @@ public final class SpatialPath extends Power {
                 if (!p.isAlive() || p.isSpectator() || Armor.atlasPieces(p) <= 0) { switchOff(p, true); continue; }
                 ServerLevel lvl = p.serverLevel();
                 if (p.tickCount % 30 == 0) {
-                    lvl.playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.BEACON_AMBIENT, SoundSource.PLAYERS, 0.4F, 1.2F);
+                    lvl.playSound(null, p.getX(), p.getY(), p.getZ(), Sfx.HUM.get(), SoundSource.PLAYERS, 0.4F, Sfx.p(1.2F));
                     lvl.playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.RESPAWN_ANCHOR_AMBIENT, SoundSource.PLAYERS, 0.3F, 1.25F);
                 }
                 if (p.tickCount % 20 == 0) {
@@ -321,7 +322,7 @@ public final class SpatialPath extends Power {
         Integer last = lastChime.get(p.getUUID());
         if (last != null && p.tickCount - last < 4 && p.tickCount >= last) return;
         lastChime.put(p.getUUID(), p.tickCount);
-        lvl.playSound(null, at.x, at.y, at.z, SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 0.35F, 1.6F);
+        lvl.playSound(null, at.x, at.y, at.z, Sfx.CHIME.get(), SoundSource.PLAYERS, 0.35F, Sfx.p(1.6F));
     }
 
     private void hit(ServerPlayer p, ServerLevel lvl, Vec3 at) {

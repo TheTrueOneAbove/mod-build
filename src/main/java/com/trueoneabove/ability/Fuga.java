@@ -1,5 +1,6 @@
 package com.trueoneabove.ability;
 
+import com.trueoneabove.Sfx;
 import com.trueoneabove.Packets;
 import com.trueoneabove.Platform;
 import net.minecraft.core.BlockPos;
@@ -106,7 +107,7 @@ public final class Fuga extends Power {
         ServerLevel lvl = p.serverLevel();
         Task t = new Task(lvl, p.getUUID(), p.getId(), p.position(), lvl.getGameTime());
         tasks.put(p.getUUID(), t);
-        lvl.playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.FIRECHARGE_USE, SoundSource.PLAYERS, 1.2F, 0.5F);
+        lvl.playSound(null, p.getX(), p.getY(), p.getZ(), Sfx.IGNITE.get(), SoundSource.PLAYERS, 1.2F, Sfx.p(0.5F));
         Abilities.fx(lvl, p.position(), 160.0D, new Packets.AbilityFx(Ability.FUGA, FX_CHARGE, p.getId(), p.position()));
     }
 
@@ -116,14 +117,14 @@ public final class Fuga extends Power {
         if (t == null || t.phase != 0) return;
         ServerLevel lvl = t.level;
         if (held < CHARGE && held % 12 == 0) {
-            lvl.playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.BLAZE_BURN, SoundSource.PLAYERS, 0.8F + held / 300.0F, 0.6F + held / 400.0F);
+            lvl.playSound(null, p.getX(), p.getY(), p.getZ(), Sfx.FLAME.get(), SoundSource.PLAYERS, 0.8F + held / 300.0F, Sfx.p(0.6F + held / 400.0F));
         }
         if (held % 3 == 0) {
             Vec3 hand = p.getEyePosition().add(p.getLookAngle().scale(1.2D));
             lvl.sendParticles(ParticleTypes.FLAME, hand.x, hand.y, hand.z, 2, 0.25D, 0.25D, 0.25D, 0.01D);
         }
         if (held == CHARGE) {
-            lvl.playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.BLAZE_SHOOT, SoundSource.PLAYERS, 1.2F, 0.5F);
+            lvl.playSound(null, p.getX(), p.getY(), p.getZ(), Sfx.FIREBALL.get(), SoundSource.PLAYERS, 1.2F, Sfx.p(0.5F));
             p.displayClientMessage(Component.literal("§6Fuga ready: let go"), true);
             Abilities.fx(lvl, p.position(), 160.0D, new Packets.AbilityFx(Ability.FUGA, FX_READY, p.getId(), p.position()));
         }
@@ -149,9 +150,9 @@ public final class Fuga extends Power {
         Vec3 kick = look.scale(-0.55D);
         p.setDeltaMovement(kick.x, Math.max(0.12D, kick.y * 0.3D), kick.z);
         p.hurtMarked = true;
-        lvl.playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.BLAZE_SHOOT, SoundSource.PLAYERS, 3.0F, 0.4F);
-        lvl.playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.FIRECHARGE_USE, SoundSource.PLAYERS, 3.0F, 0.5F);
-        lvl.playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.WARDEN_SONIC_BOOM, SoundSource.PLAYERS, 1.5F, 1.4F);
+        lvl.playSound(null, p.getX(), p.getY(), p.getZ(), Sfx.FIREBALL.get(), SoundSource.PLAYERS, 3.0F, Sfx.p(0.4F));
+        lvl.playSound(null, p.getX(), p.getY(), p.getZ(), Sfx.IGNITE.get(), SoundSource.PLAYERS, 3.0F, Sfx.p(0.5F));
+        lvl.playSound(null, p.getX(), p.getY(), p.getZ(), Sfx.CRACK.get(), SoundSource.PLAYERS, 1.5F, Sfx.p(1.4F));
         for (ServerPlayer pl : lvl.players()) {
             if (pl.position().distanceToSqr(p.position()) < 64.0D * 64.0D) pl.displayClientMessage(Component.literal("§6§lFuga."), true);
         }
@@ -247,8 +248,8 @@ public final class Fuga extends Power {
         t.pos = new Vec3(at.x, y, at.z);
         t.phase = 2;
         t.phaseAt = lvl.getGameTime() + TRANSITION;
-        lvl.playSound(null, at.x, at.y, at.z, SoundEvents.GENERIC_EXPLODE, SoundSource.PLAYERS, 5.0F, 0.7F);
-        lvl.playSound(null, at.x, at.y, at.z, SoundEvents.FIRECHARGE_USE, SoundSource.PLAYERS, 5.0F, 0.5F);
+        lvl.playSound(null, at.x, at.y, at.z, Sfx.BOOM.get(), SoundSource.PLAYERS, 5.0F, Sfx.p(0.7F));
+        lvl.playSound(null, at.x, at.y, at.z, Sfx.IGNITE.get(), SoundSource.PLAYERS, 5.0F, Sfx.p(0.5F));
         Abilities.fx(lvl, t.pos, 384.0D, new Packets.AbilityFx(Ability.FUGA.ordinal(), FX_IMPACT, t.entity, t.pos.x, t.pos.y, t.pos.z,
                 new float[]{RADIUS, (float) at.x, (float) at.y, (float) at.z}, null, null));
     }
@@ -257,18 +258,18 @@ public final class Fuga extends Power {
         ServerLevel lvl = t.level;
         Vec3 c = t.pos;
         if (a == 0) {
-            lvl.playSound(null, c.x, c.y, c.z, SoundEvents.BLAZE_SHOOT, SoundSource.PLAYERS, 5.0F, 0.4F);
-            lvl.playSound(null, c.x, c.y, c.z, SoundEvents.RESPAWN_ANCHOR_CHARGE, SoundSource.PLAYERS, 5.0F, 0.5F);
+            lvl.playSound(null, c.x, c.y, c.z, Sfx.FIREBALL.get(), SoundSource.PLAYERS, 5.0F, Sfx.p(0.4F));
+            lvl.playSound(null, c.x, c.y, c.z, Sfx.SURGE.get(), SoundSource.PLAYERS, 5.0F, Sfx.p(0.5F));
         }
-        if (a >= 0 && a < ORB && a % 20 == 10) lvl.playSound(null, c.x, c.y, c.z, SoundEvents.BLAZE_BURN, SoundSource.PLAYERS, 5.0F, 0.5F);
+        if (a >= 0 && a < ORB && a % 20 == 10) lvl.playSound(null, c.x, c.y, c.z, Sfx.FLAME.get(), SoundSource.PLAYERS, 5.0F, Sfx.p(0.5F));
         if (a == ORB) {
-            lvl.playSound(null, c.x, c.y, c.z, SoundEvents.GENERIC_EXPLODE, SoundSource.PLAYERS, 12.0F, 0.4F);
-            lvl.playSound(null, c.x, c.y, c.z, SoundEvents.WARDEN_SONIC_BOOM, SoundSource.PLAYERS, 10.0F, 0.6F);
-            lvl.playSound(null, c.x, c.y, c.z, SoundEvents.LIGHTNING_BOLT_THUNDER, SoundSource.PLAYERS, 10.0F, 0.5F);
+            lvl.playSound(null, c.x, c.y, c.z, Sfx.BOOM_HUGE.get(), SoundSource.PLAYERS, 12.0F, Sfx.p(0.4F));
+            lvl.playSound(null, c.x, c.y, c.z, Sfx.CRACK.get(), SoundSource.PLAYERS, 10.0F, Sfx.p(0.6F));
+            lvl.playSound(null, c.x, c.y, c.z, Sfx.THUNDER.get(), SoundSource.PLAYERS, 10.0F, Sfx.p(0.5F));
             lvl.sendParticles(ParticleTypes.EXPLOSION_EMITTER, c.x, c.y + 2.0D, c.z, 6, RADIUS * 0.3D, 2.0D, RADIUS * 0.3D, 0.0D);
         }
         if (a > ORB && a < END && a % 20 == 0) {
-            lvl.playSound(null, c.x, c.y, c.z, SoundEvents.BLAZE_BURN, SoundSource.PLAYERS, 8.0F, 0.4F);
+            lvl.playSound(null, c.x, c.y, c.z, Sfx.FLAME.get(), SoundSource.PLAYERS, 8.0F, Sfx.p(0.4F));
             lvl.playSound(null, c.x, c.y, c.z, SoundEvents.LAVA_AMBIENT, SoundSource.PLAYERS, 8.0F, 0.5F);
         }
         if (a > ORB && a < RETRACT && a % 4 == 0) {

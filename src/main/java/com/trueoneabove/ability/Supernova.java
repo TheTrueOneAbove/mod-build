@@ -1,5 +1,6 @@
 package com.trueoneabove.ability;
 
+import com.trueoneabove.Sfx;
 import com.trueoneabove.Crater;
 import com.trueoneabove.Packets;
 import com.trueoneabove.Platform;
@@ -118,8 +119,8 @@ public final class Supernova extends Power {
         charges.put(p.getUUID(), new Charge(g));
         Vec3 core = Vec3.atCenterOf(g).add(0.0D, HEIGHT, 0.0D);
         ServerLevel lvl = p.serverLevel();
-        lvl.playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.BEACON_ACTIVATE, SoundSource.PLAYERS, 1.0F, 0.5F);
-        lvl.playSound(null, core.x, core.y, core.z, SoundEvents.PORTAL_AMBIENT, SoundSource.PLAYERS, 3.0F, 0.5F);
+        lvl.playSound(null, p.getX(), p.getY(), p.getZ(), Sfx.POWER_UP.get(), SoundSource.PLAYERS, 1.0F, Sfx.p(0.5F));
+        lvl.playSound(null, core.x, core.y, core.z, Sfx.HUM.get(), SoundSource.PLAYERS, 3.0F, Sfx.p(0.5F));
         Packets.AbilityFx m = new Packets.AbilityFx(Ability.SUPERNOVA, FX_CHARGE, p.getId(), core);
         Abilities.fx(lvl, core, 320.0D, m);
         if (core.distanceToSqr(p.position()) > 300.0D * 300.0D) Abilities.fx(lvl, p.position(), 16.0D, m);
@@ -132,15 +133,15 @@ public final class Supernova extends Power {
         ServerLevel lvl = p.serverLevel();
         Vec3 core = Vec3.atCenterOf(ch.ground).add(0.0D, HEIGHT, 0.0D);
         if (t < CHARGE && t % 20 == 0) {
-            lvl.playSound(null, core.x, core.y, core.z, SoundEvents.BEACON_AMBIENT, SoundSource.PLAYERS, 3.0F, 0.5F + t / (float) CHARGE * 0.5F);
-            lvl.playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.RESPAWN_ANCHOR_CHARGE, SoundSource.PLAYERS, 0.5F, 0.5F + t / (float) CHARGE);
+            lvl.playSound(null, core.x, core.y, core.z, Sfx.HUM.get(), SoundSource.PLAYERS, 3.0F, Sfx.p(0.5F + t / (float) CHARGE * 0.5F));
+            lvl.playSound(null, p.getX(), p.getY(), p.getZ(), Sfx.SURGE.get(), SoundSource.PLAYERS, 0.5F, Sfx.p(0.5F + t / (float) CHARGE));
         }
         if (t < CHARGE && t % 4 == 0) {
             lvl.sendParticles(ParticleTypes.REVERSE_PORTAL, core.x, core.y, core.z, 6, 2.0D, 2.0D, 2.0D, 0.2D);
         }
         if (t == CHARGE) {
             p.displayClientMessage(Component.literal("§5Supernova ready: let go"), true);
-            lvl.playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.END_PORTAL_SPAWN, SoundSource.PLAYERS, 0.6F, 1.4F);
+            lvl.playSound(null, p.getX(), p.getY(), p.getZ(), Sfx.AWAKEN.get(), SoundSource.PLAYERS, 0.6F, Sfx.p(1.4F));
         }
     }
 
@@ -152,7 +153,7 @@ public final class Supernova extends Power {
         Vec3 core = Vec3.atCenterOf(ch.ground).add(0.0D, HEIGHT, 0.0D);
         if (t < CHARGE || !p.isAlive()) {
             if (p.isAlive()) p.displayClientMessage(Component.literal("§7Supernova: hold Alt for 7 seconds"), true);
-            lvl.playSound(null, core.x, core.y, core.z, SoundEvents.BEACON_DEACTIVATE, SoundSource.PLAYERS, 2.0F, 0.6F);
+            lvl.playSound(null, core.x, core.y, core.z, Sfx.POWER_DOWN.get(), SoundSource.PLAYERS, 2.0F, Sfx.p(0.6F));
             Abilities.fx(lvl, core, 320.0D, new Packets.AbilityFx(Ability.SUPERNOVA, FX_CANCEL, p.getId(), core));
             return;
         }
@@ -160,8 +161,8 @@ public final class Supernova extends Power {
         Task task = new Task(lvl, p.getUUID(), nextId++, ch.ground, core, peelCols());
         tasks.add(task);
         p.displayClientMessage(Component.literal("§5Released."), true);
-        lvl.playSound(null, core.x, core.y, core.z, SoundEvents.END_PORTAL_SPAWN, SoundSource.PLAYERS, 6.0F, 0.5F);
-        lvl.playSound(null, core.x, core.y, core.z, SoundEvents.WARDEN_EMERGE, SoundSource.PLAYERS, 4.0F, 0.6F);
+        lvl.playSound(null, core.x, core.y, core.z, Sfx.AWAKEN.get(), SoundSource.PLAYERS, 6.0F, Sfx.p(0.5F));
+        lvl.playSound(null, core.x, core.y, core.z, Sfx.RIFT.get(), SoundSource.PLAYERS, 4.0F, Sfx.p(0.6F));
         Abilities.fx(lvl, core, 320.0D, new Packets.AbilityFx(Ability.SUPERNOVA.ordinal(), FX_CAST, p.getId(), core.x, core.y, core.z,
                 new float[]{(float) PEEL_R, ch.ground.getY()}, new int[]{task.id}, null));
     }
@@ -273,12 +274,12 @@ public final class Supernova extends Power {
     private void sounds(Task t) {
         ServerLevel lvl = t.level;
         Vec3 c = t.core;
-        if (t.age < SWALLOW_END && t.age % 40 == 10) lvl.playSound(null, c.x, c.y, c.z, SoundEvents.BEACON_AMBIENT, SoundSource.PLAYERS, 6.0F, 0.5F);
+        if (t.age < SWALLOW_END && t.age % 40 == 10) lvl.playSound(null, c.x, c.y, c.z, Sfx.HUM.get(), SoundSource.PLAYERS, 6.0F, Sfx.p(0.5F));
         if (t.age < PEEL_END && t.age % 16 == 0) lvl.playSound(null, c.x, c.y - HEIGHT, c.z, SoundEvents.DEEPSLATE_BREAK, SoundSource.PLAYERS, 4.0F, 0.5F);
-        if (t.age == 120 || t.age == 220) lvl.playSound(null, c.x, c.y, c.z, SoundEvents.WARDEN_HEARTBEAT, SoundSource.PLAYERS, 6.0F, 0.5F);
-        if (t.age == 250) lvl.playSound(null, c.x, c.y, c.z, SoundEvents.PORTAL_TRIGGER, SoundSource.PLAYERS, 5.0F, 0.5F);
+        if (t.age == 120 || t.age == 220) lvl.playSound(null, c.x, c.y, c.z, Sfx.HEARTBEAT.get(), SoundSource.PLAYERS, 6.0F, Sfx.p(0.5F));
+        if (t.age == 250) lvl.playSound(null, c.x, c.y, c.z, Sfx.WHOOSH.get(), SoundSource.PLAYERS, 5.0F, Sfx.p(0.5F));
         if (t.age == 334) {
-            lvl.playSound(null, c.x, c.y, c.z, SoundEvents.WARDEN_SONIC_BOOM, SoundSource.PLAYERS, 6.0F, 1.35F);
+            lvl.playSound(null, c.x, c.y, c.z, Sfx.CRACK.get(), SoundSource.PLAYERS, 6.0F, Sfx.p(1.35F));
             lvl.playSound(null, c.x, c.y, c.z, SoundEvents.RESPAWN_ANCHOR_DEPLETE.value(), SoundSource.PLAYERS, 5.0F, 0.7F);
             lvl.sendParticles(ParticleTypes.SONIC_BOOM, c.x, c.y, c.z, 1, 0.0D, 0.0D, 0.0D, 0.0D);
             lvl.sendParticles(ParticleTypes.ELECTRIC_SPARK, c.x, c.y, c.z, 32, 2.5D, 1.0D, 2.5D, 0.35D);
@@ -291,10 +292,10 @@ public final class Supernova extends Power {
         lvl.sendParticles(ParticleTypes.ELECTRIC_SPARK, c.x, c.y, c.z, 28, 8.0D, 8.0D, 8.0D, 0.45D);
         lvl.sendParticles(ParticleTypes.LAVA, c.x, c.y, c.z, 16, 6.0D, 6.0D, 6.0D, 0.55D);
         lvl.sendParticles(ParticleTypes.EXPLOSION_EMITTER, c.x, c.y, c.z, 6, 6.0D, 4.0D, 6.0D, 0.0D);
-        lvl.playSound(null, c.x, c.y, c.z, SoundEvents.GENERIC_EXPLODE, SoundSource.PLAYERS, 10.0F, 0.45F);
-        lvl.playSound(null, c.x, c.y, c.z, SoundEvents.LIGHTNING_BOLT_THUNDER, SoundSource.PLAYERS, 10.0F, 0.5F);
-        lvl.playSound(null, c.x, c.y, c.z, SoundEvents.WARDEN_SONIC_BOOM, SoundSource.PLAYERS, 8.0F, 0.5F);
-        lvl.playSound(null, c.x, c.y, c.z, SoundEvents.END_GATEWAY_SPAWN, SoundSource.PLAYERS, 8.0F, 0.6F);
+        lvl.playSound(null, c.x, c.y, c.z, Sfx.BOOM_HUGE.get(), SoundSource.PLAYERS, 10.0F, Sfx.p(0.45F));
+        lvl.playSound(null, c.x, c.y, c.z, Sfx.THUNDER.get(), SoundSource.PLAYERS, 10.0F, Sfx.p(0.5F));
+        lvl.playSound(null, c.x, c.y, c.z, Sfx.CRACK.get(), SoundSource.PLAYERS, 8.0F, Sfx.p(0.5F));
+        lvl.playSound(null, c.x, c.y, c.z, Sfx.RIFT.get(), SoundSource.PLAYERS, 8.0F, Sfx.p(0.6F));
         Abilities.fx(lvl, c, 512.0D, new Packets.AbilityFx(Ability.SUPERNOVA.ordinal(), FX_BOOM, -1, c.x, c.y, c.z,
                 new float[]{(float) BLAST}, new int[]{t.id}, null));
         if (owner != null) {

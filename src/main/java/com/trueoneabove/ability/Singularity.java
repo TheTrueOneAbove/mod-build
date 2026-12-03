@@ -1,5 +1,6 @@
 package com.trueoneabove.ability;
 
+import com.trueoneabove.Sfx;
 import com.trueoneabove.Crater;
 import com.trueoneabove.Packets;
 import com.trueoneabove.Platform;
@@ -101,8 +102,8 @@ public final class Singularity extends Power {
         if (!Abilities.ready(p, Ability.SINGULARITY)) return;
         charging.add(p.getUUID());
         ServerLevel lvl = p.serverLevel();
-        lvl.playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.BEACON_POWER_SELECT, SoundSource.PLAYERS, 0.6F, 1.6F);
-        lvl.playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.PORTAL_TRIGGER, SoundSource.PLAYERS, 0.25F, 1.8F);
+        lvl.playSound(null, p.getX(), p.getY(), p.getZ(), Sfx.PULSE.get(), SoundSource.PLAYERS, 0.6F, Sfx.p(1.6F));
+        lvl.playSound(null, p.getX(), p.getY(), p.getZ(), Sfx.WHOOSH.get(), SoundSource.PLAYERS, 0.25F, Sfx.p(1.8F));
         Abilities.fx(lvl, p.position(), 96.0D, new Packets.AbilityFx(Ability.SINGULARITY, FX_CHARGE, p.getId(), holdPoint(p)));
     }
 
@@ -120,10 +121,10 @@ public final class Singularity extends Power {
                 lvl.sendParticles(ParticleTypes.REVERSE_PORTAL, from.x, from.y, from.z, 0, v.x, v.y, v.z, 1.0D);
             }
         }
-        if (t % 10 == 0) lvl.playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.AMETHYST_BLOCK_RESONATE, SoundSource.PLAYERS, 0.4F, 0.6F + t * 0.012F);
+        if (t % 20 == 0) lvl.playSound(null, p.getX(), p.getY(), p.getZ(), Sfx.CHIME.get(), SoundSource.PLAYERS, 0.4F, Sfx.p(0.6F + t * 0.012F));
         if (t == 20 || t == 45) {
             int stage = level(t);
-            lvl.playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.RESPAWN_ANCHOR_CHARGE, SoundSource.PLAYERS, 0.6F, 1.0F + stage * 0.2F);
+            lvl.playSound(null, p.getX(), p.getY(), p.getZ(), Sfx.SURGE.get(), SoundSource.PLAYERS, 0.6F, Sfx.p(1.0F + stage * 0.2F));
             Abilities.fx(lvl, p.position(), 96.0D, new Packets.AbilityFx(Ability.SINGULARITY, FX_LEVEL, p.getId(), hp, stage));
         }
     }
@@ -149,9 +150,9 @@ public final class Singularity extends Power {
         lvl.sendParticles(ParticleTypes.FLASH, from.x, from.y, from.z, 2, 0.1D, 0.1D, 0.1D, 0.0D);
         lvl.sendParticles(ParticleTypes.SONIC_BOOM, from.x, from.y, from.z, 1, 0.0D, 0.0D, 0.0D, 0.0D);
         lvl.sendParticles(new DustParticleOptions(VIOLET, 1.5F), from.x, from.y, from.z, 20, 0.3D, 0.3D, 0.3D, 0.2D);
-        lvl.playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.RESPAWN_ANCHOR_CHARGE, SoundSource.PLAYERS, 0.75F, 1.3F);
-        lvl.playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.WARDEN_SONIC_BOOM, SoundSource.PLAYERS, 0.7F, 1.8F);
-        lvl.playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.GENERIC_EXPLODE, SoundSource.PLAYERS, 0.5F, 1.6F);
+        lvl.playSound(null, p.getX(), p.getY(), p.getZ(), Sfx.SURGE.get(), SoundSource.PLAYERS, 0.75F, Sfx.p(1.3F));
+        lvl.playSound(null, p.getX(), p.getY(), p.getZ(), Sfx.CRACK.get(), SoundSource.PLAYERS, 0.7F, Sfx.p(1.8F));
+        lvl.playSound(null, p.getX(), p.getY(), p.getZ(), Sfx.BOOM.get(), SoundSource.PLAYERS, 0.5F, Sfx.p(1.6F));
         Abilities.fx(lvl, from, 256.0D, new Packets.AbilityFx(Ability.SINGULARITY.ordinal(), FX_FIRE, p.getId(), from.x, from.y, from.z,
                 new float[]{(float) vel.x, (float) vel.y, (float) vel.z, stage}, new int[]{o.id}, null));
     }
@@ -259,9 +260,9 @@ public final class Singularity extends Power {
         lvl.sendParticles(ParticleTypes.SONIC_BOOM, t.orb.x, t.orb.y, t.orb.z, 2, 0.1D, 0.1D, 0.1D, 0.0D);
         lvl.sendParticles(ParticleTypes.EXPLOSION_EMITTER, c.x, c.y, c.z, 3, 1.0D, 1.0D, 1.0D, 0.0D);
         lvl.sendParticles(new DustParticleOptions(VIOLET, 1.8F), t.orb.x, t.orb.y, t.orb.z, 60, 1.5D, 1.5D, 1.5D, 0.45D);
-        lvl.playSound(null, c.x, c.y, c.z, SoundEvents.GENERIC_EXPLODE, SoundSource.PLAYERS, 3.5F, 0.6F);
-        lvl.playSound(null, c.x, c.y, c.z, SoundEvents.WARDEN_SONIC_BOOM, SoundSource.PLAYERS, 3.0F, 0.8F);
-        lvl.playSound(null, c.x, c.y, c.z, SoundEvents.TRIDENT_THUNDER, SoundSource.PLAYERS, 2.8F, 0.7F);
+        lvl.playSound(null, c.x, c.y, c.z, Sfx.BOOM.get(), SoundSource.PLAYERS, 3.5F, Sfx.p(0.6F));
+        lvl.playSound(null, c.x, c.y, c.z, Sfx.CRACK.get(), SoundSource.PLAYERS, 3.0F, Sfx.p(0.8F));
+        lvl.playSound(null, c.x, c.y, c.z, Sfx.ZAP.get(), SoundSource.PLAYERS, 2.8F, Sfx.p(0.7F));
         double reach = r * 1.25D;
         for (LivingEntity e : Spell.around(owner, c, reach)) {
             Vec3 d = e.position().subtract(c);
@@ -289,7 +290,7 @@ public final class Singularity extends Power {
             if (t.age <= HOLD_END && t.age % 4 == 0) {
                 lvl.sendParticles(new DustParticleOptions(VIOLET, 1.5F), t.orb.x, t.orb.y, t.orb.z, 6, 0.8D, 0.8D, 0.8D, 0.3D);
             }
-            if (t.age == HOLD_END + 1) lvl.playSound(null, t.orb.x, t.orb.y, t.orb.z, SoundEvents.RESPAWN_ANCHOR_CHARGE, SoundSource.BLOCKS, 0.55F, 1.5F);
+            if (t.age == HOLD_END + 1) lvl.playSound(null, t.orb.x, t.orb.y, t.orb.z, Sfx.SURGE.get(), SoundSource.BLOCKS, 0.55F, Sfx.p(1.5F));
             if (t.age > HOLD_END && t.age < SNAP && t.age % 2 == 0) {
                 lvl.sendParticles(ParticleTypes.ELECTRIC_SPARK, t.orb.x, t.orb.y, t.orb.z, 4, t.r * 0.4D, t.r * 0.3D, t.r * 0.4D, 0.04D);
             }
@@ -309,13 +310,13 @@ public final class Singularity extends Power {
         Abilities.fx(lvl, t.orb, 256.0D, new Packets.AbilityFx(Ability.SINGULARITY.ordinal(), FX_SNAP, -1, c.x, c.y, c.z,
                 new float[]{early ? 1 : 0}, new int[]{t.id}, null));
         if (!early) {
-            lvl.playSound(null, t.orb.x, t.orb.y, t.orb.z, SoundEvents.WARDEN_SONIC_BOOM, SoundSource.BLOCKS, 0.9F, 1.6F);
-            lvl.playSound(null, t.orb.x, t.orb.y, t.orb.z, SoundEvents.BEACON_DEACTIVATE, SoundSource.BLOCKS, 0.45F, 1.8F);
+            lvl.playSound(null, t.orb.x, t.orb.y, t.orb.z, Sfx.CRACK.get(), SoundSource.BLOCKS, 0.9F, Sfx.p(1.6F));
+            lvl.playSound(null, t.orb.x, t.orb.y, t.orb.z, Sfx.POWER_DOWN.get(), SoundSource.BLOCKS, 0.45F, Sfx.p(1.8F));
             return;
         }
-        lvl.playSound(null, t.orb.x, t.orb.y, t.orb.z, SoundEvents.WARDEN_SONIC_BOOM, SoundSource.BLOCKS, 0.4F, 1.8F);
+        lvl.playSound(null, t.orb.x, t.orb.y, t.orb.z, Sfx.CRACK.get(), SoundSource.BLOCKS, 0.4F, Sfx.p(1.8F));
         lvl.playSound(null, t.orb.x, t.orb.y, t.orb.z, SoundEvents.RESPAWN_ANCHOR_DEPLETE.value(), SoundSource.BLOCKS, 0.45F, 1.6F);
-        lvl.playSound(null, c.x, c.y, c.z, SoundEvents.ANVIL_LAND, SoundSource.PLAYERS, 0.65F, 0.8F);
+        lvl.playSound(null, c.x, c.y, c.z, Sfx.SLAM.get(), SoundSource.PLAYERS, 0.65F, Sfx.p(0.8F));
         ServerPlayer owner = lvl.getServer().getPlayerList().getPlayer(t.owner);
         if (owner == null) return;
         // collapsed early: everything inside is dragged in and down as it slams shut
@@ -339,9 +340,9 @@ public final class Singularity extends Power {
                 new float[]{(float) t.orb.x, (float) t.orb.y, (float) t.orb.z, t.r}, new int[]{t.id}, null));
         // the drawn blocks land back this tick, so the real ones must too
         for (int i = 0; i < t.shown.size(); i++) putBack(lvl, t.shown.get(i), t.shownState.get(i));
-        lvl.playSound(null, c.x, c.y, c.z, SoundEvents.ANVIL_LAND, SoundSource.BLOCKS, 3.0F, 1.4F);
-        lvl.playSound(null, c.x, c.y, c.z, SoundEvents.WARDEN_SONIC_BOOM, SoundSource.BLOCKS, 3.2F, 1.7F);
-        lvl.playSound(null, c.x, c.y, c.z, SoundEvents.TRIDENT_THUNDER, SoundSource.BLOCKS, 3.0F, 1.35F);
+        lvl.playSound(null, c.x, c.y, c.z, Sfx.SLAM.get(), SoundSource.BLOCKS, 3.0F, Sfx.p(1.4F));
+        lvl.playSound(null, c.x, c.y, c.z, Sfx.CRACK.get(), SoundSource.BLOCKS, 3.2F, Sfx.p(1.7F));
+        lvl.playSound(null, c.x, c.y, c.z, Sfx.ZAP.get(), SoundSource.BLOCKS, 3.0F, Sfx.p(1.35F));
         lvl.playSound(null, c.x, c.y, c.z, SoundEvents.RESPAWN_ANCHOR_DEPLETE.value(), SoundSource.BLOCKS, 2.0F, 0.8F);
         lvl.sendParticles(ParticleTypes.FLASH, t.orb.x, t.orb.y, t.orb.z, 4, 0.4D, 0.4D, 0.4D, 0.0D);
         lvl.sendParticles(ParticleTypes.SONIC_BOOM, t.orb.x, t.orb.y, t.orb.z, 1, 0.0D, 0.0D, 0.0D, 0.0D);
