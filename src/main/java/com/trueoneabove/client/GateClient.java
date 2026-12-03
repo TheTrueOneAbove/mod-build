@@ -192,6 +192,8 @@ public final class GateClient {
         float[] ringR = new float[0], ringW = new float[0], ringPh = new float[0], ringAx = new float[0];
         int[] ringN = new int[0];
         float ink;
+        /** A curved wall of swords behind the caster (x, y, z each), and a ceiling of dark cloud (x, z, size). */
+        float[] wall = new float[0], cloud = new float[0];
         float shake, flash;
         // the caster's own view when it all began (to cut away from and back to)
         Vec3 startEye, startLook;
@@ -315,7 +317,33 @@ public final class GateClient {
             g.portals.add(new Portal(hx + bx * ce * dist, hy + 2.0D + se * dist, hz + bz * ce * dist, size,
                     Math.min(open, OPEN_TO + 20), 0.6f + r.nextFloat() * 0.8f, r.nextInt(16), r.nextInt(8), big));
         }
+        buildWall(g, r, hx, hy, hz);
         buildRings(g, r);
+    }
+
+    /** A wall of swords hanging in the sky behind the caster, all pointing at the opponent, and a ceiling of cloud. */
+    private static void buildWall(G g, Random r, double hx, double hy, double hz) {
+        int cols = q() == 2 ? 26 : q() == 1 ? 20 : 14, rows = q() == 2 ? 14 : q() == 1 ? 10 : 6;
+        g.wall = new float[cols * rows * 3];
+        int i = 0;
+        for (int row = 0; row < rows; row++) {
+            for (int col = 0; col < cols; col++) {
+                double ang = ((col + 0.5D) / cols - 0.5D) * Math.toRadians(140.0D) + (r.nextDouble() - 0.5D) * 0.03D;
+                double dx = -g.fx * Math.cos(ang) + (-g.fz) * Math.sin(ang), dz = -g.fz * Math.cos(ang) + g.fx * Math.sin(ang);
+                double rad = 40.0D + (r.nextDouble() - 0.5D) * 3.0D;
+                g.wall[i++] = (float) (hx + dx * rad);
+                g.wall[i++] = (float) (hy + 12.0D + row * (30.0D / rows) + r.nextDouble() * 1.5D);
+                g.wall[i++] = (float) (hz + dz * rad);
+            }
+        }
+        int nc = q() == 2 ? 70 : q() == 1 ? 44 : 26;
+        g.cloud = new float[nc * 3];
+        for (int k = 0; k < nc; k++) {
+            double a = r.nextDouble() * Math.PI * 2.0D, d = Math.sqrt(r.nextDouble()) * 95.0D;
+            g.cloud[k * 3] = (float) (hx + Math.cos(a) * d);
+            g.cloud[k * 3 + 1] = (float) (r.nextFloat() * 10f);
+            g.cloud[k * 3 + 2] = (float) (hz + Math.sin(a) * d);
+        }
     }
 
     /** Rings of swords turning round the caster, each in its own tilted plane. */
@@ -505,6 +533,13 @@ public final class GateClient {
         // the finale: the swords gather and swirl into one sword the size of a tower
         if (!g.finaleSet && age >= SWIRL_FROM - 2) {
             markFinale(g, tgt.x, grounded ? groundT : tgt.y - 1.0D, tgt.z, 0, 0);
+        }
+        if (age == SWIRL_FROM && g.wall.length > 0) {
+            for (int i = 0; i + 2 < g.wall.length && g.swirl.size() < capSwirl() + g.wall.length / 3; i += 3) {
+                g.swirl.add(new Swirl(g.wall[i], g.wall[i + 1], g.wall[i + 2], age, 26 + rnd.nextInt(14),
+                        (rnd.nextBoolean() ? 1f : -1f) * (2.5f + rnd.nextFloat() * 3f), 4f + rnd.nextFloat() * 10f,
+                        rnd.nextFloat() * GateGiant.L * 0.96f, 2.2f, rnd.nextInt(8)));
+            }
         }
         if (g.finaleSet && age >= SWIRL_FROM && age < DROP_FROM - 30 && !g.portals.isEmpty() && g.swirl.size() < capSwirl()) {
             int per = capSwirl() / (DROP_FROM - 30 - SWIRL_FROM) + 1;
@@ -917,6 +952,9 @@ public final class GateClient {
             weapon(blade, add, m, nm, cx, cy, cz, s.dx, s.dy, s.dz, len, s.variant, pulse * f * alive, 0f);
         }
 
+        // 5b. the ceiling of cloud and the wall of swords
+        drawSky(g, age, m, nm, add, blade, smoke, c, tgt);
+
         // 6. thousands of swords in rings round the caster
         drawRings(g, age, pt, c, m, nm, add, blade);
 
@@ -965,6 +1003,31 @@ public final class GateClient {
                 default -> billboard(add, m, x, y, z, b.size * (1f - a * 0.5f), EMBER_U0, EMBER_V0, EMBER_U1, EMBER_V1,
                         1f, 0.92f, 0.74f, 1f - a);
             }
+        }
+    }
+
+    private static void drawSky(G g, float age, Matrix4f m, Matrix3f nm, VertexConsumer add, VertexConsumer blade, VertexConsumer smoke,
+                                Vec3 c, Vec3 tgt) {
+        float ck = Fx.smooth((age - 50f) / 70f) * (1f - Fx.smooth((age - (DURATION - 20f)) / 30f));
+        if (ck > 0.02f) {
+            float[] p = new float[3];
+            double top = g.oy + RISE + 62.0D;
+            for (int k = 0; k + 2 < g.cloud.length; k += 3) {
+                p[0] = (float) (g.cloud[k] - c.x); p[1] = (float) (top + g.cloud[k + 1] - c.y); p[2] = (float) (g.cloud[k + 2] - c.z);
+                GateGiant.flatQuad(smoke, m, p, 34f + (k % 7) * 3f, k * 0.7f + age * 0.002f, SMOKE_U, SMOKE2_V, SMOKE_U + C128, SMOKE2_V + C128,
+                        0.16f, 0.18f, 0.26f, 0.62f * ck);
+            }
+        }
+        if (g.wall.length == 0 || age < 88f || age >= SWIRL_FROM) return;
+        int n = g.wall.length / 3;
+        for (int i = 0; i < n; i++) {
+            float k = Fx.smooth((age - (88f + i * 0.16f)) / 10f);
+            if (k < 0.02f) continue;
+            float cx = (float) (g.wall[i * 3] - c.x), cy = (float) (g.wall[i * 3 + 1] + Mth.sin(age * 0.05f + i) * 0.25f - c.y), cz = (float) (g.wall[i * 3 + 2] - c.z);
+            if (cx * lx + cy * ly + cz * lz < -4f) continue;
+            double dx = tgt.x - g.wall[i * 3], dy = tgt.y - g.wall[i * 3 + 1], dz = tgt.z - g.wall[i * 3 + 2];
+            double dl = Math.sqrt(dx * dx + dy * dy + dz * dz) + 1.0E-6D;
+            weapon(blade, add, m, nm, cx, cy, cz, (float) (dx / dl), (float) (dy / dl), (float) (dz / dl), 5.2f * k, (i * 5) & 7, 0.4f * k, 0f);
         }
     }
 
@@ -1126,6 +1189,15 @@ public final class GateClient {
         if (bar > 0) {
             gg.fill(0, 0, w, bar, 0xFF000000);
             gg.fill(0, h - bar, w, h, 0xFF000000);
+        }
+        if (age >= DROP_FROM - 2 && age < FINALE_HIT + 4) {
+            float sk = 1f - Fx.smooth((age - FINALE_HIT) / 4f);
+            java.util.Random lr = new java.util.Random(7);
+            for (int i = 0; i < 46; i++) {
+                int x = lr.nextInt(w), len = (int) (h * (0.15f + lr.nextFloat() * 0.4f)), y0 = (int) (((age * (0.05f + lr.nextFloat() * 0.06f) * h * 0.1f) + lr.nextFloat() * h) % h);
+                int a = (int) (110 * sk * (0.4f + lr.nextFloat() * 0.6f));
+                gg.fill(x, Math.max(0, y0 - len), x + 1 + lr.nextInt(2), y0, (a << 24) | 0xFFFFFF);
+            }
         }
         if (film == null && g.flash > 0.02f) {
             int a = (int) (Math.min(1f, g.flash) * 255f);
