@@ -538,8 +538,14 @@ public final class GateClient {
                 continue;
             }
             if (g == localGate && (age >= DURATION || g.end >= 0)) endLocal(g);
+            long ts = System.nanoTime();
             simulate(g, age, rnd);
-            if (g == localGate) controlLocal(g, age, mc);
+            com.trueoneabove.Perf.CLIENT_TICK.add(com.trueoneabove.Perf.C_SIM, ts);
+            if (g == localGate) {
+                long tc = System.nanoTime();
+                controlLocal(g, age, mc);
+                com.trueoneabove.Perf.CLIENT_TICK.add(com.trueoneabove.Perf.C_CTRL, tc);
+            }
         }
     }
 

@@ -1,6 +1,7 @@
 package com.trueoneabove;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.SectionPos;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.TicketType;
@@ -63,13 +64,17 @@ public final class Crater {
     /** Send to clients, keep exact shapes (no neighbour reactions: nothing pops off or starts falling), no drops. */
     /**
      * Set quietly: no block-by-block updates to clients (each one makes the client relight and re-mesh as it comes,
-     * thousands a second). The changed chunks go to the players watching them whole, every few ticks: see {@link #flushChunks}.
+     * thousands a second). The changed sections go to the players watching them every few ticks, one packet each:
+     * see {@link #flushChunks}.
      */
     private static final int FLAGS = 16 | 32;
-    /** Ticks between sending the changed chunks. */
-    private static final int RESEND = Platform.ANDROID ? 8 : 4;
-    private static final Map<ServerLevel, it.unimi.dsi.fastutil.longs.LongOpenHashSet> DIRTY = new HashMap<>();
-    private static int resendClock;
+    /** Ticks between sending what has changed. */
+    private static final int RESEND = Platform.ANDROID ? 10 : 6;
+    /** Per level: the changed blocks of each 16x16x16 section (section key -> relative positions). */
+    private static final Map<ServerLevel, it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap<it.unimi.dsi.fastutil.shorts.ShortOpenHashSet>> DIRTY = new HashMap<>();
+    /** Chunks sent lately, whose light is sent once more when the lighting thread has caught up. */
+    private static final Map<ServerLevel, it.unimi.dsi.fastutil.longs.LongOpenHashSet> RELIGHT = new HashMap<>();
+    private static int resendClock, relightAge;
 
     private static final TicketType<ChunkPos> TICKET =
             TicketType.create("trueoneabove_crater", Comparator.comparingLong(ChunkPos::toLong), MAX_AGE);
@@ -171,30 +176,91 @@ public final class Crater {
         j.tickets = null;
     }
 
-    /** Sets a block quietly and notes its chunk, to be sent whole. */
+    /** Sets a block quietly and notes it, to be sent with its section. */
     private static void set(ServerLevel level, BlockPos p, BlockState st) {
-        if (level.setBlock(p, st, FLAGS)) DIRTY.computeIfAbsent(level, l -> new it.unimi.dsi.fastutil.longs.LongOpenHashSet()).add(ChunkPos.asLong(p));
+        if (!level.setBlock(p, st, FLAGS)) return;
+        var sections = DIRTY.computeIfAbsent(level, l -> new it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap<>());
+        long key = SectionPos.asLong(p);
+        var rel = sections.get(key);
+        if (rel == null) { rel = new it.unimi.dsi.fastutil.shorts.ShortOpenHashSet(); sections.put(key, rel); }
+        rel.add(SectionPos.sectionRelativePos(p));
     }
 
-    /** Sends every chunk changed since last time, whole and lit, to the players watching it. */
+    /**
+     * Sends what changed since last time to the players watching it. Normally one block-change packet per section
+     * (what an explosion sends; applying it never leaves a chunk half-rewritten for another thread to read) and the
+     * light of the sections it touched and their neighbours. {@code craterSync = chunks} re-sends whole chunks.
+     */
     private static void flushChunks() {
         if (DIRTY.isEmpty()) return;
-        for (Map.Entry<ServerLevel, it.unimi.dsi.fastutil.longs.LongOpenHashSet> e : DIRTY.entrySet()) {
+        boolean whole = "chunks".equalsIgnoreCase(TOAServerConfig.CRATER_SYNC.get());
+        for (Map.Entry<ServerLevel, it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap<it.unimi.dsi.fastutil.shorts.ShortOpenHashSet>> e : DIRTY.entrySet()) {
             ServerLevel level = e.getKey();
             var cache = level.getChunkSource();
-            it.unimi.dsi.fastutil.longs.LongIterator li = e.getValue().iterator();
-            while (li.hasNext()) {
-                long c = li.nextLong();
-                ChunkPos cp = new ChunkPos(c);
+            var light = level.getLightEngine();
+            // chunk -> the light sections to send
+            it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap<java.util.BitSet> lit = new it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap<>();
+            for (var en : e.getValue().long2ObjectEntrySet()) {
+                long key = en.getLongKey();
+                int sx = SectionPos.x(key), sy = SectionPos.y(key), sz = SectionPos.z(key);
+                long ck = ChunkPos.asLong(sx, sz);
+                java.util.BitSet bits = lit.get(ck);
+                if (bits == null) { bits = new java.util.BitSet(); lit.put(ck, bits); }
+                int lo = sy - 1 - light.getMinLightSection(), n = light.getLightSectionCount();
+                for (int i = lo; i <= lo + 2; i++) if (i >= 0 && i < n) bits.set(i);
+                if (whole) continue;
+                net.minecraft.world.level.chunk.LevelChunk ch = cache.getChunkNow(sx, sz);
+                if (ch == null) continue;
+                int idx = ch.getSectionIndexFromSectionY(sy);
+                if (idx < 0 || idx >= ch.getSections().length) continue;
+                List<net.minecraft.server.level.ServerPlayer> watching = cache.chunkMap.getPlayers(new ChunkPos(sx, sz), false);
+                if (watching.isEmpty()) continue;
+                var pkt = new net.minecraft.network.protocol.game.ClientboundSectionBlocksUpdatePacket(
+                        SectionPos.of(key), en.getValue(), ch.getSection(idx));
+                for (net.minecraft.server.level.ServerPlayer sp : watching) sp.connection.send(pkt);
+            }
+            var relight = RELIGHT.computeIfAbsent(level, l -> new it.unimi.dsi.fastutil.longs.LongOpenHashSet());
+            for (var en : lit.long2ObjectEntrySet()) {
+                long ck = en.getLongKey();
+                ChunkPos cp = new ChunkPos(ck);
+                relight.add(ck);
                 net.minecraft.world.level.chunk.LevelChunk ch = cache.getChunkNow(cp.x, cp.z);
                 if (ch == null) continue;
                 List<net.minecraft.server.level.ServerPlayer> watching = cache.chunkMap.getPlayers(cp, false);
                 if (watching.isEmpty()) continue;
-                var pkt = new net.minecraft.network.protocol.game.ClientboundLevelChunkWithLightPacket(ch, level.getLightEngine(), null, null);
-                for (net.minecraft.server.level.ServerPlayer sp : watching) sp.connection.send(pkt);
+                Object pkt = whole
+                        ? new net.minecraft.network.protocol.game.ClientboundLevelChunkWithLightPacket(ch, light, null, null)
+                        : new net.minecraft.network.protocol.game.ClientboundLightUpdatePacket(cp, light, en.getValue(), en.getValue());
+                for (net.minecraft.server.level.ServerPlayer sp : watching) sp.connection.send((net.minecraft.network.protocol.Packet<?>) pkt);
             }
         }
         DIRTY.clear();
+        relightAge = 0;
+    }
+
+    /**
+     * A second or two after the last change, sends the light of the touched chunks again: the lighting thread works
+     * behind the world, so the first send may have gone before it finished.
+     */
+    private static void relightTail() {
+        if (RELIGHT.isEmpty()) return;
+        relightAge++;
+        if (relightAge != 30 && relightAge != 90) return;
+        boolean last = relightAge == 90;
+        for (Map.Entry<ServerLevel, it.unimi.dsi.fastutil.longs.LongOpenHashSet> e : RELIGHT.entrySet()) {
+            ServerLevel level = e.getKey();
+            var cache = level.getChunkSource();
+            it.unimi.dsi.fastutil.longs.LongIterator li = e.getValue().iterator();
+            while (li.hasNext()) {
+                ChunkPos cp = new ChunkPos(li.nextLong());
+                if (cache.getChunkNow(cp.x, cp.z) == null) continue;
+                List<net.minecraft.server.level.ServerPlayer> watching = cache.chunkMap.getPlayers(cp, false);
+                if (watching.isEmpty()) continue;
+                var pkt = new net.minecraft.network.protocol.game.ClientboundLightUpdatePacket(cp, level.getLightEngine(), null, null);
+                for (net.minecraft.server.level.ServerPlayer sp : watching) sp.connection.send(pkt);
+            }
+        }
+        if (last) RELIGHT.clear();
     }
 
     /** The small crater, centred on (x, z), its rim level with y (the top of the ground there). */
@@ -250,7 +316,7 @@ public final class Crater {
 
     public static void tick() {
         if (++resendClock % RESEND == 0 || JOBS.isEmpty()) flushChunks();
-        if (JOBS.isEmpty()) return;
+        if (JOBS.isEmpty()) { relightTail(); return; }
         long t0 = System.nanoTime();
         int budget = BUDGET;
         Iterator<Job> it = JOBS.iterator();
@@ -272,6 +338,7 @@ public final class Crater {
     public static void reset() {
         JOBS.clear();
         DIRTY.clear();
+        RELIGHT.clear();
         smokeJob = null;
         smokeState = 0;
         smokeReport = "";

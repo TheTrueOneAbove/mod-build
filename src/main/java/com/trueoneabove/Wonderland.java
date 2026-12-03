@@ -116,8 +116,19 @@ public final class Wonderland {
     }
 
     /** Moves the entity to {@code dest}. Returns true if it actually went. */
-    public static boolean send(Entity e, ServerLevel dest) {
+    public static boolean send(Entity e, ServerLevel dest) { return send(e, dest, null); }
+
+    /**
+     * As {@link #send(Entity, ServerLevel)}; a non-player given {@code spot} goes there (a rift sends a crowd to one
+     * place found once, instead of searching, and maybe generating, the ground for each of them).
+     */
+    public static boolean send(Entity e, ServerLevel dest, Vec3 spot) {
         if (dest == null || !e.isAlive() || e.level() == dest) return false;
+        if (spot != null && !(e instanceof ServerPlayer)) {
+            if (!e.canChangeDimensions()) return false;
+            e.stopRiding();
+            return e.changeDimension(dest, new Spot(spot)) != null;
+        }
         double x = e.getX(), z = e.getZ();
         if (e instanceof ServerPlayer p && isOtherworld(p.level()) && !isOtherworld(dest)) {
             // Leaving wonderland: go back to the player's bed/spawn, not the same coordinates.
@@ -208,6 +219,9 @@ public final class Wonderland {
 
     /** Used by the CI smoke test. */
     public static Vec3 probe(ServerLevel level) { return findSpot(level, 0.5D, 0.5D); }
+
+    /** Where something at (x, z) arrives in {@code dest} (may generate a chunk or two: call it once, not per victim). */
+    public static Vec3 arrival(ServerLevel dest, double x, double z) { return findSpot(dest, x, z); }
 
     private static boolean free(ServerLevel level, BlockPos pos) {
         return level.getBlockState(pos).getCollisionShape(level, pos).isEmpty()
