@@ -705,10 +705,10 @@ public final class Fx {
             lensArcs(add, m, R, fade, bxx, bxy, bxz, byx, byy, byz, bzx, bzy, bzz, age);
             // 4. photon ring: a thin white circle, and a fainter second image just inside the first arcs
             ringAxes(add, m, rx, ry, rz, ux, uy, uz, R * 0.99f, R * 1.05f, seg(72), 0f, WHITE, fade, WHITE, 0.6f * fade);
-            if (ql > 0) ringAxes(add, m, rx, ry, rz, ux, uy, uz, R * 1.1f, R * 1.13f, seg(72), 0f, Q_HOT, 0.45f * fade, Q_HOT, 0.2f * fade);
+            if (ql == 2) ringAxes(add, m, rx, ry, rz, ux, uy, uz, R * 1.1f, R * 1.13f, seg(72), 0f, Q_HOT, 0.45f * fade, Q_HOT, 0.2f * fade);
 
             // 5. the accretion disc
-            int nseg = seg(ql == 2 ? 96 : 64), bands = ql == 0 ? 3 : (ql == 1 ? 6 : 10);
+            int nseg = seg(ql == 2 ? 80 : 64), bands = ql == 0 ? 3 : (ql == 1 ? 5 : 8);
             float rin = R * 1.3f, rout = R * 4.3f;
             for (int bnd = 0; bnd < bands; bnd++) {
                 float u0 = bnd / (float) bands, u1 = (bnd + 1) / (float) bands;
@@ -716,6 +716,7 @@ public final class Fx {
                 float mid = (r0 + r1) * 0.5f / Math.max(0.05f, R);
                 // Kepler: inner rings turn faster
                 float omega = 0.6f / (float) Math.pow(mid, 1.5);
+                float lr = (float) Math.log(mid);
                 float bright = (0.78f + 0.22f * Mth.sin(bnd * 2.3f + age * 0.04f)) * fade;
                 float a0 = bright * (float) Math.pow(1f - u0, 0.7f), a1 = bright * (float) Math.pow(1f - u1, 0.7f);
                 float pc = 1f, ps0 = 0f, pdop = 0f, pstr = 0f;
@@ -726,7 +727,6 @@ public final class Fx {
                     float tvx = -bxx * si + bzx * co, tvy = -bxy * si + bzy * co, tvz = -bxz * si + bzz * co;
                     float dop = Mth.clamp(-(tvx * lx + tvy * ly + tvz * lz) * 0.9f, -0.85f, 0.85f);
                     // spiral arms wound by the shear (the phase runs with log radius), and finer turbulence
-                    float lr = (float) Math.log(mid);
                     float streak = 0.74f + 0.16f * Mth.sin(th * 3f - lr * 7f - age * omega + bnd * 0.4f)
                             + 0.1f * Mth.sin(th * 11f + lr * 13f - age * omega * 1.7f + bnd * 2.1f);
                     if (i > 0) {
@@ -749,7 +749,7 @@ public final class Fx {
             ringAxes(add, m, bxx, bxy, bxz, bzx, bzy, bzz, R * 1.22f, R * 1.4f, seg(56), 0f, WHITE, 0.9f * fade, Q_HOT, 0.4f * fade);
 
             // 5b. matter spiralling in: thin streams wound from the rim down onto the horizon
-            if (ql > 0) infall(add, m, R, rin, rout, fade, bxx, bxy, bxz, bzx, bzy, bzz, age, ql == 1 ? 3 : 5);
+            if (ql == 2) infall(add, m, R, rin, rout, fade, bxx, bxy, bxz, bzx, bzy, bzz, age, 4);
 
             // 6. hot sparks orbiting in the disc
             if (ql > 0) {
@@ -781,7 +781,7 @@ public final class Fx {
                     ribbon(add, m, bx, by, bz, ex, ey, ez, R * 0.2f, R * 0.32f, Q_JETC, fade, Q_JET, 0.08f * fade);
                     ribbon(add, m, bx, by, bz, ex, ey, ez, R * 0.07f, R * 0.1f, WHITE, fade, WHITE, 0.3f * fade);
                     // two strands twisting round the beam, widening as it goes
-                    if (ql > 0) helix(add, m, R, jr0, jl, sd, byx, byy, byz, bxx, bxy, bxz, bzx, bzy, bzz, age, fade, ql == 1 ? 14 : 28);
+                    if (ql == 2) helix(add, m, R, jr0, jl, sd, byx, byy, byz, bxx, bxy, bxz, bzx, bzy, bzz, age, fade, 24);
                     for (int kk = 0; kk < knots; kk++) {
                         float kf = (age * 0.035f + kk / (float) knots + 0.1f * hash(kk * 13 + sd)) % 1f;
                         float along = jr0 + jl * kf;

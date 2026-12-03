@@ -83,6 +83,9 @@ final class GateModel {
         }
     }
 
+    /** Quads in one sword of the full / the lighter model. */
+    static int quads(boolean full) { return full ? GateModelData.FULL_N : GateModelData.LOW_N; }
+
     /** Loads the meshes (called once at start-up, so the first Gate doesn't stutter parsing them). */
     static void warm() {}
 
