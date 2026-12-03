@@ -7,105 +7,26 @@ import org.joml.Matrix4f;
 
 
 /**
- * The King's last sword: the Gate's light-gold sword (GateSword's pixel art) made enormous and solid, like a held
- * item in Minecraft: every pixel a block of gold one pixel thick, the pixel grid turned on its corner because the
- * blade runs along the sprite's diagonal. 96 blocks from tip to pommel.
+ * The King's last sword: the Gate's holy sword (GateModel) made enormous, 96 blocks from tip to pommel.
  *
- * Its life: thousands of swords swirl into it and it forms pixel by pixel from the tip up (a ghost of its outline
- * shows the shape still to fill); it hangs over the opponent under two rings of runes, turning to face the caster;
- * a beam marks where it will fall; it drops; it stands in its crater, glowing; then it burns away from the pommel
- * down, into embers, until nothing is left but the crater.
+ * Its life: thousands of swords swirl into it and it forms from the tip up (a ghost of its edges shows the shape
+ * still to fill); it hangs over the opponent under two rings of runes, turning to face the caster; a beam marks
+ * where it will fall; it drops; it stands in its crater, glowing; then it burns away from the pommel down, into
+ * embers, until nothing is left but the crater.
  *
- * Shading is done here (a sun, the camera's own light, a rim and a glint); the body is opaque and depth-writing,
- * so the glows drawn after it sit properly in front of and behind it.
+ * The body is opaque and depth-writing, so the glows drawn after it sit properly in front of and behind it.
  */
 final class GateGiant {
     private GateGiant() {}
 
     static final float L = 96f, HOVER = 30f;
 
-    /** The sun, normalised. */
-    private static final float SX = 0.375f, SY = 0.85f, SZ = 0.375f;
-    private static final int MOLTEN = 0xFFF6DC;
+    /** Where the blade ends and the guard begins, the guard's middle and the pommel's (blocks from the tip). */
+    static final float BLADE = GateModel.BLADE_END * L, GUARD = GateModel.GUARD_MID * L, POMMEL = GateModel.POMMEL_MID * L;
+    /** Half the hilt's thickness. */
+    static final float TH = GateModel.GUARD_TH * L;
 
-    /**
-     * The model, in blocks: each pixel's four corners as (s, w) pairs (s along the sword from the tip, w across
-     * it), its middle's s, its colour, and the index of its four neighbours' pixels (-1: none).
-     */
-    private static final float[] VC;
-    private static final float[] VS;
-    private static final int[] VCOL, VNB;
-    private static final int NV;
-    /** Blocks per pixel, and half the thickness (half a pixel). */
-    static final float PIX, TH;
-    /** Where the blade ends and the guard begins, the guard's middle, and the pommel's. */
-    static final float BLADE, GUARD, POMMEL;
-    private static final float[] HW = new float[(int) L + 2];
-
-    static {
-        float r2 = (float) Math.sqrt(2.0D);
-        int[] index = new int[256];
-        java.util.Arrays.fill(index, -1);
-        int n = 0;
-        for (int i = 0; i < 256; i++) if (GateSword.RGB[i] >= 0) index[i] = n++;
-        NV = n;
-        VC = new float[n * 8]; VS = new float[n]; VCOL = new int[n]; VNB = new int[n * 4];
-        // pixel space: s from the tip corner (16, 0) along the diagonal, w across it from the middle (8, 8)
-        float maxS = 0f;
-        float[] raw = new float[n * 8];
-        int[] cx = {0, 1, 1, 0}, cy = {0, 0, 1, 1};
-        for (int y = 0; y < 16; y++) {
-            for (int x = 0; x < 16; x++) {
-                int v = index[y * 16 + x];
-                if (v < 0) continue;
-                for (int c = 0; c < 4; c++) {
-                    float X = x + cx[c], Y = y + cy[c];
-                    raw[v * 8 + c * 2] = (16f - X + Y) / r2;
-                    raw[v * 8 + c * 2 + 1] = (X - 8f + Y - 8f) / r2;
-                    maxS = Math.max(maxS, raw[v * 8 + c * 2]);
-                }
-                VCOL[v] = GateSword.RGB[y * 16 + x];
-                VNB[v * 4] = x < 15 ? index[y * 16 + x + 1] : -1;
-                VNB[v * 4 + 1] = x > 0 ? index[y * 16 + x - 1] : -1;
-                VNB[v * 4 + 2] = y > 0 ? index[(y - 1) * 16 + x] : -1;
-                VNB[v * 4 + 3] = y < 15 ? index[(y + 1) * 16 + x] : -1;
-            }
-        }
-        float scale = L / maxS;
-        PIX = scale;
-        TH = scale * 0.5f;
-        float blade = L, guardSum = 0f, pommelSum = 0f;
-        int guardN = 0, pommelN = 0;
-        for (int v = 0; v < n; v++) {
-            float sm = 0f;
-            for (int k = 0; k < 8; k++) VC[v * 8 + k] = raw[v * 8 + k] * scale;
-            for (int c = 0; c < 4; c++) sm += VC[v * 8 + c * 2] * 0.25f;
-            VS[v] = sm;
-        }
-        for (int y = 0; y < 16; y++) {
-            for (int x = 0; x < 16; x++) {
-                int v = index[y * 16 + x];
-                if (v < 0) continue;
-                char ch = GateSword.CH[y * 16 + x];
-                if ((ch == 'k' || ch == 's') && VS[v] < 0.8f * L) { blade = Math.min(blade, VS[v] - scale * 0.5f); guardSum += VS[v]; guardN++; }
-                if (VS[v] > 0.86f * L) { pommelSum += VS[v]; pommelN++; }
-            }
-        }
-        BLADE = blade;
-        GUARD = guardN > 0 ? guardSum / guardN : 0.72f * L;
-        POMMEL = pommelN > 0 ? pommelSum / pommelN : 0.94f * L;
-        // half its width at each block along it (for the glows and the embers)
-        for (int i = 0; i < HW.length; i++) {
-            float w = 0f;
-            for (int v = 0; v < n; v++) {
-                if (Math.abs(VS[v] - i) > scale * 0.75f) continue;
-                for (int c = 0; c < 4; c++) w = Math.max(w, Math.abs(VC[v * 8 + c * 2 + 1]));
-            }
-            HW[i] = w;
-        }
-    }
-
-    static float halfWidth(float s) { return HW[Mth.clamp(Math.round(s), 0, HW.length - 1)]; }
+    static float halfWidth(float s) { return GateModel.halfWidth(s / L) * L; }
 
     // ---------------------------------------------------------------- where it is
 
@@ -143,7 +64,7 @@ final class GateGiant {
     // ---------------------------------------------------------------- drawing
 
     private static float tx, ty, tz, wx, wz, kx, kz;
-    private static final float[] A = new float[12], P = new float[3], Q = new float[3], WK = new float[4];
+    private static final float[] P = new float[3], Q = new float[3], WK = new float[4];
 
     private static void at(float s, float w, float k, float[] out, int o) {
         out[o] = tx + wx * w + kx * k;
@@ -163,7 +84,7 @@ final class GateGiant {
         float forming = Fx.smooth((t - GateClient.SWIRL_FROM) / 12f) * (1f - Fx.smooth((t - GateClient.FORGE_TO) / 6f));
 
         // 1. the body: pixel by pixel, up to `top` (the last row still forming, or burning, glows molten)
-        if (top > 0.01f) body(solid, m, top);
+        if (top > 0.01f) GateModel.draw(solid, m, true, tx, ty, tz, 0f, 1f, 0f, wx, 0f, wz, kx, 0f, kz, L, Math.min(1f, top / L));
 
         // 2. its light: edges, a glow along it, flares at the guard and the pommel
         float bladeTop = Math.min(top, BLADE);
@@ -264,71 +185,6 @@ final class GateGiant {
                 }
             }
         }
-    }
-
-    /** The pixels of the sword up to {@code top}: their two faces, and their sides wherever no pixel is next to them. */
-    private static void body(VertexConsumer vc, Matrix4f m, float top) {
-        for (int v = 0; v < NV; v++) {
-            float sv = VS[v];
-            if (sv > top) continue;
-            int col = sv > top - PIX ? MOLTEN : VCOL[v];
-            int b = v * 8;
-            for (int c = 0; c < 4; c++) at(VC[b + c * 2], VC[b + c * 2 + 1], TH, A, c * 3);
-            at(sv, (VC[b + 1] + VC[b + 3] + VC[b + 5] + VC[b + 7]) * 0.25f, 0f, P, 0);
-            face(vc, m, A, 0, A, 3, A, 6, A, 9, P[0], P[1], P[2], col);
-            for (int c = 0; c < 4; c++) at(VC[b + c * 2], VC[b + c * 2 + 1], -TH, A, c * 3);
-            face(vc, m, A, 0, A, 3, A, 6, A, 9, P[0], P[1], P[2], col);
-            // sides (+x, -x, up, down): corners 1-2, 3-0, 0-1, 2-3 (a cut through the sword glows molten)
-            for (int side = 0; side < 4; side++) {
-                int nb = VNB[v * 4 + side];
-                if (nb >= 0 && VS[nb] <= top) continue;
-                int c0, c1;
-                switch (side) {
-                    case 0 -> { c0 = 1; c1 = 2; }
-                    case 1 -> { c0 = 3; c1 = 0; }
-                    case 2 -> { c0 = 0; c1 = 1; }
-                    default -> { c0 = 2; c1 = 3; }
-                }
-                at(VC[b + c0 * 2], VC[b + c0 * 2 + 1], TH, A, 0);
-                at(VC[b + c1 * 2], VC[b + c1 * 2 + 1], TH, A, 3);
-                at(VC[b + c1 * 2], VC[b + c1 * 2 + 1], -TH, A, 6);
-                at(VC[b + c0 * 2], VC[b + c0 * 2 + 1], -TH, A, 9);
-                face(vc, m, A, 0, A, 3, A, 6, A, 9, P[0], P[1], P[2], nb >= 0 ? MOLTEN : col);
-            }
-        }
-    }
-
-    private static void face(VertexConsumer vc, Matrix4f m, float[] p0, int i0, float[] p1, int i1, float[] p2, int i2,
-                             float[] p3, int i3, float cx, float cy, float cz, int rgb) {
-        float x0 = p0[i0], y0 = p0[i0 + 1], z0 = p0[i0 + 2], x1 = p1[i1], y1 = p1[i1 + 1], z1 = p1[i1 + 2];
-        float x2 = p2[i2], y2 = p2[i2 + 1], z2 = p2[i2 + 2], x3 = p3[i3], y3 = p3[i3 + 1], z3 = p3[i3 + 2];
-        float ax = x2 - x0, ay = y2 - y0, az = z2 - z0, bx = x3 - x1, by = y3 - y1, bz = z3 - z1;
-        float nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx;
-        float nl = Mth.sqrt(nx * nx + ny * ny + nz * nz);
-        if (nl < 1.0E-6f) return;
-        nx /= nl; ny /= nl; nz /= nl;
-        float mx = (x0 + x1 + x2 + x3) * 0.25f, my = (y0 + y1 + y2 + y3) * 0.25f, mz = (z0 + z1 + z2 + z3) * 0.25f;
-        if (nx * (mx - cx) + ny * (my - cy) + nz * (mz - cz) < 0f) { nx = -nx; ny = -ny; nz = -nz; }
-        float br = (rgb >> 16 & 255) / 255f, bg = (rgb >> 8 & 255) / 255f, bb = (rgb & 255) / 255f;
-        float r, g, b;
-        if (rgb == MOLTEN) {
-            r = br; g = bg; b = bb;
-        } else {
-            float vl = Mth.sqrt(mx * mx + my * my + mz * mz) + 1.0E-4f;
-            float vx = -mx / vl, vy = -my / vl, vz = -mz / vl;
-            float ndl = Math.max(0f, nx * SX + ny * SY + nz * SZ), ndv = nx * vx + ny * vy + nz * vz;
-            float lit = Mth.clamp(0.42f + 0.38f * ndl + 0.3f * Math.max(0f, ndv), 0f, 1.1f);
-            float rim = (float) Math.pow(1f - Math.min(1f, Math.abs(ndv)), 4.0D) * 0.25f;
-            float hx = SX + vx, hy = SY + vy, hz = SZ + vz, hl = Mth.sqrt(hx * hx + hy * hy + hz * hz) + 1.0E-4f;
-            float spec = (float) Math.pow(Math.max(0f, (nx * hx + ny * hy + nz * hz) / hl), 18.0D) * 0.45f;
-            r = Math.min(1f, br * lit + rim + spec);
-            g = Math.min(1f, bg * lit + rim * 0.95f + spec);
-            b = Math.min(1f, bb * lit + rim * 0.8f + spec * 0.9f);
-        }
-        vc.vertex(m, x0, y0, z0).color(r, g, b, 1f).endVertex();
-        vc.vertex(m, x1, y1, z1).color(r, g, b, 1f).endVertex();
-        vc.vertex(m, x2, y2, z2).color(r, g, b, 1f).endVertex();
-        vc.vertex(m, x3, y3, z3).color(r, g, b, 1f).endVertex();
     }
 
     /** The two cutting edges between s0 and s1, as soft lines of light w wide. */

@@ -20,6 +20,9 @@ import net.minecraft.client.renderer.PostPass;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.particles.BlockParticleOption;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
@@ -68,7 +71,8 @@ public final class GateClient {
     // ---------------------------------------------------------------- timeline (ticks from the cast)
 
     static final int DURATION = Gate.DURATION;
-    static final int RISE_FROM = 24, RISE_TO = 80;
+    /** The rise: gathering on the ground, lifting off at RISE_FROM, the launch at LAUNCH, the top at PEAK, settled by RISE_TO. */
+    static final int RISE_FROM = 24, LAUNCH = 34, PEAK = 70, RISE_TO = 80;
     static final int OPEN_FROM = 68, OPEN_TO = 200;
     static final int FIRE_START = Gate.FIRE_START, ALL_AT_ONCE = Gate.ALL_AT_ONCE;
     static final int FINALE = Gate.FINALE, FINALE_HIT = Gate.FINALE_HIT;
@@ -267,6 +271,7 @@ public final class GateClient {
         play(SoundEvents.BELL_RESONATE, m.x, m.y + 2, m.z, 1.6f, 0.6f);
         play(SoundEvents.BEACON_ACTIVATE, m.x, m.y + 2, m.z, 1.2f, 1.4f);
         if (local) beginLocal(g, mc);
+        if (local || TOAConfig.GATE_MUSIC_OTHERS.get()) GateMusic.start(g);
     }
 
     public static void onTarget(Packets.GateTarget m) {
@@ -330,6 +335,7 @@ public final class GateClient {
     }
 
     public static void clear() {
+        GateMusic.stopAll();
         if (localGate != null) endLocal(localGate);
         GATES.clear();
     }
@@ -463,6 +469,8 @@ public final class GateClient {
 
     private static void tickGates(Minecraft mc) {
         int now = ClientState.tick;
+        // Distant Horizons' threads back off while a Gate plays out (it's the heaviest thing on screen)
+        if (!GATES.isEmpty() && TOAConfig.DH_YIELD.get()) com.trueoneabove.compat.DistantHorizonsCompat.busy(40);
         RandomSource rnd = mc.level.random;
         Iterator<G> it = GATES.values().iterator();
         while (it.hasNext()) {
@@ -484,6 +492,7 @@ public final class GateClient {
             if (!linger && (age > DURATION + 50 || (g.end >= 0 && now - g.end > 50))) {
                 if (g == localGate) endLocal(g);
                 it.remove();
+                GateMusic.gone(g);
                 continue;
             }
             if (g == localGate && (age >= DURATION || g.end >= 0)) endLocal(g);
@@ -504,6 +513,7 @@ public final class GateClient {
         if (g.local) for (int c : CUTS) if (age == c) g.flash = Math.max(g.flash, 0.3f);
         if (g.ink < 0.4f) g.inkInvert = false;
         if (!g.holding) beats(g, age);
+        if (!g.holding && g.end < 0 && age <= PEAK) riseFx(g, age, rnd);
         if (age == BANG && g.end < 0) {
             // the gates burst open behind the caster
             Vec3 c = casterEye(g, 1f);
@@ -810,7 +820,7 @@ public final class GateClient {
     private static void controlLocal(G g, int age, Minecraft mc) {
         LocalPlayer p = mc.player;
         if (p == null) return;
-        double rise = RISE * Fx.smoother(Fx.clamp01((age - RISE_FROM) / (float) (RISE_TO - RISE_FROM)));
+        double rise = lift(age);
         double bob = age > RISE_TO ? Math.sin((age - RISE_TO) * 0.07D) * 0.25D : 0.0D;
         double dx = Mth.clamp(g.ox - p.getX(), -1.2D, 1.2D), dy = Mth.clamp(g.oy + rise + bob - p.getY(), -1.2D, 1.2D),
                 dz = Mth.clamp(g.oz - p.getZ(), -1.2D, 1.2D);
@@ -819,6 +829,93 @@ public final class GateClient {
         p.setDeltaMovement(dx, dy, dz);
         // while the Gate waits, the caster looks around and picks what to unleash it on
         if (!g.holding) face(p, g, 1f);
+    }
+
+    /**
+     * How high the caster is above the ground they cast from, at story time t: lifted onto their toes as the light
+     * gathers, a slow levitation, then the launch (fast, easing out: never faster than the 1.2 blocks a tick the
+     * movement allows), a little past the top, and settling back to RISE.
+     */
+    static double lift(double t) {
+        if (t < RISE_FROM) return 0.45D * Fx.smooth((float) (t / RISE_FROM));
+        if (t < LAUNCH) return 0.45D + 1.15D * Fx.smooth((float) ((t - RISE_FROM) / (LAUNCH - RISE_FROM)));
+        if (t < PEAK) {
+            double u = (t - LAUNCH) / (PEAK - LAUNCH);
+            return 1.6D + (RISE + 0.6D - 1.6D) * (1.0D - (1.0D - u) * (1.0D - u));
+        }
+        return RISE + 0.6D * (1.0D - Fx.smooth((float) ((t - PEAK) / (RISE_TO - PEAK))));
+    }
+
+    /** The rise's light, dust and sound: the gathering, the launch, the trail, the top. */
+    private static void riseFx(G g, int age, RandomSource rnd) {
+        int q = q();
+        Vec3 eye = casterEye(g, 1f);
+        double feet = eye.y - 1.55D;
+        // the gathering: motes drawn in along the ground, curling into the caster's feet
+        if (age >= 6 && age < LAUNCH) {
+            for (int i = 0, n = 1 + q; i < n; i++) {
+                double a = rnd.nextDouble() * Math.PI * 2.0D, d = 5.0D + rnd.nextDouble() * 5.0D;
+                float sp = (float) (d / 16.0D), ca = (float) Math.cos(a), sa = (float) Math.sin(a);
+                add(g, new Bit(EMBER, g.ox + ca * d, g.oy + 0.15D + rnd.nextDouble() * 0.7D, g.oz + sa * d,
+                        -ca * sp - sa * sp * 0.6f, 0.0f, -sa * sp + ca * sp * 0.6f, 0.3f + rnd.nextFloat() * 0.25f, age, 16 + rnd.nextInt(6), 0f));
+            }
+        }
+        if (age == LAUNCH) {
+            // the launch: a flash at the feet, the ground thrown out in rings of dust and stone
+            add(g, new Bit(FLASH, g.ox, g.oy + 0.6D, g.oz, 0f, 0f, 0f, 11f, age, 9, 0f));
+            add(g, new Bit(RING, g.ox, g.oy + 1.0D, g.oz, 0f, 0f, 0f, 22f, age, 13, 0f));
+            add(g, new Bit(GROUND_RING, g.ox, g.oy + 0.08D, g.oz, 0f, 0f, 0f, 17f, age, 28, 0f));
+            add(g, new Bit(GROUND_RING, g.ox, g.oy + 0.14D, g.oz, 0f, 0f, 0f, 10f, age, 20, 0f));
+            add(g, new Bit(GROUND_RING, g.ox, g.oy + 0.2D, g.oz, 0f, 0f, 0f, 5.5f, age, 13, 0f));
+            for (int i = 0, n = 10 + 9 * q; i < n; i++) {
+                double a = Math.PI * 2.0D * (i + rnd.nextDouble() * 0.6D) / n;
+                float ca = (float) Math.cos(a), sa = (float) Math.sin(a), sp = 0.45f + rnd.nextFloat() * 0.45f;
+                add(g, new Bit(SMOKE, g.ox + ca * 1.2D, g.oy + 0.4D, g.oz + sa * 1.2D, ca * sp, 0.03f + rnd.nextFloat() * 0.04f, sa * sp,
+                        2.0f + rnd.nextFloat() * 1.6f, age, 30 + rnd.nextInt(18), (rnd.nextFloat() - 0.5f) * 0.06f));
+            }
+            for (int i = 0, n = 8 + 7 * q; i < n; i++) {
+                double a = rnd.nextDouble() * Math.PI * 2.0D;
+                float ca = (float) Math.cos(a), sa = (float) Math.sin(a), sp = 0.25f + rnd.nextFloat() * 0.5f;
+                add(g, new Bit(SPARK, g.ox, g.oy + 0.3D, g.oz, ca * sp, 0.4f + rnd.nextFloat() * 0.5f, sa * sp, 0.9f, age, 16 + rnd.nextInt(10), 0f));
+            }
+            Minecraft mc = Minecraft.getInstance();
+            if (mc.level != null) {
+                BlockState st = mc.level.getBlockState(BlockPos.containing(g.ox, g.oy - 0.5D, g.oz));
+                if (!st.isAir()) {
+                    BlockParticleOption dust = new BlockParticleOption(ParticleTypes.BLOCK, st);
+                    for (int i = 0, n = 8 + 10 * q; i < n; i++) {
+                        double a = rnd.nextDouble() * Math.PI * 2.0D, d = rnd.nextDouble() * 2.5D;
+                        mc.level.addParticle(dust, g.ox + Math.cos(a) * d, g.oy + 0.2D, g.oz + Math.sin(a) * d,
+                                Math.cos(a) * 0.6D, 0.5D + rnd.nextDouble() * 0.6D, Math.sin(a) * 0.6D);
+                    }
+                }
+            }
+            if (g.local) { g.shake = Math.max(g.shake, 1.4f); g.flash = Math.max(g.flash, 0.3f); }
+            play(SoundEvents.GENERIC_EXPLODE, g.ox, g.oy + 0.5D, g.oz, 0.7f, 0.55f);
+            play(SoundEvents.TRIDENT_RIPTIDE_3, g.ox, g.oy + 1.0D, g.oz, 1.3f, 0.8f);
+            play(SoundEvents.BELL_RESONATE, g.ox, g.oy + 1.0D, g.oz, 1.0f, 1.6f);
+        }
+        if (age > LAUNCH && age < PEAK) {
+            // the climb: sparks falling from the feet, motes winding up the pillar after them
+            for (int i = 0, n = 1 + q; i < n; i++) {
+                add(g, new Bit(SPARK, eye.x + (rnd.nextDouble() - 0.5D) * 0.6D, feet, eye.z + (rnd.nextDouble() - 0.5D) * 0.6D,
+                        (rnd.nextFloat() - 0.5f) * 0.12f, -0.25f - rnd.nextFloat() * 0.35f, (rnd.nextFloat() - 0.5f) * 0.12f, 0.8f, age, 14 + rnd.nextInt(8), 0f));
+            }
+            for (int k = 0; k < 2; k++) {
+                double a = age * 0.55D + k * Math.PI, rr = 1.7D;
+                float ca = (float) Math.cos(a), sa = (float) Math.sin(a);
+                add(g, new Bit(EMBER, g.ox + ca * rr, feet - 1.0D + rnd.nextDouble() * 2.0D, g.oz + sa * rr,
+                        -sa * 0.09f, 0.06f, ca * 0.09f, 0.4f + rnd.nextFloat() * 0.2f, age, 22 + rnd.nextInt(8), 0f));
+            }
+        }
+        if (age == PEAK) {
+            // the top: a ring of light and a chord, and the sky holds its breath
+            add(g, new Bit(FLASH, eye.x, eye.y - 0.4D, eye.z, 0f, 0f, 0f, 8f, age, 10, 0f));
+            add(g, new Bit(RING, eye.x, eye.y - 0.4D, eye.z, 0f, 0f, 0f, 18f, age, 16, 0f));
+            play(SoundEvents.AMETHYST_BLOCK_CHIME, eye.x, eye.y, eye.z, 1.6f, 0.5f);
+            play(SoundEvents.BELL_RESONATE, eye.x, eye.y, eye.z, 1.0f, 1.25f);
+            if (g.local) g.shake = Math.max(g.shake, 0.5f);
+        }
     }
 
     /** Turns the caster to face the opponent (body, head and view). */
@@ -911,34 +1008,35 @@ public final class GateClient {
     static final float SWORD_GLOW_U0 = 256.5f * T, SWORD_GLOW_U1 = 511.5f * T;
     /** How many swords this frame were drawn as real 3D models (the nearest ones), and how many may be. */
     private static int solidSwords;
+    /** The opaque buffer the 3D swords go into (set each frame in render). */
+    private static VertexConsumer coreBuf;
 
-    private static int solidCap() { return q() == 2 ? 240 : q() == 1 ? 120 : 48; }
+    private static int solidCap() { return q() == 2 ? 360 : q() == 1 ? 160 : 60; }
 
     /**
-     * One sword, tip along (dx, dy, dz), centred on (cx, cy, cz) relative to the camera (it sits at the origin here):
-     * a light-gold sword like an inventory item, turned so its blade runs from the grip to the tip. Near the camera
-     * it is a real model one pixel thick (the faces and every pixel's edge), turning only with its flight; further
-     * away it is the flat sprite, always turned to the camera. Then its glow, and a streak of light when it flies.
+     * One sword, tip along (dx, dy, dz), centred on (cx, cy, cz) relative to the camera (it sits at the origin here).
+     * Near the camera it is the real 3D model (GateModel: the full one up close, the lighter one beyond), its blade
+     * turned half towards the camera and half flat across its flight, easing between the two with distance; further
+     * away it is the sprite painted from that model, turned to the camera. Then its glow, and a streak when it flies.
      */
     private static void weapon(VertexConsumer blade, VertexConsumer add, Matrix4f m, Matrix3f nm,
                                float cx, float cy, float cz, float dx, float dy, float dz, float len, int variant,
                                float glow, float trail) {
-        float d2 = cx * cx + cy * cy + cz * cz, near = len * 10f;
+        float d2 = cx * cx + cy * cy + cz * cz, near = len * 12f;
         // across the blade, facing the camera
         float sx = dy * -cz - dz * -cy, sy = dz * -cx - dx * -cz, sz = dx * -cy - dy * -cx;
         float sl = Mth.sqrt(sx * sx + sy * sy + sz * sz);
         if (sl < 1.0E-4f) { sx = rx; sy = ry; sz = rz; } else { sx /= sl; sy /= sl; sz /= sl; }
-        // near the camera, half turned to the world instead (flat across its flight: d x up), so it is a solid
-        // thing whose thickness shows; it eases between the two with distance, never popping
-        float fixedK = d2 < near * near ? 0.5f * (1f - Fx.smooth((Mth.sqrt(d2) - 0.6f * near) / (0.4f * near))) : 0f;
-        boolean solid = fixedK > 0.03f;
+        boolean solid = d2 < near * near && coreBuf != null && solidSwords < solidCap();
         if (solid) {
+            // half turned to the world (flat across its flight: d x up), so it reads as a solid thing in 3D; all
+            // the way to facing the camera at the edge of the near range, where it becomes the sprite
+            float fixedK = 0.5f * (1f - Fx.smooth((Mth.sqrt(d2) - 0.5f * near) / (0.5f * near)));
             float wx = -dz, wz = dx, wl = Mth.sqrt(wx * wx + wz * wz);
-            if (wl > 1.0E-4f) {
+            if (wl > 1.0E-4f && fixedK > 0.01f) {
                 wx /= wl; wz /= wl;
                 if (wx * sx + wz * sz < 0f) { wx = -wx; wz = -wz; }
                 sx = Mth.lerp(fixedK, sx, wx); sy = Mth.lerp(fixedK, sy, 0f); sz = Mth.lerp(fixedK, sz, wz);
-                // keep it across the blade
                 float dd = sx * dx + sy * dy + sz * dz;
                 sx -= dx * dd; sy -= dy * dd; sz -= dz * dd;
                 sl = Mth.sqrt(sx * sx + sy * sy + sz * sz);
@@ -953,16 +1051,11 @@ public final class GateClient {
         float nx = sy * dz - sz * dy, ny = sz * dx - sx * dz, nz = sx * dy - sy * dx;
         if (nx * -cx + ny * -cy + nz * -cz < 0f) { nx = -nx; ny = -ny; nz = -nz; }
         if (solid) {
-            float th = len * 0.0221f; // half a pixel: the sprite's side (len / sqrt 2) / 32
-            for (int side = -1; side <= 1; side += 2) {
-                float ox = nx * th * side, oy = ny * th * side, oz = nz * th * side;
-                spriteFace(blade, m, nm, cx + ox, cy + oy, cz + oz, ax, ay, az, bx, by, bz, nx * side, ny * side, nz * side);
-            }
-            // every pixel's edge: only for the nearest few hundred (the cap counts per frame)
-            if (solidSwords < solidCap()) {
-                solidSwords++;
-                edges3d(blade, m, nm, cx, cy, cz, ax, ay, az, bx, by, bz, nx, ny, nz, th);
-            }
+            solidSwords++;
+            float hl = len * 0.5f;
+            boolean full = d2 < len * len * 9f;
+            // tip at c + d len/2; the model runs from the tip back along -d
+            GateModel.draw(coreBuf, m, full, cx + dx * hl, cy + dy * hl, cz + dz * hl, -dx, -dy, -dz, sx, sy, sz, nx, ny, nz, len, 1f);
         } else {
             spriteFace(blade, m, nm, cx, cy, cz, ax, ay, az, bx, by, bz, nx, ny, nz);
         }
@@ -995,38 +1088,6 @@ public final class GateClient {
         bladeVertex(vc, m, nm, cx - ax + bx, cy - ay + by, cz - az + bz, SWORD_U0, SWORD_V0, nx, ny, nz);
     }
 
-    /** The sides of every pixel on the sprite's outline: one pixel deep (2 th), coloured like the pixel. */
-    private static void edges3d(VertexConsumer vc, Matrix4f m, Matrix3f nm, float cx, float cy, float cz,
-                                float ax, float ay, float az, float bx, float by, float bz, float nx, float ny, float nz, float th) {
-        float al = Mth.sqrt(ax * ax + ay * ay + az * az), bl = Mth.sqrt(bx * bx + by * by + bz * bz);
-        if (al < 1.0E-5f || bl < 1.0E-5f) return;
-        float tx = nx * th, ty = ny * th, tz = nz * th;
-        float du = (SWORD_U1 - SWORD_U0) / 16f, dv = (SWORD_V1 - SWORD_V0) / 16f;
-        int[] e = GateSword.EDGES;
-        for (int i = 0, n = GateSword.EDGE_COUNT; i < n; i++) {
-            int px = e[i * 3], py = e[i * 3 + 1], side = e[i * 3 + 2];
-            float fx = (px + 0.5f) / 8f - 1f, fy = 1f - (py + 0.5f) / 8f;
-            float u = SWORD_U0 + (px + 0.5f) * du, v = SWORD_V0 + (py + 0.5f) * dv;
-            float ox, oy, oz, sx, sy, sz, enx, eny, enz;
-            if (side <= 1) {
-                float sg = side == 0 ? 1f : -1f;
-                fx += sg / 16f;
-                sx = bx / 16f; sy = by / 16f; sz = bz / 16f;
-                enx = ax / al * sg; eny = ay / al * sg; enz = az / al * sg;
-            } else {
-                float sg = side == 2 ? 1f : -1f;
-                fy += sg / 16f;
-                sx = ax / 16f; sy = ay / 16f; sz = az / 16f;
-                enx = bx / bl * sg; eny = by / bl * sg; enz = bz / bl * sg;
-            }
-            ox = cx + ax * fx + bx * fy; oy = cy + ay * fx + by * fy; oz = cz + az * fx + bz * fy;
-            bladeVertex(vc, m, nm, ox - sx - tx, oy - sy - ty, oz - sz - tz, u, v, enx, eny, enz);
-            bladeVertex(vc, m, nm, ox + sx - tx, oy + sy - ty, oz + sz - tz, u, v, enx, eny, enz);
-            bladeVertex(vc, m, nm, ox + sx + tx, oy + sy + ty, oz + sz + tz, u, v, enx, eny, enz);
-            bladeVertex(vc, m, nm, ox - sx + tx, oy - sy + ty, oz - sz + tz, u, v, enx, eny, enz);
-        }
-    }
-
     public static void render(PoseStack ps, MultiBufferSource.BufferSource buf, Camera cam, float pt) {
         if (GATES.isEmpty()) return;
         Vector3f lk = cam.getLookVector(), lf = cam.getLeftVector(), up = cam.getUpVector();
@@ -1041,7 +1102,9 @@ public final class GateClient {
         VertexConsumer smoke = buf.getBuffer(FxRenderTypes.GATE_SMOKE);
         VertexConsumer solid = buf.getBuffer(FxRenderTypes.CORE);
         solidSwords = 0;
+        coreBuf = solid;
         for (G g : GATES.values()) draw(g, m, nm, add, blade, smoke, solid, c, pt);
+        coreBuf = null;
     }
 
     private static void draw(G g, Matrix4f m, Matrix3f nm, VertexConsumer add, VertexConsumer blade, VertexConsumer smoke,
@@ -1056,7 +1119,9 @@ public final class GateClient {
             float k = Fx.smooth((age - 10f) / 12f) * (1f - Fx.smooth((age - 92f) / 36f));
             if (k > 0.01f) {
                 float bx = (float) (g.ox - c.x), by = (float) (g.oy - c.y), bz = (float) (g.oz - c.z);
-                float h = 34f;
+                // it reaches up past the caster as they climb, and swells at the launch
+                float h = (float) lift(Math.min(age, PEAK)) + 14f;
+                if (age >= LAUNCH) k *= 1f + 0.9f * (float) Math.exp(-(age - LAUNCH) / 6f);
                 // a vertical beam that always faces you: across = up x (to camera)
                 float ax = -bz, az = bx, al = Mth.sqrt(ax * ax + az * az);
                 if (al > 1.0E-4f) { ax /= al; az /= al; } else { ax = 1f; az = 0f; }
@@ -1066,6 +1131,18 @@ public final class GateClient {
                 quad(add, m, bx, by + h * 0.5f, bz, ax * wpx, 0f, az * wpx, 0f, h * 0.5f, 0f,
                         BEAM_U0, BEAM_V0, BEAM_U1, BEAM_V1, 1f, 0.99f, 0.95f, 0.9f * k);
             }
+        }
+
+        // 1b. the sigil under the caster's feet: it wakes as the light gathers, flares at the launch, then fades
+        float sig = Fx.smooth((age - 4f) / 20f) * (1f - Fx.smooth((age - LAUNCH - 6f) / 30f)) * alive;
+        if (sig > 0.01f) {
+            float[] sp = {(float) (g.ox - c.x), (float) (g.oy + 0.07D - c.y), (float) (g.oz - c.z)};
+            float burst = age >= LAUNCH ? (float) Math.exp(-(age - LAUNCH) / 5f) : 0f;
+            float spin = 0.02f * age + 0.0009f * age * age;
+            GateGiant.flatQuad(add, m, sp, 4.5f + 2.5f * sig + 3f * burst, spin, DIAL_U0, DIAL_V0, DIAL_U1, DIAL_V1,
+                    1f, 0.95f, 0.8f, 0.8f * sig + 0.2f * burst);
+            GateGiant.flatQuad(add, m, sp, 7f + 6f * burst, -spin * 0.6f, GLOW_U, GLOW_V, GLOW_U + C128, GLOW_V + C128,
+                    1f, 0.88f, 0.62f, 0.35f * sig + 0.5f * burst);
         }
 
         // 2. a soft golden aura around the caster
@@ -1544,15 +1621,20 @@ public final class GateClient {
     private static double above(double y, double clear) { return Math.max(y, Math.min(R.g.oy, R.py) + clear); }
 
     private static final Cut[] SHOTS = {
-            // B1 gathering: in close on the caster as they rise
-            new Cut(24, 60, 0.85, (r, u, t) -> {
-                double k = u * (1.5D - 0.5D * u), ah = 12.0D - 8.5D * k;
-                look(r.cx + r.fx * ah + r.rx * 0.4D, r.cy + 2.2D - 1.4D * k, r.cz + r.fz * ah + r.rz * 0.4D, r.cx, r.cy + 1.4D, r.cz);
+            // B1 the rise: a crane low by the caster's feet looking up as the light gathers, swinging round them
+            // and climbing after them as they launch, the sky opening up behind them; a tilt that rights itself
+            new Cut(RISE_FROM, PEAK, 0.9, (r, u, t) -> {
+                double e = u * u * (3.0D - 2.0D * u), th = 0.55D + 2.0D * e, d = 5.5D + 6.5D * e;
+                double dx = r.fx * Math.cos(th) + r.rx * Math.sin(th), dz = r.fz * Math.cos(th) + r.rz * Math.sin(th);
+                double up = lift(t);
+                look(r.cx + dx * d, r.g.oy + 1.6D + up * (0.3D + 0.55D * u) + 2.5D * u * u, r.cz + dz * d,
+                        r.cx, r.cy + 1.0D + 0.4D * u, r.cz);
+                camRoll = (float) (8.0D * (1.0D - e));
             }),
             // B2 the face, then thrown back by the bang as the gates burst open
-            new Cut(60, 110, 0.75, (r, u, t) -> {
+            new Cut(PEAK, 110, 0.75, (r, u, t) -> {
                 double s = Math.max(0.0D, t - (BANG - 1)), k = 1.0D - Math.exp(-s / 6.0D) + 0.015D * s;
-                double slow = (Math.min(t, BANG) - 60.0D) / 25.0D, ah = 1.5D + 0.7D * slow + 15.0D * k;
+                double slow = (Math.min(t, BANG) - PEAK) / (double) (BANG - PEAK), ah = 1.5D + 0.7D * slow + 15.0D * k;
                 look(r.cx + r.fx * ah + r.rx * 0.1D, r.cy + 1.6D - 2.2D * k, r.cz + r.fz * ah + r.rz * 0.1D, r.cx, r.cy + 1.6D + 2.6D * k, r.cz);
             }),
             // B3 the wall opens
@@ -1767,9 +1849,13 @@ public final class GateClient {
     private static void overLand(G g, Minecraft mc, float pt) {
         int bx = Mth.floor(camX), bz = Mth.floor(camZ);
         double floor = Double.NEGATIVE_INFINITY;
+        // past the loaded chunks (Distant Horizons draws its far terrain there, low render distances especially)
+        // the heightmap knows nothing: assume land up to a little above the higher of the two grounds we know
+        double unknown = Math.max(g.oy, g.finaleSet ? g.ay : g.ty) + 6.0D;
         for (int dx = -2; dx <= 2; dx++) {
             for (int dz = -2; dz <= 2; dz++) {
-                double h = mc.level.getHeight(Heightmap.Types.MOTION_BLOCKING, bx + dx, bz + dz);
+                int qx = bx + dx, qz = bz + dz;
+                double h = mc.level.hasChunk(qx >> 4, qz >> 4) ? mc.level.getHeight(Heightmap.Types.MOTION_BLOCKING, qx, qz) : unknown;
                 floor = Math.max(floor, h - 0.45D * Math.max(0.0D, Math.hypot(bx + dx + 0.5D - camX, bz + dz + 0.5D - camZ) - 0.7D));
             }
         }
