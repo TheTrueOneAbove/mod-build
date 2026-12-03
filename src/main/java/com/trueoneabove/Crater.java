@@ -534,15 +534,21 @@ public final class Crater {
     public static String smokeReport = "", riftSmokeReport = "";
     private static Job smokeJob, riftSmokeJob;
 
+    /** Dry ground for the smoke test: searched outward from (ox, oz) in rings, any direction (worlds differ every run). */
     private static BlockPos dryGround(ServerLevel level, int ox, int oz) {
         BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos();
-        for (int i = 0; i < 25; i++) {
-            int x = ox + (i % 5) * 40, z = oz + (i / 5) * 40;
-            level.getChunk(x >> 4, z >> 4);
-            int y = level.getHeight(Heightmap.Types.OCEAN_FLOOR, x, z);
-            if (!level.getFluidState(p.set(x, y, z)).isEmpty() || !level.getFluidState(p.set(x, y + 1, z)).isEmpty()) continue;
-            if (!level.getBlockState(p.set(x, y - 1, z)).blocksMotion()) continue;
-            return new BlockPos(x, y, z);
+        for (int ring = 0; ring < 6; ring++) {
+            int n = Math.max(1, ring * 8), d = ring * 64;
+            for (int k = 0; k < n; k++) {
+                double a = k * Math.PI * 2.0D / n;
+                int x = ox + (int) Math.round(Math.cos(a) * d), z = oz + (int) Math.round(Math.sin(a) * d);
+                level.getChunk(x >> 4, z >> 4);
+                int y = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z);
+                if (!level.getFluidState(p.set(x, y, z)).isEmpty() || !level.getFluidState(p.set(x, y - 1, z)).isEmpty()) continue;
+                BlockState below = level.getBlockState(p.set(x, y - 1, z));
+                if (!below.blocksMotion() || below.is(BlockTags.LOGS)) continue;
+                return new BlockPos(x, y, z);
+            }
         }
         return null;
     }
