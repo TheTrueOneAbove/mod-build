@@ -176,6 +176,11 @@ public final class Purple extends Power {
     private final List<Shot> shots = new ArrayList<>();
     private final Map<UUID, Long> safeLanding = new HashMap<>();
 
+    /** The ground under the caster may have just gone: no fall damage for the next few seconds. */
+    private void land(ServerPlayer p, Vec3 at, double r) {
+        if (p != null && p.position().distanceToSqr(at) < (r + 4.0D) * (r + 4.0D)) safeLanding.put(p.getUUID(), p.level().getGameTime() + 100L);
+    }
+
     private Hollow hollowOf(UUID u) {
         for (Hollow h : hollows) if (h.full && h.owner.equals(u)) return h;
         return null;
@@ -524,6 +529,7 @@ public final class Purple extends Power {
             }
         }
         Carve.sphere(lvl, Mth.floor(at.x), Mth.floor(at.y), Mth.floor(at.z), (int) Math.round(rr), SCARRED);
+        land(caster, at, rr);
     }
 
     private static final Carve.Lining SCARRED = (r, rr) -> {
@@ -594,6 +600,7 @@ public final class Purple extends Power {
                     }
                 }
                 Carve.sphere(lvl, Mth.floor(c.x), Mth.floor(c.y), Mth.floor(c.z), h.radius, STAINED);
+                land(caster, c, h.radius);
             }
             return h.age >= SMALL_END;
         }
@@ -706,6 +713,7 @@ public final class Purple extends Power {
         Shot s = new Shot(r.level, r.owner, p.getId(), pos, dir);
         shots.add(s);
         Abilities.cooldown(p, Ability.PURPLE, 600);
+        land(p, pos, SHOT_CARVE);
         ServerLevel lvl = r.level;
         lvl.playSound(null, pos.x, pos.y, pos.z, SoundEvents.WARDEN_SONIC_BOOM, SoundSource.PLAYERS, 4.0F, 0.6F);
         lvl.playSound(null, pos.x, pos.y, pos.z, SoundEvents.BEACON_DEACTIVATE, SoundSource.PLAYERS, 3.0F, 0.5F);
