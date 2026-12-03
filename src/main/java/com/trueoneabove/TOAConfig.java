@@ -77,8 +77,8 @@ public final class TOAConfig {
         GATE_FILM = b.comment("Film look while your Gate is open: bloom, golden lens streaks, colour grade, vignette, grain.",
                         "Heavy on the graphics card; turn off if it stutters.")
                 .define("filmGrade", true);
-        GATE_MUSIC = b.comment("Play the Gate's music (the sound event trueoneabove:gate_music, from a resource pack) from the cast",
-                        "until the last sword has burned away. Plays nothing if no pack supplies it.")
+        GATE_MUSIC = b.comment("Play the Gate's music (MONTAGEM POLYCHROME, sped up; the sound event trueoneabove:gate_music, which a",
+                        "resource pack can replace) from the cast until the last sword has burned away.")
                 .define("music", true);
         GATE_MUSIC_OTHERS = b.comment("Also play it when someone else's Gate opens near you (not only your own).")
                 .define("musicForOthersGates", true);

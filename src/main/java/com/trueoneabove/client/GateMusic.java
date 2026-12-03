@@ -11,8 +11,8 @@ import net.minecraft.sounds.SoundSource;
 
 /**
  * The Gate's music: starts with the cast, keeps playing through the wait, and fades out as the last sword burns
- * away (or quickly, if the Gate ends early). The track itself is the sound event trueoneabove:gate_music, which a
- * resource pack supplies; with no pack, nothing plays. Not positional: it's the film's score.
+ * away (or quickly, if the Gate ends early). The track is the sound event trueoneabove:gate_music (shipped with the
+ * mod; a resource pack can replace it). Not positional: it's the film's score.
  */
 final class GateMusic extends AbstractTickableSoundInstance {
     static final ResourceLocation ID = new ResourceLocation(TrueOneAboveMod.MODID, "gate_music");

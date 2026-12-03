@@ -1,0 +1,5 @@
+{
+  "gate_music": {
+    "sounds": [{ "name": "trueoneabove:music/gate", "stream": true }]
+  }
+}
