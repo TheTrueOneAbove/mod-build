@@ -73,10 +73,14 @@ public final class Gate {
     private static final float TARGET_DAMAGE = 1500.0F;
     /** How far the Gate looks for an opponent. */
     private static final double RANGE = 48.0D;
-    /** The rain of small swords: how far round the opponent it reaches others, how many at once, and each hit. */
-    private static final double RAIN_REACH = 28.0D;
-    private static final int RAIN_VICTIMS = 12;
-    private static final float RAIN_DAMAGE = 4.0F;
+    /**
+     * The rain of small swords: how far round the opponent it reaches others, how many at once, and each hit. It's
+     * meant to shred everything that isn't the opponent: 60 a hit (through armour and shields, like all the Gate's
+     * damage), several hits a second, one every two ticks when every gate fires at once.
+     */
+    private static final double RAIN_REACH = 32.0D;
+    private static final int RAIN_VICTIMS = 16;
+    private static final float RAIN_DAMAGE = 60.0F;
 
     public static final ResourceKey<DamageType> DAMAGE =
             ResourceKey.create(Registries.DAMAGE_TYPE, new ResourceLocation(TrueOneAboveMod.MODID, "gate_of_babylon"));
@@ -356,7 +360,7 @@ public final class Gate {
      */
     private static void rain(Active a, ServerPlayer sp) {
         if (a.victims.isEmpty()) return;
-        int every = a.age >= ALL_AT_ONCE ? 3 : a.age < FIRE_START + 70 ? 12 : 7;
+        int every = a.age >= ALL_AT_ONCE ? 2 : a.age < FIRE_START + 70 ? 8 : 5;
         for (LivingEntity e : a.victims) {
             if (e == a.target || !valid(e, sp)) continue;
             if ((a.age + e.getId()) % every != 0) continue;

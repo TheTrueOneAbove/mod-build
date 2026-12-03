@@ -132,9 +132,10 @@ The sky wall is now the hex lattice from God Wand's Sword Rain (760 / 460 / 220 
   the camera pulls far back to show the whole sky of gates, then settles over your shoulder so you can aim.
 - **The opponent is held in place** from the cast until the last sword lands: it can't walk, jump, fly or swim
   away, and it takes **no damage until the giant sword strikes** (1500 to it, 150 to everything else nearby).
-- **The rain of swords hits everyone else.** Up to 12 other living things within 28 blocks of the opponent get
-  a share of the small swords (more of the rain goes to them the more there are) and take 4 damage per hit,
-  every 12 ticks at first, every 7 as the rain thickens and every 3 when every gate fires at once. The opponent
+- **The rain of swords shreds everyone else.** Up to 16 other living things within 32 blocks of the opponent get
+  a share of the small swords (more of the rain goes to them the more there are) and take **60 damage per hit**
+  (through armour and shields), every 8 ticks at first, every 5 as the rain thickens and every 2 when every gate
+  fires at once. The opponent
   is never hurt by the small swords: only the giant ones touch it. You, your pets, armor stands and players in
   Creative are never hit.
 - **Five seconds of swirl.** After the barrage the wall of swords, the halo and streams from the gates fly to
@@ -155,6 +156,16 @@ The sky wall is now the hex lattice from God Wand's Sword Rain (760 / 460 / 220 
   jumping; the shots of the swirl glide onto the strike's real spot (fixed at 460 ticks now, before the camera goes
   under the swirl); every shot after the rise climbs over hills, trees and walls that hide what it's looking at
   (eased per tick, the same at any frame rate, and reset on each cut); the glide home at the end is 26 ticks.
+- **Giant rings in the sky.** Just after the bang, giant rings of golden-white light draw themselves round in the
+  sky behind and above you (about 46 blocks back and 44 up, leaning back a little), inner first, each with a comet
+  of light at its head: a sun in the middle, a bright inner ring, a turning ring of runes, a double ring edged with
+  ticks and joined to the middle by spokes, and a wide ring 56 blocks across set with stars. They flare when every
+  gate fires at once and go out with the Gate.
+- **Swords that arrive properly.** Light gathers into each gate's spot (a ring closing in on a brightening point)
+  before it opens; it opens with a shockwave across its face and its ring of runes whirling, then slowing. Every
+  blade slides out of its gate tip first, white-hot, cooling to gold, through a bright ripple (slowly the first time,
+  quickly after each shot). The wall of swords and the halo come in the same way: each sword out of its own small
+  ripple with a spark, white-hot at first; the rings of swords glow white-hot while they form.
 - **A bigger halo.** The giant ring of swords around you has nearly twice as many: about 3900 swords (2300 on
   Medium, 1300 on Low), with two more rows in the crown, a third wide ring and a new far ring outside it.
 - **New swords.** Every sword is now a light-gold pixel-art sword in Minecraft's item style (our own art). The ones

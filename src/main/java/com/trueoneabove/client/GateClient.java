@@ -94,8 +94,10 @@ public final class GateClient {
     /** Ticks before a gate that has fired shows its next blade. */
     static final int RELOAD = 8;
     static final double RISE = 22.0D;
-    /** Ticks a weapon takes to slide out of its gate before it flies. */
-    static final int EMERGE = 7;
+    /** Ticks a weapon takes to slide out of its gate after a shot (the first one out of a new gate: EMERGE_FIRST). */
+    static final float EMERGE = 6f, EMERGE_FIRST = 12f;
+    /** Ticks the light gathers into a gate's spot before it opens. */
+    static final float GATHER = 7f;
     /** The shots of the swirl: under it, wide round it, riding round with it, under the sword as it forms. */
     static final int CAM_WIDE = SWIRL_FROM + 34, CAM_RIDE = SWIRL_FROM + 74, CAM_FORM = FORGE_FROM + 8;
     /** Camera cuts (a quick flash of light on each). */
@@ -1403,9 +1405,8 @@ public final class GateClient {
         // 3. the gates
         for (Portal p : g.portals) {
             float o = oAge - p.open;
-            if (o < 0f) continue;
-            float k = Fx.easeOutBack(Fx.clamp01(o / 12f)) * alive;
-            if (k < 0.01f) continue;
+            // light gathers into the spot for a few ticks before it opens
+            if (o < -GATHER || alive < 0.01f) continue;
             float px = (float) (p.x - c.x), py = (float) (p.y - c.y), pz = (float) (p.z - c.z);
             if (px * lx + py * ly + pz * lz < -p.size * 4f) continue;
             double nx = tgt.x - p.x, ny = tgt.y - p.y, nz = tgt.z - p.z;
@@ -1415,18 +1416,36 @@ public final class GateClient {
             float ax = (float) -nz, az = (float) nx, al = Mth.sqrt(ax * ax + az * az);
             if (al < 1.0E-4f) { ax = 1f; az = 0f; } else { ax /= al; az /= al; }
             float bx = (float) (0f * nz - az * ny), by = (float) (az * nx - ax * nz), bz = (float) (ax * ny - 0f * nx);
+            float d2 = px * px + py * py + pz * pz;
+            if (o < 0f) {
+                // the gathering: a ring of light closing in on the spot, and a point of light brightening in it
+                float u = 1f + o / GATHER, gs = p.size * (1f + 2.4f * (1f - Fx.easeOutCubic(u)));
+                quad(add, m, px, py, pz, ax * gs, 0f, az * gs, bx * gs, by * gs, bz * gs,
+                        RING_U, GLOW_V, RING_U + C128, GLOW_V + C128, 1f, 0.96f, 0.84f, 0.65f * u * alive);
+                billboard(add, m, px, py, pz, 0.2f + p.size * 0.9f * u, FLARE_U, GLOW_V, FLARE_U + C128, GLOW_V + C128,
+                        1f, 0.99f, 0.95f, u * alive);
+                continue;
+            }
+            float k = Fx.easeOutBack(Fx.clamp01(o / 12f)) * alive;
+            if (k < 0.01f) continue;
             float s = p.size * k;
             int fr = ((int) (wallAge * 0.6f) + p.frame) & 15;
             quad(add, m, px, py, pz, ax * s, 0f, az * s, bx * s, by * s, bz * s,
                     frameU(fr), frameV(fr), frameU(fr) + C128, frameV(fr) + C128, 1f, 0.98f, 0.92f, 0.95f);
-            float d2 = px * px + py * py + pz * pz;
             if (d2 < 160f * 160f) {
                 billboard(add, m, px, py, pz, s * 2.3f, GLOW_U, GLOW_V, GLOW_U + C128, GLOW_V + C128, 1f, 0.88f, 0.66f, 0.2f);
             }
+            if (o < 14f) {
+                // as it opens: a shockwave of light rolling out across its face
+                float e = o / 14f, ws = p.size * (1f + 2.8f * Fx.easeOutCubic(e));
+                quad(add, m, px, py, pz, ax * ws, 0f, az * ws, bx * ws, by * ws, bz * ws,
+                        RING_U, GLOW_V, RING_U + C128, GLOW_V + C128, 1f, 0.97f, 0.88f, 0.85f * (1f - e) * alive);
+            }
             if (d2 < 110f * 110f) {
-                // a ring of runes turning round the gate (each its own way and pace), and a thin ring of light
-                // breathing just outside its rim
-                float rot = (wallAge * 0.025f + p.frame) * ((p.frame & 1) == 0 ? 1f : -0.8f), cr = Mth.cos(rot), sr = Mth.sin(rot);
+                // a ring of runes turning round the gate (each its own way and pace; whirling as it opens, then
+                // slowing), and a thin ring of light breathing just outside its rim
+                float whirl = 4.5f * (1f - (float) Math.exp(-o / 6f));
+                float rot = (wallAge * 0.025f + p.frame + whirl) * ((p.frame & 1) == 0 ? 1f : -0.8f), cr = Mth.cos(rot), sr = Mth.sin(rot);
                 float s2 = s * 1.42f;
                 quad(add, m, px, py, pz, (ax * cr + bx * sr) * s2, by * sr * s2, (az * cr + bz * sr) * s2,
                         (bx * cr - ax * sr) * s2, by * cr * s2, (bz * cr - az * sr) * s2,
@@ -1442,11 +1461,21 @@ public final class GateClient {
                 quad(add, m, px, py, pz, ax * rs, 0f, az * rs, bx * rs, by * rs, bz * rs,
                         RING_U, GLOW_V, RING_U + C128, GLOW_V + C128, 1f, 0.95f, 0.8f, 0.7f * (1f - e));
             }
-            if (age < FINALE && o > 4f && age - p.lastFire >= RELOAD && alive > 0.5f && d2 < 150f * 150f) {
-                // the next blade, waiting in the gate, pointing at the opponent
-                float len = 2.6f * p.bladeSize, off = len * 0.12f;
+            // the next blade: it slides out of the gate tip first, white-hot, cooling to gold (the first one slowly,
+            // the reloads quickly), with a bright ripple where it comes through
+            float first = o - 4f, reload = age - p.lastFire - RELOAD;
+            if (age < FINALE && first >= 0f && reload >= 0f && alive > 0.5f && d2 < 150f * 150f) {
+                float e = Math.min(first / EMERGE_FIRST, reload / EMERGE), ee = Fx.easeOutCubic(e);
+                float len = 2.6f * p.bladeSize, shown = len * (0.3f + 0.7f * ee), off = 0.62f * len * ee - shown * 0.5f;
                 weapon(blade, add, m, nm, px + (float) nx * off, py + (float) ny * off, pz + (float) nz * off,
-                        (float) nx, (float) ny, (float) nz, len, p.variant, 0.5f * k, 0f);
+                        (float) nx, (float) ny, (float) nz, shown, p.variant, Math.min(1f, (0.5f + 0.9f * (1f - ee)) * k), 0f);
+                if (e < 1f) {
+                    float big = first < EMERGE_FIRST ? 1f : 0.55f, rs = s * (0.4f + 0.9f * ee);
+                    quad(add, m, px, py, pz, ax * rs, 0f, az * rs, bx * rs, by * rs, bz * rs,
+                            RING_U, GLOW_V, RING_U + C128, GLOW_V + C128, 1f, 0.98f, 0.92f, 0.8f * (1f - e) * big);
+                    billboard(add, m, px + (float) nx * 0.62f * len * ee, py + (float) ny * 0.62f * len * ee, pz + (float) nz * 0.62f * len * ee,
+                            0.3f + len * 0.35f * (1f - e) * big, FLARE_U, GLOW_V, FLARE_U + C128, GLOW_V + C128, 1f, 0.99f, 0.95f, (1f - e) * big);
+                }
             }
             if (o < 10f) {
                 float f = 1f - o / 10f;
@@ -1490,6 +1519,9 @@ public final class GateClient {
         // 6. thousands of swords in rings round the caster
         drawRings(g, wallAge, pt, c, tgt, m, nm, add, blade);
         drawHalo(g, age, wallAge, pt, c, tgt, m, nm, add, blade);
+
+        // 6b. giant rings of light in the sky behind and above the caster
+        drawSigil(g, age, wallAge, alive, c, m, add);
 
         // 7a. swords swirling from the gates into the giant sword
         drawSwirl(g, age, c, m, nm, add, blade);
@@ -1541,6 +1573,123 @@ public final class GateClient {
                 }
                 default -> billboard(add, m, x, y, z, b.size * (1f - a * 0.5f), EMBER_U0, EMBER_V0, EMBER_U1, EMBER_V1,
                         1f, 0.92f, 0.74f, 1f - a);
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------- the giant rings in the sky behind the caster
+
+    /** Where the giant rings hang: how far behind the caster their middle is, how high above, how far they lean back (radians). */
+    static final double SIGIL_BACK = 46.0D, SIGIL_UP = 44.0D, SIGIL_LEAN = 0.35D;
+    /** Their middle (camera-relative) and the two axes across their face: u to the caster's right, v up (leaning back). */
+    private static float sgx, sgy, sgz, sux, suz, svx, svy, svz;
+    private static final float[] SA = new float[3], SB = new float[3];
+
+    private static void sigilPoint(float r, float th, float[] out) {
+        float co = Mth.cos(th) * r, si = Mth.sin(th) * r;
+        out[0] = sgx + sux * co + svx * si; out[1] = sgy + svy * si; out[2] = sgz + suz * co + svz * si;
+    }
+
+    /** A ring of light, radius r, drawn round from angle a0 through sweep (0..1) of a whole turn, in seg pieces a turn. */
+    private static void sigilArc(VertexConsumer add, Matrix4f m, float r, float a0, float sweep, int seg, float w,
+                                 float cr, float cg, float cb, float a) {
+        if (sweep <= 0f || a < 0.005f) return;
+        float step = 6.2832f / seg, end = 6.2832f * Math.min(1f, sweep);
+        for (float t = 0f; t < end; t += step) {
+            sigilPoint(r, a0 + t, SA);
+            sigilPoint(r, a0 + Math.min(end, t + step), SB);
+            GateGiant.ribbon(add, m, SA, SB, w, cr, cg, cb, a);
+        }
+    }
+
+    /**
+     * Giant rings of golden-white light standing in the sky behind and above the caster, facing the way they face: a
+     * sun in the middle, a bright inner ring, a turning ring of runes, a double ring edged with ticks and joined to the
+     * middle by spokes, and a wide faint ring set with stars. Just after the bang each draws itself round from the top
+     * with a comet of light at its head, growing to size, the inner first; they flare when every gate fires at once,
+     * and go out with the Gate.
+     */
+    private static void drawSigil(G g, float age, float wallAge, float alive, Vec3 c, Matrix4f m, VertexConsumer add) {
+        float at = BANG + 4f;
+        if (age < at || alive < 0.01f) return;
+        double cl = Math.cos(SIGIL_LEAN), sl = Math.sin(SIGIL_LEAN);
+        sgx = (float) (g.ox - g.fx * SIGIL_BACK - c.x);
+        sgy = (float) (g.oy + RISE + SIGIL_UP - c.y);
+        sgz = (float) (g.oz - g.fz * SIGIL_BACK - c.z);
+        if (sgx * lx + sgy * ly + sgz * lz < -70f) return;
+        sux = -g.fz; suz = g.fx;
+        svx = (float) (-g.fx * sl); svy = (float) cl; svz = (float) (-g.fz * sl);
+        float fire = age >= ALL_AT_ONCE ? (float) Math.exp(-(age - ALL_AT_ONCE) / 8f) : 0f;
+        float A = alive * (1f + 0.8f * fire) * (0.88f + 0.12f * Mth.sin(wallAge * 0.09f));
+        int seg = q() == 0 ? 64 : 112;
+        float top = 1.5708f;
+
+        // the sun in the middle
+        float sun = Fx.smooth((age - at) / 8f);
+        billboard(add, m, sgx, sgy, sgz, 9f * sun, FLARE_U, GLOW_V, FLARE_U + C128, GLOW_V + C128, 1f, 0.98f, 0.92f, 0.9f * A * sun);
+        billboard(add, m, sgx, sgy, sgz, 30f * sun, GLOW_U, GLOW_V, GLOW_U + C128, GLOW_V + C128, 1f, 0.9f, 0.7f, 0.2f * A * sun);
+
+        for (int i = 0; i < 4; i++) {
+            float u = (age - (at + 5f * i)) / 16f;
+            if (u <= 0f) continue;
+            float sweep = Fx.easeOutCubic(u), grow = 0.55f + 0.45f * Fx.easeOutBack(u);
+            // a flash as each ring closes
+            float done = u - 1f, boost = 1f + 1.2f * (float) Math.exp(-Math.abs(done * 16f) / 5f);
+            float a = A * boost;
+            float a0 = top + (i == 2 ? -wallAge * 0.004f : i == 3 ? wallAge * 0.0025f : 0f);
+            float head = -1f;
+            switch (i) {
+                case 0 -> {
+                    float r = 16f * grow;
+                    sigilArc(add, m, r, a0, sweep, seg, 0.8f, 1f, 0.98f, 0.92f, 0.95f * a);
+                    sigilArc(add, m, r, a0, sweep, seg / 2, 3.2f, 1f, 0.9f, 0.7f, 0.18f * a);
+                    head = r;
+                }
+                case 1 -> {
+                    // the ring of runes (its runes at 94% of the sprite's half-width), and a fine line round it
+                    float r = 27f * grow, hs = r / 0.94f, rot = -wallAge * 0.006f, co = Mth.cos(rot), si = Mth.sin(rot);
+                    float ax = (sux * co + svx * si) * hs, ay = svy * si * hs, az = (suz * co + svz * si) * hs;
+                    float bx = (svx * co - sux * si) * hs, by = svy * co * hs, bz = (svz * co - suz * si) * hs;
+                    quad(add, m, sgx, sgy, sgz, ax, ay, az, bx, by, bz, DIAL_U0, DIAL_V0, DIAL_U1, DIAL_V1, 1f, 0.95f, 0.82f, 0.8f * a * sweep);
+                    sigilArc(add, m, r * 1.07f, a0, sweep, seg, 0.35f, 1f, 0.95f, 0.85f, 0.7f * a);
+                    head = r * 1.07f;
+                }
+                case 2 -> {
+                    float r = 38f * grow;
+                    sigilArc(add, m, r, a0, sweep, seg, 0.4f, 1f, 0.97f, 0.9f, 0.8f * a);
+                    sigilArc(add, m, r + 2.5f * grow, a0, sweep, seg, 0.4f, 1f, 0.97f, 0.9f, 0.8f * a);
+                    // ticks round the outside, spokes to the middle
+                    for (int k = 0; k < 36 && k < 36f * sweep; k++) {
+                        float th = a0 + 6.2832f * k / 36f, len = (k % 3 == 0 ? 3.2f : 1.8f) * grow;
+                        sigilPoint(r + 3.2f * grow, th, SA);
+                        sigilPoint(r + 3.2f * grow + len, th, SB);
+                        GateGiant.ribbon(add, m, SA, SB, 0.3f, 1f, 0.95f, 0.85f, 0.75f * a);
+                    }
+                    for (int k = 0; k < 12 && k < 12f * sweep; k++) {
+                        float th = a0 + 6.2832f * (k + 0.5f) / 12f;
+                        sigilPoint(17f * grow, th, SA);
+                        sigilPoint(r - 1f, th, SB);
+                        GateGiant.ribbon(add, m, SA, SB, 0.3f, 1f, 0.93f, 0.8f, 0.28f * a);
+                    }
+                    head = r;
+                }
+                default -> {
+                    float r = 56f * grow;
+                    sigilArc(add, m, r, a0, sweep, seg, 0.6f, 1f, 0.96f, 0.88f, 0.55f * a);
+                    sigilArc(add, m, r, a0, sweep, seg / 2, 4f, 1f, 0.88f, 0.66f, 0.07f * a);
+                    for (int k = 0; k < 8 && k < 8f * sweep; k++) {
+                        sigilPoint(r, a0 + 6.2832f * k / 8f, SA);
+                        float tw = 0.75f + 0.25f * Mth.sin(wallAge * 0.3f + k * 1.7f);
+                        billboard(add, m, SA[0], SA[1], SA[2], 3.6f * tw, FLARE_U, GLOW_V, FLARE_U + C128, GLOW_V + C128, 1f, 0.98f, 0.92f, 0.85f * a);
+                    }
+                    head = r;
+                }
+            }
+            if (sweep < 0.999f && head > 0f) {
+                // the comet drawing it round
+                sigilPoint(head, a0 + 6.2832f * sweep, SA);
+                billboard(add, m, SA[0], SA[1], SA[2], 4.5f, FLARE_U, GLOW_V, FLARE_U + C128, GLOW_V + C128, 1f, 0.99f, 0.95f, (1f - sweep) * alive);
+                billboard(add, m, SA[0], SA[1], SA[2], 9f, GLOW_U, GLOW_V, GLOW_U + C128, GLOW_V + C128, 1f, 0.9f, 0.7f, 0.3f * (1f - sweep) * alive);
             }
         }
     }
@@ -1602,14 +1751,32 @@ public final class GateClient {
         if (g.wall.length == 0 || age < 88f || age >= SWIRL_FROM) return;
         int n = g.wall.length / 4;
         for (int i = 0; i < n; i++) {
-            // the middle appears first and it spreads outward
-            float k = Fx.smooth((age - (88f + g.wall[i * 4 + 3] * 90f)) / 10f);
-            if (k < 0.02f) continue;
+            // the middle appears first and it spreads outward; each sword comes out of its own small golden ripple,
+            // tip first, white-hot, cooling to gold
+            float u = (age - (88f + g.wall[i * 4 + 3] * 90f)) / 12f;
+            if (u < 0f) continue;
+            float k = Fx.easeOutCubic(u);
             float cx = (float) (g.wall[i * 4] - c.x), cy = (float) (g.wall[i * 4 + 1] + Mth.sin(age * 0.05f + i) * 0.25f - c.y), cz = (float) (g.wall[i * 4 + 2] - c.z);
             if (cx * lx + cy * ly + cz * lz < -4f) continue;
             double dx = tgt.x - g.wall[i * 4], dy = tgt.y - g.wall[i * 4 + 1], dz = tgt.z - g.wall[i * 4 + 2];
             double dl = Math.sqrt(dx * dx + dy * dy + dz * dz) + 1.0E-6D;
-            weapon(blade, add, m, nm, cx, cy, cz, (float) (dx / dl), (float) (dy / dl), (float) (dz / dl), 6.4f * k, (i * 5) & 7, 0.4f * k, 0f);
+            float fx = (float) (dx / dl), fy = (float) (dy / dl), fz = (float) (dz / dl);
+            // the ripple sits where the hilt will be; the blade grows out of it
+            float full = 6.4f, shown = full * (0.2f + 0.8f * k), off = -full * 0.5f + shown * 0.5f;
+            weapon(blade, add, m, nm, cx + fx * off, cy + fy * off, cz + fz * off, fx, fy, fz, shown, (i * 5) & 7,
+                    0.4f + 0.6f * (1f - k), 0f);
+            if (u < 1f) {
+                float hx = cx - fx * full * 0.5f, hy = cy - fy * full * 0.5f, hz = cz - fz * full * 0.5f;
+                // across the blade: a = f x up, b = a x f
+                float ax = -fz, az = fx, al = Mth.sqrt(ax * ax + az * az);
+                if (al < 1.0E-4f) { ax = 1f; az = 0f; } else { ax /= al; az /= al; }
+                float bx = -az * fy, by = az * fx - ax * fz, bz = ax * fy;
+                float rs = 0.8f + 1.8f * k;
+                quad(add, m, hx, hy, hz, ax * rs, 0f, az * rs, bx * rs, by * rs, bz * rs,
+                        RING_U, GLOW_V, RING_U + C128, GLOW_V + C128, 1f, 0.96f, 0.84f, 0.85f * (1f - u));
+                billboard(add, m, cx + fx * (off + shown * 0.5f), cy + fy * (off + shown * 0.5f), cz + fz * (off + shown * 0.5f),
+                        0.5f + 2.2f * (1f - u), FLARE_U, GLOW_V, FLARE_U + C128, GLOW_V + C128, 1f, 0.99f, 0.95f, 1f - u);
+            }
         }
     }
 
@@ -1642,7 +1809,9 @@ public final class GateClient {
                 tx += ex / el; ty += ey / el; tz += ez / el;
                 float tl = Mth.sqrt(tx * tx + ty * ty + tz * tz) + 1.0E-4f;
                 tx /= tl; ty /= tl; tz /= tl;
-                weapon(blade, add, m, nm, px, py, pz, tx, ty, tz, len, (j + i + variantShift) & 7, (j & 3) == 0 ? 0.35f * k : 0f, 0f);
+                // white-hot while the rings form, cooling to gold
+                weapon(blade, add, m, nm, px, py, pz, tx, ty, tz, len, (j + i + variantShift) & 7,
+                        Math.max((j & 3) == 0 ? 0.35f * k : 0f, 0.8f * (1f - grow) * out), 0f);
             }
         }
         // two rings of light turning round the caster's feet
@@ -1679,7 +1848,7 @@ public final class GateClient {
                 double ox = HP[0] - cx, oz = HP[2] - cz, ol = Math.sqrt(ox * ox + oz * oz) + 1.0E-6D;
                 double back = -(ox * g.fx + oz * g.fz) / ol; // 1 behind, -1 in front
                 float front = BANG + 40f * (float) (Math.acos(Mth.clamp(back, -1.0D, 1.0D)) / Math.PI);
-                float k = Fx.smooth((age - front) / 6f) * out;
+                float born = Fx.smooth((age - front) / 6f), k = born * out;
                 if (k < 0.03f) continue;
                 // pulled in a little at first, out to full size
                 float sc = 0.85f + 0.15f * grow;
@@ -1690,7 +1859,12 @@ public final class GateClient {
                 float ex = gx - px, ey = gy - py, ez = gz - pz, el = Mth.sqrt(ex * ex + ey * ey + ez * ez) + 1.0E-4f;
                 tx += ex / el; ty += ey / el; tz += ez / el;
                 float tl = Mth.sqrt(tx * tx + ty * ty + tz * tz) + 1.0E-4f;
-                weapon(blade, add, m, nm, px, py, pz, tx / tl, ty / tl, tz / tl, len, (i + j) & 7, (j & 3) == 0 ? 0.3f * k : 0f, 0f);
+                // white-hot as it appears, with a spark of light, cooling to gold
+                float hot = 1f - born;
+                weapon(blade, add, m, nm, px, py, pz, tx / tl, ty / tl, tz / tl, len, (i + j) & 7,
+                        Math.max((j & 3) == 0 ? 0.3f * k : 0f, 0.9f * hot * out), 0f);
+                if (hot > 0.04f) billboard(add, m, px, py, pz, 0.4f + g.haloLen[i] * 0.7f * hot, FLARE_U, GLOW_V, FLARE_U + C128, GLOW_V + C128,
+                        1f, 0.99f, 0.95f, hot * out);
             }
         }
     }
