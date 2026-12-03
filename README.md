@@ -89,10 +89,32 @@ Also (with or without DH): changing dimension in singleplayer no longer pauses t
 - The freeze only touches dimensions with players in them, and only gives gravity back to what it took it from.
 - The quasars are cheaper to draw (far less overdraw), and the JayRSky sky no longer rebuilds when the frame rate dips.
 
+## Alt abilities (ported from God Wand)
+Alt casts the Gate of Babylon by default. To bind it to another ability: **Esc > Options > TheTrueOneAbove > Config > Alt ability**. Click for the next one, Shift-click for the one before (or set `altAbility` in `trueoneabove-client.toml`). Like the Gate, they all need at least one piece of Atlas armor on.
+
+These are the God Wand mod's skills, rebuilt for Forge 1.20.1 from its MIT-licensed code (see THIRD_PARTY_NOTICES.md). Its sounds and art are not used: they play vanilla sounds and are drawn in this mod's own style. Phones get smaller radii and fewer pieces.
+
+- **Spatial Path**: hold Alt to toggle. The terrain parts round you as you walk; attacks and arrows can't touch you.
+- **Stone Cannon**: hold Alt to charge a boulder (it grows in stages), let go to fire it.
+- **Singularity**: hold Alt, let go: a violet star tears up the ground round it and holds it in orbit. Tap Alt to slam it shut.
+- **Earth Drill**: hold Alt through four stages, let go: the ground where you look climbs into the sky, twists into a red-hot drill and drives a pit straight down (at stage four: radius 23, 54 deep).
+- **Supernova**: hold Alt 7 s, let go: a black star rises over your target, peels the ground up into its disk, drags everything in (small mobs die at its core) and detonates: 80-460 damage within 96 blocks and a crater of radius 72, 31 deep (radius 40, 17 deep on phones). 30 s cooldown.
+- **I am Atomic**: hold Alt 19 s (rooted and untouchable while circuits and walls of light gather round you), let go: a column of light 98 blocks in radius (56 on phones) burns out everything inside it, pressure rings roll out past it and the ground sinks 16 blocks (12 on phones). 60 s cooldown.
+- **Fuga**: hold Alt 10 s (rooted and untouchable) while a flame arrow forms, let go to loose it (up to 160 blocks): a fireball swells where it strikes, spires of rock heave up, a column of fire bursts out (radius 48, 32 on phones), a ring of fire rolls outward and a deep crater is left. 60 s cooldown.
+- **Silent Gate**: tap Alt: magic circles write themselves across the sky while a vast gate comes down ahead of you and opens (24 s, rooted, untouchable). Tap Alt again, or wait: every circle lances beams into each hostile mob within 160 blocks (80 damage a beam, a heavy beam for the biggest). 60 s cooldown.
+- **Purple**: hold Alt and **Blue** forms 8 blocks ahead, following your aim. It drags mobs into its core (20 damage every quarter second) and tears up the ground round it, and it's ready after 8 s (or after 50 damage or 3 kills). Let go and it stays where it is (8 s; 4 s if it wasn't ready). Then hold Alt again for **Red** (full after 2.5 s) and let go to fire it.
+  - Red into Blue makes **Hollow Purple**. If Blue was ready and Red full, it's the whole thing: Blue and Red rise and circle 16 blocks up and merge, and 15 s after Red hits, a sphere of the world (radius 40, 24 on phones) is erased, with 9999 damage within 60 blocks. You're rooted and untouchable through it. 60 s cooldown.
+  - Otherwise you get a smaller purple (radius 6-13, up to 2000 damage). 20 s cooldown.
+  - Red that misses explodes where it hits (up to 500 damage).
+  - Keep holding Red past 5 s and Blue folds back into your hand; let go and a **purple shot** bores 90 blocks straight through everything. 30 s cooldown.
+- **Block Dominion**: hold Alt and the ground within 7 blocks tears loose, block by block (up to 48; 32 on phones), and circles you. Let go and they fire, two at a time, at whatever you look at (locking on to a mob near your crosshair). Each bursts for 45 damage within 2.5 blocks and leaves a small pit. 4 s cooldown.
+
+Not ported: God Wand's camera cinematics for Atomic, Fuga and Purple, and most of Block Dominion (wings, the sky pillar, cages, the meteor dive, the earthen surge). Silent Gate's layout is simplified and it only fires on hostile mobs. Supernova's crater is radius 72, 31 deep, instead of God Wand's 120 and 52.
+
 ## The Gate of Babylon
 **Once only:** without Flatlas armor the Gate opens a single time per player (kept through death). Wearing any piece of Flatlas armor, it opens as often as you like. Operators can give the one use back with `/trueoneabove gatereset [player]`.
 
-**Hold Alt for half a second while wearing any Atlas armor** (a tap does nothing; Alt is only the Gate, the mod menu is in Options). For 30 seconds:
+**Hold Alt for half a second while wearing any Atlas armor**, with the Gate chosen as the Alt ability (the default; a tap does nothing, the mod menu is in Options). For 30 seconds:
 - You rise into the sky on a pillar of light. The first golden gate ripples open behind your head, then hundreds more bloom across the sky in waves.
 - Weapons (longswords, spears, sabres, great axes, halberds, golden swords, wavy daggers, tridents) slide out of the gates and pour onto your opponent in an endless barrage: every hit a flash, a ring of light, sparks and dust, and the ground slowly bristles with blades that glow and then dissolve into motes of light. Near the end every gate fires at once, then a colossal gate opens over your opponent and one sword the size of a tower comes down.
 - **The opponent:** whatever just hurt you; otherwise whatever you were looking at; otherwise the nearest monster or player within 48 blocks. The barrage goes through armor and shields and builds up to ~40-80 damage a second; the colossal sword does 400 (100 to everything around it).
