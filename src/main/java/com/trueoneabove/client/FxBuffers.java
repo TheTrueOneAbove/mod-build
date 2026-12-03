@@ -24,7 +24,7 @@ public final class FxBuffers {
         if (source == null) {
             Map<RenderType, BufferBuilder> fixed = new LinkedHashMap<>();
             for (RenderType t : new RenderType[]{FxRenderTypes.CORE, FxRenderTypes.VOID, FxRenderTypes.GATE_BLADE,
-                    FxRenderTypes.GATE_SMOKE, FxRenderTypes.GLOW, FxRenderTypes.GATE_ADD}) {
+                    FxRenderTypes.GATE_SMOKE, FxRenderTypes.GLOW, FxRenderTypes.GATE_ADD, FxRenderTypes.BLACKHOLE}) {
                 fixed.put(t, new BufferBuilder(t.bufferSize()));
             }
             source = MultiBufferSource.immediateWithBuffers(fixed, new BufferBuilder(2048));

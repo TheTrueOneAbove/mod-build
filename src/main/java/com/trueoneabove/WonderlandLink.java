@@ -72,6 +72,8 @@ public final class WonderlandLink {
     /** Called at the end of every server tick. */
     public static void tick() {
         if (PENDING.isEmpty()) return;
+        // a server that's already behind doesn't get ten times the mobs
+        if (Load.stressed()) { PENDING.clear(); return; }
         List<Pending> todo = new ArrayList<>(PENDING);
         PENDING.clear();
         for (Pending p : todo) {

@@ -159,31 +159,16 @@ public final class ClientHooks {
     public static void onRealityBreak(double x, double y, double z, UUID puncher, int size, float scale) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null || mc.player == null) return;
-        boolean lesser = size == 1, giant = size == 2;
-        ClientState.Hole hole = ClientState.addHole(x, y, z, puncher, size, scale);
-        if (giant) {
-            // the cut that made it arrived just before: lay the hole's disc in the same plane
-            for (int i = ClientState.CUTS.size() - 1; i >= 0; i--) {
-                ClientState.Cut ct = ClientState.CUTS.get(i);
-                if (puncher.equals(ct.owner)) {
-                    hole.cutAxes = new float[]{ct.fx, ct.fy, ct.fz, ct.ax, ct.ay, ct.az};
-                    break;
-                }
-            }
-        }
+        boolean lesser = size == 1;
+        ClientState.addHole(x, y, z, puncher, size, scale);
 
         double dist = mc.player.position().distanceTo(new Vec3(x, y, z));
-        if (giant) {
-            // the slash's black hole: a low rumble you feel, no flash or impact frame
-            ClientState.addShake(0.8f * Mth.clamp(1f - (float) (dist / 96.0), 0f, 1f));
-        } else {
-            float near = Mth.clamp(1f - (float) (dist / 48.0), 0f, 1f) * (lesser ? 0.55f : 1f);
-            ClientState.addShake(1.5f * near);
-            ClientState.fovKick += 22f * near;
-            ClientState.flash(1.0f * near, 1f, 1f, 1f);
-            if (dist < 32) {
-                ClientState.impactStart = ClientState.tick;
-            }
+        float near = Mth.clamp(1f - (float) (dist / 48.0), 0f, 1f) * (lesser ? 0.55f : 1f);
+        ClientState.addShake(1.5f * near);
+        ClientState.fovKick += 22f * near;
+        ClientState.flash(1.0f * near, 1f, 1f, 1f);
+        if (dist < 32) {
+            ClientState.impactStart = ClientState.tick;
         }
 
         double density = TOAConfig.PARTICLES.get() * ClientState.particleScale();

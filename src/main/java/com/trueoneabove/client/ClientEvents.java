@@ -392,7 +392,7 @@ public class ClientEvents {
                 int age = ClientState.tick - h.start;
                 if (age > h.life + 2) { hi.remove(); continue; }
                 if (age < h.life - 14 && density > 0) {
-                    int n = (age & 1) == 0 ? (int) Math.round((h.lesser ? 2 : h.giant ? 7 : 4) * density) : 0;
+                    int n = (age & 1) == 0 ? (int) Math.round((h.lesser ? 2 : 4) * density) : 0;
                     for (int i = 0; i < n; i++) {
                         double ax = mc.level.random.nextGaussian(), ay = mc.level.random.nextGaussian(), az = mc.level.random.nextGaussian();
                         double len = Math.sqrt(ax * ax + ay * ay + az * az) + 1e-6;
