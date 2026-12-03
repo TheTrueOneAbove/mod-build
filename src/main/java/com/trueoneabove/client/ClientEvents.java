@@ -109,6 +109,11 @@ public class ClientEvents {
     @Mod.EventBusSubscriber(modid = TrueOneAboveMod.MODID, value = Dist.CLIENT, bus = Mod.EventBusSubscriber.Bus.MOD)
     public static class ModBusEvents {
         @SubscribeEvent
+        public static void clientSetup(net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent event) {
+            GateModel.warm();
+        }
+
+        @SubscribeEvent
         public static void registerKeys(RegisterKeyMappingsEvent event) {
             event.register(PUNCH_KEY);
             event.register(MENU_KEY);
