@@ -31,3 +31,8 @@ re-encoded to Ogg Vorbis. It is not covered by this project's licence; all right
 included at the request of the mod's author for the Gate's soundtrack. To leave it out, delete the file (and the
 `gate_music` entry in `assets/trueoneabove/sounds.json`), or turn the music off with `music = false` in
 trueoneabove-client.toml.
+
+## tools/assets/giant_sword.glb
+An AI-generated sword mesh (text prompt, geometry only) made with Tripo through a Higgsfield account. It is not used by the
+mod unless `tools/tripo_out.py` is run on it and its output is copied into `GateGiantData` / `GateGiantLiteData`. If you
+ship it, check the terms that apply to the generating service's plan (free plans can require attribution).
