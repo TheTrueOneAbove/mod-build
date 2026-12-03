@@ -574,7 +574,7 @@ public final class Packets {
     public static class RealityBreak {
         public final double x, y, z;
         public final UUID puncher;
-        /** 0 = TheTrueOneAbove's rift, 1 = lesser rift, 2 = giant black hole left by a universe cut. */
+        /** 0 = TheTrueOneAbove's rift, 1 = lesser rift. */
         public final int size;
         /** Visual scale (1 = TheTrueOneAbove's rift). */
         public final float scale;

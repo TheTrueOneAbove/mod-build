@@ -296,6 +296,7 @@ public class ServerEvents {
         Armor.reset();
         UniverseCut.reset();
         WonderlandLink.reset();
+        Load.reset();
         Below.reset();
         Gate.reset();
         Crater.reset();
@@ -401,7 +402,7 @@ public class ServerEvents {
         t = System.nanoTime(); WonderlandLink.tick(); perf.add(Perf.S_SPAWNS, t);
         t = System.nanoTime(); Gate.tick(server); perf.add(Perf.S_GATE, t);
         t = System.nanoTime(); Crater.tick(); perf.add(Perf.S_CRATER, t);
-        if (server.getTickCount() % 20 == 0) WonderlandOptimizer.refresh();
+        if (server.getTickCount() % 20 == 0) { Load.refresh(server); WonderlandOptimizer.refresh(); }
         t = System.nanoTime(); Monolith.tick(server); perf.add(Perf.S_MONOLITH, t);
         smokeTick(server);
         t = System.nanoTime(); Domain.tick(); perf.add(Perf.S_DOMAIN, t);

@@ -12,6 +12,7 @@ public final class TOAServerConfig {
     public static final ForgeConfigSpec.BooleanValue GATE_RIFT;
     public static final ForgeConfigSpec.IntValue GATE_WAIT;
     public static final ForgeConfigSpec.ConfigValue<String> CRATER_SYNC;
+    public static final ForgeConfigSpec.BooleanValue ADAPTIVE_LOAD;
 
     static {
         ForgeConfigSpec.Builder b = new ForgeConfigSpec.Builder();
@@ -39,6 +40,10 @@ public final class TOAServerConfig {
                         "while they apply. 'chunks': whole chunks are re-sent (the old way: faster to apply, but it rewrites a chunk the",
                         "client already has while those threads read it, which they log as 'Missing Palette entry' errors).")
                 .define("craterSync", "sections");
+        ADAPTIVE_LOAD = b.comment("When the server is falling behind (average tick close to 50 ms), the mod's bulk work gives way: the",
+                        "Wonderland spawn multiplier pauses, craters and cuts shrink their per-tick block budget, and far-away",
+                        "Wonderland mobs are put to sleep from closer in. It lets go again once the server has caught up.")
+                .define("adaptiveLoad", true);
         SPEC = b.build();
     }
 

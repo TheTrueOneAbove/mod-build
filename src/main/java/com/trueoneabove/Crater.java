@@ -318,7 +318,7 @@ public final class Crater {
         if (++resendClock % RESEND == 0 || JOBS.isEmpty()) flushChunks();
         if (JOBS.isEmpty()) { relightTail(); return; }
         long t0 = System.nanoTime();
-        int budget = BUDGET;
+        int budget = Load.budget(BUDGET);
         Iterator<Job> it = JOBS.iterator();
         while (it.hasNext()) {
             Job j = it.next();

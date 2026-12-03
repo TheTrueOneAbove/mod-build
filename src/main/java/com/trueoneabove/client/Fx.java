@@ -526,124 +526,30 @@ public final class Fx {
 
     private static final float[] Q_HOT = {1.00f, 0.97f, 0.90f}, Q_YEL = {1.00f, 0.80f, 0.42f}, Q_ORA = {1.00f, 0.47f, 0.13f},
             Q_RED = {0.60f, 0.09f, 0.04f}, Q_JET = {0.50f, 0.72f, 1.00f}, Q_JETC = {0.86f, 0.94f, 1.00f};
-    private static final float[] QC0 = new float[3], QC1 = new float[3];
+    private static final float[] BLACK = {0f, 0f, 0f};
 
-    /** Disc colour by radius (u: 0 inner edge .. 1 outer): white-hot, yellow, orange, deep red; then Doppler-shifted. */
-    private static void discColor(float u, float dop, float[] out) {
-        float[] a, b;
-        float t;
-        if (u < 0.22f) { a = Q_HOT; b = Q_YEL; t = u / 0.22f; }
-        else if (u < 0.58f) { a = Q_YEL; b = Q_ORA; t = (u - 0.22f) / 0.36f; }
-        else { a = Q_ORA; b = Q_RED; t = (u - 0.58f) / 0.42f; }
-        for (int i = 0; i < 3; i++) out[i] = a[i] + (b[i] - a[i]) * t;
-        // the side swinging towards you is brighter and whiter, the side swinging away dimmer and redder
-        if (dop > 0f) { for (int i = 0; i < 3; i++) out[i] += (1f - out[i]) * 0.55f * dop; }
-        else { out[1] *= 1f + 0.55f * dop; out[2] *= 1f + 0.85f * dop; }
+    private static final float[] BH_AXIS = {-0.309f, 0.4465f, 0.8397f};
+
+    /** One sprite-sheet frame as a camera-facing quad: right/up are the image's axes (unit), half its half-size. */
+    private static void sprite(VertexConsumer vc, Matrix4f m, float cx, float cy, float cz,
+                               float ax, float ay, float az, float bx, float by, float bz, float half,
+                               int frame, float a) {
+        float cols = BlackHoleSprites.COLS, rows = BlackHoleSprites.ROWS, e = 0.75f / (cols * BlackHoleSprites.FRAME);
+        float u0 = (frame % BlackHoleSprites.COLS) / cols + e, u1 = (frame % BlackHoleSprites.COLS + 1) / cols - e;
+        float v0 = (frame / BlackHoleSprites.COLS) / rows + e, v1 = (frame / BlackHoleSprites.COLS + 1) / rows - e;
+        float px = ax * half, py = ay * half, pz = az * half, qx = bx * half, qy = by * half, qz = bz * half;
+        vc.vertex(m, cx - px - qx, cy - py - qy, cz - pz - qz).color(1f, 1f, 1f, a).uv(u0, v1).endVertex();
+        vc.vertex(m, cx + px - qx, cy + py - qy, cz + pz - qz).color(1f, 1f, 1f, a).uv(u1, v1).endVertex();
+        vc.vertex(m, cx + px + qx, cy + py + qy, cz + pz + qz).color(1f, 1f, 1f, a).uv(u1, v0).endVertex();
+        vc.vertex(m, cx - px + qx, cy - py + qy, cz - pz + qz).color(1f, 1f, 1f, a).uv(u0, v0).endVertex();
     }
 
     /**
-     * The disc's far side as gravity bends it round the hole: a ring hugging the horizon, swelling into arcs over the
-     * top and under the bottom as the disc turns edge-on, its colour running from white-hot inside to orange out,
-     * Doppler-brightened on the side whose matter is coming at you.
-     */
-    private static void lensArcs(VertexConsumer add, Matrix4f m, float R, float fade,
-                                 float bxx, float bxy, float bxz, float byx, float byy, float byz,
-                                 float bzx, float bzy, float bzz, float age) {
-        // the disc's normal, seen in the camera's plane
-        float nr = byx * rx + byy * ry + byz * rz, nu = byx * ux + byy * uy + byz * uz;
-        float nl = Mth.sqrt(nr * nr + nu * nu);
-        float edge = clamp01(1f - Math.abs(byx * lx + byy * ly + byz * lz));
-        if (nl > 1.0E-3f) { nr /= nl; nu /= nl; } else { nr = 0f; nu = 1f; edge = 0f; }
-        int n = seg(72);
-        float prevX = 0f, prevY = 0f, prevZ = 0f, pw = 0f, pdop = 0f;
-        for (int i = 0; i <= n; i++) {
-            float th = i * Mth.TWO_PI / n;
-            float co = Mth.cos(th), si = Mth.sin(th);
-            float dx = rx * co + ux * si, dy = ry * co + uy * si, dz = rz * co + uz * si;
-            float over = Math.abs(co * nr + si * nu);
-            float w = 0.35f + 0.65f * (edge * over * over + (1f - edge) * 0.55f);
-            w *= 0.9f + 0.1f * Mth.sin(th * 6f + age * 0.08f);
-            // Doppler from the disc point this way lies: its orbit's velocity against your line of sight
-            float pc = dx * bxx + dy * bxy + dz * bxz, ps = dx * bzx + dy * bzy + dz * bzz;
-            float pl = Mth.sqrt(pc * pc + ps * ps) + 1.0E-5f;
-            pc /= pl; ps /= pl;
-            float tvx = -bxx * ps + bzx * pc, tvy = -bxy * ps + bzy * pc, tvz = -bxz * ps + bzz * pc;
-            float dop = Mth.clamp(-(tvx * lx + tvy * ly + tvz * lz) * 0.9f, -0.85f, 0.85f);
-            if (i > 0) {
-                float ri = R * 1.03f;
-                float roP = R * (1.35f + 0.75f * pw), roC = R * (1.35f + 0.75f * w);
-                discColor(0.05f, pdop, QC0); discColor(0.55f, pdop, QC1);
-                float bp = 1f + 0.5f * Math.max(0f, pdop), bc = 1f + 0.5f * Math.max(0f, dop);
-                set(0, prevX * ri, prevY * ri, prevZ * ri, QC0, Math.min(1f, 0.95f * pw * bp * fade));
-                set(1, prevX * roP, prevY * roP, prevZ * roP, QC1, 0f);
-                discColor(0.55f, dop, QC1);
-                set(2, dx * roC, dy * roC, dz * roC, QC1, 0f);
-                discColor(0.05f, dop, QC0);
-                set(3, dx * ri, dy * ri, dz * ri, QC0, Math.min(1f, 0.95f * w * bc * fade));
-                flushPC(add, m);
-            }
-            prevX = dx; prevY = dy; prevZ = dz; pw = w; pdop = dop;
-        }
-    }
-
-    /** Thin streams of matter wound from the disc's rim down onto the horizon, turning with the disc. */
-    private static void infall(VertexConsumer add, Matrix4f m, float R, float rin, float rout, float fade,
-                               float bxx, float bxy, float bxz, float bzx, float bzy, float bzz, float age, int streams) {
-        int steps = 18;
-        float r1 = R * 1.02f;
-        for (int k = 0; k < streams; k++) {
-            float phase = k * Mth.TWO_PI / streams + hash(k * 31 + 7) * 0.8f;
-            float px = 0f, py = 0f, pz = 0f, pa = 0f, pu = 0f;
-            for (int i = 0; i <= steps; i++) {
-                float t = i / (float) steps;
-                float r = rout * 0.92f * (float) Math.pow(r1 / (rout * 0.92f), t);
-                // inner matter turns faster (Kepler), so each stream winds as it falls
-                float ang = phase + t * Mth.PI * 2.6f + age * 0.5f / (float) Math.pow(r / Math.max(0.05f, R), 1.5);
-                float co = Mth.cos(ang), si = Mth.sin(ang);
-                float x = (bxx * co + bzx * si) * r, y = (bxy * co + bzy * si) * r, z = (bxz * co + bzz * si) * r;
-                float u = clamp01((r - rin) / Math.max(1.0E-3f, rout - rin));
-                float a = Mth.sin(t * Mth.PI) * 0.55f * fade;
-                if (i > 0) {
-                    discColor(pu, 0f, QC0); discColor(u, 0f, QC1);
-                    ribbon(add, m, px, py, pz, x, y, z, R * 0.05f, R * 0.035f, QC0, pa, QC1, a);
-                }
-                px = x; py = y; pz = z; pa = a; pu = u;
-            }
-        }
-    }
-
-    /** Two strands twisting round a jet (side sd), the helix widening as the beam goes out. */
-    private static void helix(VertexConsumer add, Matrix4f m, float R, float jr0, float jl, int sd,
-                              float byx, float byy, float byz, float bxx, float bxy, float bxz,
-                              float bzx, float bzy, float bzz, float age, float fade, int steps) {
-        // at least eight points a turn, or it reads as a zig-zag
-        float turns = Math.min(Math.max(2f, jl / (R * 5f)), steps / 8f);
-        for (int strand = 0; strand < 2; strand++) {
-            float px = 0f, py = 0f, pz = 0f, pa = 0f;
-            for (int i = 0; i <= steps; i++) {
-                float t = i / (float) steps;
-                float along = jr0 + jl * t;
-                float rad = R * (0.3f + 0.9f * t);
-                float ang = t * turns * Mth.TWO_PI * sd - age * 0.35f + strand * Mth.PI;
-                float co = Mth.cos(ang), si = Mth.sin(ang);
-                float x = byx * sd * along + (bxx * co + bzx * si) * rad;
-                float y = byy * sd * along + (bxy * co + bzy * si) * rad;
-                float z = byz * sd * along + (bxz * co + bzz * si) * rad;
-                float a = (1f - t) * 0.6f * fade;
-                if (i > 0) ribbon(add, m, px, py, pz, x, y, z, R * 0.07f, R * 0.07f, Q_JETC, pa, Q_JET, a);
-                px = x; py = y; pz = z; pa = a;
-            }
-        }
-    }
-
-    /**
-     * A rift / black hole drawn as a quasar: a black event horizon; a thin white photon ring; a warm halo hugging the
-     * horizon (the far side of the disc, bent round the hole); a flat accretion disc running from white-hot at its
-     * inner edge to deep red at its rim, with orbiting streaks (inner ones faster) and Doppler beaming (the side
-     * coming at you brighter and whiter) and wound into spiral arms; streams of matter spiralling in; the disc's far
-     * side bent over the top and under the bottom of the hole; and two narrow blue-white jets out of the poles,
-     * strands twisting round them and knots racing along them. Built to keep overdraw low: few layers, nothing much
-     * wider than the disc.
+     * A rift / black hole. The look is a ray-traced Schwarzschild black hole (see {@link BlackHoleSprites}): a black
+     * shadow, a thin photon ring hugging it, and an accretion disc whose far side is bent over the top and under the
+     * bottom of the hole, the side coming at you brighter and whiter. It is pre-rendered for a spread of viewing angles
+     * and disc turns, so drawing it costs a few quads: an opaque black disc for the shadow, the sprite (blended between
+     * the two nearest viewing angles and the two nearest turns) added on top, and two thin jets out of the poles.
      */
     public static void drawHole(PoseStack ps, MultiBufferSource.BufferSource buf, Camera cam,
                                 ClientState.Hole h, float age, Vec3 puncher) {
@@ -660,7 +566,7 @@ public final class Fx {
         if (behind(hx, hy, hz, Math.min(700f, 100f * h.scale))) return;
         int ql = qi();
 
-        final float rmax = 2.4f;
+        final float rmax = 2.6f;
         float appear = spring(age / 14f);
         // the hole inhales (swells a touch) and then snaps shut
         float collapse = easeInBack((age - 86f) / 14f);
@@ -671,130 +577,80 @@ public final class Fx {
 
         VertexConsumer core = buf.getBuffer(FxRenderTypes.CORE);
         VertexConsumer add = buf.getBuffer(FxRenderTypes.GLOW);
+        VertexConsumer tex = buf.getBuffer(FxRenderTypes.BLACKHOLE);
         ps.pushPose();
         ps.translate(hx, hy, hz);
         float sc = h.scale;
         if (sc != 1f) ps.scale(sc, sc, sc);
         Matrix4f m = ps.last().pose();
+        float dl = (float) Math.sqrt(dist2) / sc;                 // camera distance, in the hole's own units
 
-        // disc plane (X, Z) and spin axis (Y), in world directions
-        float bxx, bxy, bxz, byx, byy, byz, bzx, bzy, bzz;
-        if (h.cutAxes != null) {
-            float[] k = h.cutAxes;
-            bxx = k[0]; bxy = k[1]; bxz = k[2]; bzx = k[3]; bzy = k[4]; bzz = k[5];
-            byx = k[1] * k[5] - k[2] * k[4]; byy = k[2] * k[3] - k[0] * k[5]; byz = k[0] * k[4] - k[1] * k[3];
-            float n = Mth.sqrt(byx * byx + byy * byy + byz * byz) + 1e-6f;
-            byx /= n; byy /= n; byz /= n;
-        } else {
-            // a fixed, slightly tilted disc: Rx(62) * Rz(18)
-            bxx = 0.951f; bxy = 0.1451f; bxz = 0.2728f;
-            byx = -0.309f; byy = 0.4465f; byz = 0.8397f;
-            bzx = 0f; bzy = -0.8829f; bzz = 0.4695f;
-        }
-
-        // 1. the event horizon (not while the camera is inside it: someone being pulled in would see only black)
-        float horizon = R * sc * 1.08f;
-        if (R > 0.02f && dist2 > horizon * horizon) sphere(core, m, 0f, 0f, 0f, R, 0f, 0f, 0f, 1f);
+        // the disc's spin axis (a fixed, tilted one), turned to point at the viewer: then the inclination is 0..90
+        float ax = BH_AXIS[0], ay = BH_AXIS[1], az = BH_AXIS[2];
+        float cosI = -(ax * lx + ay * ly + az * lz);
+        if (cosI < 0f) { ax = -ax; ay = -ay; az = -az; cosI = -cosI; }
 
         if (R > 0.05f) {
-            // 2. soft warm bloom, pushed behind the hole
-            if (ql > 0) ringAxes(add, m, lx * R * 0.6f, ly * R * 0.6f, lz * R * 0.6f, rx, ry, rz, ux, uy, uz,
-                    R * 1.05f, R * 4.0f, seg(40), 0f, Q_ORA, 0.26f * fade * intro, Q_RED, 0f);
-            // 3. the far side of the disc, lensed round the horizon: bright arcs over the top and under the bottom
-            //    (strongest when you see the disc edge-on), the side coming at you brighter
-            lensArcs(add, m, R, fade, bxx, bxy, bxz, byx, byy, byz, bzx, bzy, bzz, age);
-            // 4. photon ring: a thin white circle, and a fainter second image just inside the first arcs
-            ringAxes(add, m, rx, ry, rz, ux, uy, uz, R * 0.99f, R * 1.05f, seg(72), 0f, WHITE, fade, WHITE, 0.6f * fade);
-            if (ql == 2) ringAxes(add, m, rx, ry, rz, ux, uy, uz, R * 1.1f, R * 1.13f, seg(72), 0f, Q_HOT, 0.45f * fade, Q_HOT, 0.2f * fade);
+            // 1. the shadow: an opaque black disc facing the camera (not while the camera is inside it)
+            if (dl > R * 1.08f) ringAxes(core, m, rx, ry, rz, ux, uy, uz, 0f, R, seg(48), 0f, BLACK, 1f, BLACK, 1f);
 
-            // 5. the accretion disc
-            int nseg = seg(ql == 2 ? 80 : 64), bands = ql == 0 ? 3 : (ql == 1 ? 5 : 8);
-            float rin = R * 1.3f, rout = R * 4.3f;
-            for (int bnd = 0; bnd < bands; bnd++) {
-                float u0 = bnd / (float) bands, u1 = (bnd + 1) / (float) bands;
-                float r0 = rin + (rout - rin) * u0, r1 = rin + (rout - rin) * u1;
-                float mid = (r0 + r1) * 0.5f / Math.max(0.05f, R);
-                // Kepler: inner rings turn faster
-                float omega = 0.6f / (float) Math.pow(mid, 1.5);
-                float lr = (float) Math.log(mid);
-                float bright = (0.78f + 0.22f * Mth.sin(bnd * 2.3f + age * 0.04f)) * fade;
-                float a0 = bright * (float) Math.pow(1f - u0, 0.7f), a1 = bright * (float) Math.pow(1f - u1, 0.7f);
-                float pc = 1f, ps0 = 0f, pdop = 0f, pstr = 0f;
-                for (int i = 0; i <= nseg; i++) {
-                    float th = i * Mth.TWO_PI / nseg;
-                    float co = Mth.cos(th), si = Mth.sin(th);
-                    // orbital velocity direction at this point, against the view direction: Doppler beaming
-                    float tvx = -bxx * si + bzx * co, tvy = -bxy * si + bzy * co, tvz = -bxz * si + bzz * co;
-                    float dop = Mth.clamp(-(tvx * lx + tvy * ly + tvz * lz) * 0.9f, -0.85f, 0.85f);
-                    // spiral arms wound by the shear (the phase runs with log radius), and finer turbulence
-                    float streak = 0.74f + 0.16f * Mth.sin(th * 3f - lr * 7f - age * omega + bnd * 0.4f)
-                            + 0.1f * Mth.sin(th * 11f + lr * 13f - age * omega * 1.7f + bnd * 2.1f);
-                    if (i > 0) {
-                        float dx0 = bxx * pc + bzx * ps0, dy0 = bxy * pc + bzy * ps0, dz0 = bxz * pc + bzz * ps0;
-                        float dx1 = bxx * co + bzx * si, dy1 = bxy * co + bzy * si, dz1 = bxz * co + bzz * si;
-                        discColor(u0, pdop, QC0); discColor(u1, pdop, QC1);
-                        float bp = 1f + 0.6f * Math.max(0f, pdop), b1 = 1f + 0.6f * Math.max(0f, dop);
-                        set(0, dx0 * r0, dy0 * r0, dz0 * r0, QC0, Math.min(1f, a0 * pstr * bp));
-                        set(1, dx0 * r1, dy0 * r1, dz0 * r1, QC1, Math.min(1f, a1 * pstr * bp));
-                        discColor(u1, dop, QC1);
-                        set(2, dx1 * r1, dy1 * r1, dz1 * r1, QC1, Math.min(1f, a1 * streak * b1));
-                        discColor(u0, dop, QC0);
-                        set(3, dx1 * r0, dy1 * r0, dz1 * r0, QC0, Math.min(1f, a0 * streak * b1));
-                        flushPC(add, m);
+            // 2. the lensed disc: which way is up in the picture is the axis as seen from here
+            float nr = ax * rx + ay * ry + az * rz, nu = ax * ux + ay * uy + az * uz, nl = Mth.sqrt(nr * nr + nu * nu);
+            if (nl > 1.0E-3f) { nr /= nl; nu /= nl; } else { nr = 0f; nu = 1f; }
+            float upx = rx * nr + ux * nu, upy = ry * nr + uy * nu, upz = rz * nr + uz * nu;      // image up
+            float sx = rx * nu - ux * nr, sy = ry * nu - uy * nr, sz = rz * nu - uz * nr;         // image right
+            float near = smooth((dl - R * 1.2f) / (R * 3f));
+            float alpha = fade * intro * near * 1.1f;
+            if (alpha > 0.01f) {
+                float deg = (float) Math.toDegrees(Math.acos(Math.min(1f, cosI)));
+                float[] in = BlackHoleSprites.INCL;
+                int i0 = 0, i1 = 0;
+                float wi = 0f;
+                if (deg >= in[in.length - 1]) { i0 = i1 = in.length - 1; }
+                else if (deg > in[0]) {
+                    while (in[i0 + 1] < deg) i0++;
+                    i1 = i0 + 1;
+                    wi = (deg - in[i0]) / (in[i1] - in[i0]);
+                }
+                float f = (age / 40f) % 1f * BlackHoleSprites.PHASES;
+                int p0 = (int) f % BlackHoleSprites.PHASES, p1 = (p0 + 1) % BlackHoleSprites.PHASES;
+                float wp = f - (float) Math.floor(f);
+                // nudge the picture towards the camera so the shadow's black disc never hides it; shrink it to match
+                float push = Math.min(R * 0.5f, dl * 0.3f), k = (dl - push) / dl;
+                float half = R * BlackHoleSprites.HALF_R * k;
+                float cx = -lx * push, cy = -ly * push, cz = -lz * push;
+                for (int a = 0; a < 2; a++) {
+                    int ii = a == 0 ? i0 : i1;
+                    float wa = a == 0 ? 1f - wi : wi;
+                    if (wa < 0.02f) continue;
+                    for (int b = 0; b < 2; b++) {
+                        float w = wa * (b == 0 ? 1f - wp : wp);
+                        if (w < 0.02f) continue;
+                        sprite(tex, m, cx, cy, cz, sx, sy, sz, upx, upy, upz, half,
+                                ii * BlackHoleSprites.PHASES + (b == 0 ? p0 : p1), alpha * w);
                     }
-                    pc = co; ps0 = si; pdop = dop; pstr = streak;
-                }
-            }
-            // the white-hot inner edge of the disc
-            ringAxes(add, m, bxx, bxy, bxz, bzx, bzy, bzz, R * 1.22f, R * 1.4f, seg(56), 0f, WHITE, 0.9f * fade, Q_HOT, 0.4f * fade);
-
-            // 5b. matter spiralling in: thin streams wound from the rim down onto the horizon
-            if (ql == 2) infall(add, m, R, rin, rout, fade, bxx, bxy, bxz, bzx, bzy, bzz, age, 4);
-
-            // 6. hot sparks orbiting in the disc
-            if (ql > 0) {
-                int sparks = ql == 1 ? 14 : 30;
-                for (int i = 0; i < sparks; i++) {
-                    float ph = hash(i * 9 + 4) * 0.5f + 0.5f;
-                    float rr = rin + (rout - rin) * ph * 0.9f;
-                    float ang = age * 0.6f / (float) Math.pow(rr / Math.max(0.05f, R), 1.5) + i * 2.4f;
-                    float ex = (bxx * Mth.cos(ang) + bzx * Mth.sin(ang)) * rr, ey = (bxy * Mth.cos(ang) + bzy * Mth.sin(ang)) * rr,
-                            ez = (bxz * Mth.cos(ang) + bzz * Mth.sin(ang)) * rr;
-                    discColor(ph * 0.8f, 0f, QC0);
-                    ringAxes(add, m, ex, ey, ez, rx, ry, rz, ux, uy, uz, 0f, R * 0.06f + 0.05f, 6, 0f, QC0, 0.9f * fade, QC0, 0f);
                 }
             }
 
-            // 7. the jets: narrow blue-white beams out of both poles, with knots racing along them
+            // 3. the jets: thin blue-white beams out of both poles
             float launch = easeOutExpo((age - 3f) / 14f);
-            float jetMax = Math.min(rmax * (h.giant ? 40f : h.lesser ? 18f : 28f), 700f / sc);
+            float jetMax = Math.min(rmax * (h.lesser ? 18f : 28f), 700f / sc);
             float jl = jetMax * launch * (1f - Math.max(0f, collapse));
             if (jl > 0.1f) {
                 float flick = 0.88f + 0.12f * Mth.sin(age * 1.7f);
-                float jr0 = R * 1.02f;
-                int knots = ql == 0 ? 2 : (ql == 1 ? 4 : 6);
+                float jr0 = R * 1.1f;
                 for (int sd = -1; sd <= 1; sd += 2) {
-                    float dxj = byx * sd, dyj = byy * sd, dzj = byz * sd;
+                    float dxj = ax * sd, dyj = ay * sd, dzj = az * sd;
                     float bx = dxj * jr0, by = dyj * jr0, bz = dzj * jr0;
                     float ex = dxj * (jr0 + jl), ey = dyj * (jr0 + jl), ez = dzj * (jr0 + jl);
-                    if (ql > 0) ribbon(add, m, bx, by, bz, ex, ey, ez, R * 0.5f, R * 1.3f, Q_JET, 0.28f * fade * flick, Q_JET, 0f);
-                    ribbon(add, m, bx, by, bz, ex, ey, ez, R * 0.2f, R * 0.32f, Q_JETC, fade, Q_JET, 0.08f * fade);
-                    ribbon(add, m, bx, by, bz, ex, ey, ez, R * 0.07f, R * 0.1f, WHITE, fade, WHITE, 0.3f * fade);
-                    // two strands twisting round the beam, widening as it goes
-                    if (ql == 2) helix(add, m, R, jr0, jl, sd, byx, byy, byz, bxx, bxy, bxz, bzx, bzy, bzz, age, fade, 24);
-                    for (int kk = 0; kk < knots; kk++) {
-                        float kf = (age * 0.035f + kk / (float) knots + 0.1f * hash(kk * 13 + sd)) % 1f;
-                        float along = jr0 + jl * kf;
-                        ringAxes(add, m, dxj * along, dyj * along, dzj * along, rx, ry, rz, ux, uy, uz,
-                                0f, R * (0.22f + 0.3f * kf), 8, 0f, WHITE, (1f - kf) * 0.9f * fade, Q_JET, 0f);
-                    }
-                    if (ql > 0) ringAxes(add, m, ex, ey, ez, rx, ry, rz, ux, uy, uz, 0f, R * (1.0f + 0.8f * launch), seg(16), 0f,
-                            Q_JET, 0.3f * fade * launch, Q_JET, 0f);
+                    if (ql > 0) ribbon(add, m, bx, by, bz, ex, ey, ez, R * 0.4f, R * 1.1f, Q_JET, 0.16f * fade * flick, Q_JET, 0f);
+                    ribbon(add, m, bx, by, bz, ex, ey, ez, R * 0.14f, R * 0.24f, Q_JETC, 0.8f * fade, Q_JET, 0.05f * fade);
+                    ribbon(add, m, bx, by, bz, ex, ey, ez, R * 0.05f, R * 0.08f, WHITE, 0.9f * fade, WHITE, 0.2f * fade);
                 }
             }
         }
 
-        // 8. a ring of light at birth, and the last breath at collapse
+        // 4. a ring of light at birth, and the last breath at collapse
         if (age < 16f) {
             float t = age / 16f;
             float rr = 1.5f + 15f * easeOutCubic(t);
@@ -806,7 +662,7 @@ public final class Fx {
             ringAxes(add, m, rx, ry, rz, ux, uy, uz, rr - 0.1f, rr + 0.35f, seg(56), 0f, Q_ORA, 0f, WHITE, t * 0.85f);
         }
 
-        // 9. the punch: a bolt from the fist into the wound
+        // 5. the punch: a bolt from the fist into the wound
         if (puncher != null && age < 9f) {
             float bx = (float) (puncher.x - h.x) / sc, by = (float) (puncher.y - h.y) / sc, bz = (float) (puncher.z - h.z) / sc;
             bolt(add, m, bx, by, bz, 0f, 0f, 0f, ql == 0 ? 5 : 9, 0.45f,
