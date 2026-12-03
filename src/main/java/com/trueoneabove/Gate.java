@@ -343,7 +343,7 @@ public final class Gate {
         sound(a.level, c, SoundEvents.WARDEN_SONIC_BOOM, 3.0F, 0.7F);
         if (a.crater && a.finale != null) {
             int x = Mth.floor(c.x), y = Mth.floor(c.y), z = Mth.floor(c.z);
-            Crater.fling(a.level, c.x, c.z, 6.0D, Crater.BIG + 14.0D, Platform.ANDROID ? 36 : 90, a.seed);
+            Crater.fling(a.level, c.x, c.z, 6.0D, Crater.BIG + 14.0D, Platform.ANDROID ? 18 : 60, a.seed);
             Crater.start(a.level, x, y, z, a.seed, Crater.BIG);
             if (TOAServerConfig.GATE_RIFT.get()) {
                 Vec3 o = a.origin != null ? a.origin : sp.position();
@@ -393,7 +393,7 @@ public final class Gate {
             f.level().playSound(null, c.x, c.y, c.z, SoundEvents.LIGHTNING_BOLT_THUNDER, SoundSource.PLAYERS, 3.0F, 0.9F);
             if (TOAServerConfig.GATE_CRATER.get()
                     && f.level().getFluidState(new BlockPos(x, y, z)).isEmpty() && f.level().getFluidState(new BlockPos(x, y - 1, z)).isEmpty()) {
-                Crater.fling(f.level(), f.x(), f.z(), 4.0D, Crater.FLANK + 8.0D, Platform.ANDROID ? 18 : 45, f.seed());
+                Crater.fling(f.level(), f.x(), f.z(), 4.0D, Crater.FLANK + 8.0D, Platform.ANDROID ? 8 : 28, f.seed());
                 Crater.start(f.level(), x, y, z, f.seed(), Crater.FLANK);
             }
         }

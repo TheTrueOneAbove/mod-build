@@ -1631,6 +1631,7 @@ public final class GateClient {
         shot(g, t, P, Tt, pt);
         if (g.holding) holdShot(g, mc, pt);
         overLand(g, mc, pt);
+        keepSight(g, mc, t, pt);
         // a little life in the hand-held camera
         camX += Math.sin(t * 0.21D) * 0.05D;
         camY += Math.sin(t * 0.17D + 1.3D) * 0.04D;
@@ -1948,6 +1949,37 @@ public final class GateClient {
         put(lerp(s, camX, eye.x), lerp(s, camY, eye.y), lerp(s, camZ, eye.z),
                 lerp(s, lookX, eye.x + look.x * 10.0D), lerp(s, lookY, eye.y + look.y * 10.0D), lerp(s, lookZ, eye.z + look.z * 10.0D),
                 Mth.lerp((float) s, camFov, g.startFov), camRoll * (float) (1.0D - s));
+    }
+
+    /** How far the camera is being lifted to see over the land (eased), the lift wanted, and the tick it was worked out. */
+    private static float sightLift, sightWant;
+    private static int sightTick = Integer.MIN_VALUE;
+
+    /**
+     * From the last sword's forming to the end: if a hill or a wood stands between the camera and what it's looking
+     * at (the sword falling, the strike, a crater), the camera rises over it, easing up and back down.
+     */
+    private static void keepSight(G g, Minecraft mc, float t, float pt) {
+        boolean on = !g.holding && t >= SWIRL_FROM && t < HOME_FROM;
+        if (!on) { sightLift = 0f; sightWant = 0f; return; }
+        if (sightTick != ClientState.tick) {
+            sightTick = ClientState.tick;
+            // what it looks at, out of the ground if it's in it
+            BlockPos.MutableBlockPos bp = new BlockPos.MutableBlockPos();
+            double sy = lookY;
+            for (int i = 0; i < 6 && !mc.level.getBlockState(bp.set(lookX, sy, lookZ)).getCollisionShape(mc.level, bp).isEmpty(); i++) sy += 1.0D;
+            Vec3 subj = new Vec3(lookX, sy + 0.5D, lookZ);
+            sightWant = 0f;
+            for (int k = 0; k <= 12; k++) {
+                float up = k * 4f;
+                Vec3 cam = new Vec3(camX, camY + up, camZ);
+                BlockHitResult hit = mc.level.clip(new ClipContext(subj, cam, ClipContext.Block.VISUAL, ClipContext.Fluid.NONE, mc.player));
+                if (hit.getType() != HitResult.Type.BLOCK || hit.getLocation().distanceToSqr(cam) < 1.0D) { sightWant = up; break; }
+                if (k == 12) sightWant = up;
+            }
+        }
+        sightLift += (sightWant - sightLift) * (sightWant > sightLift ? 0.25f : 0.06f);
+        camY += sightLift;
     }
 
     /** Keeps the camera above the land (a little higher over a slope), and in a cave, on the caster's side of the walls. */
