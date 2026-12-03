@@ -94,17 +94,12 @@ public final class GateClient {
             SMOKE_U = 896.5f * T, SMOKE2_V = 128.5f * T;
     private static final float SPARK_U0 = 512.5f * T, SPARK_U1 = 543.5f * T, SPARK_V0 = 128.5f * T, SPARK_V1 = 255.5f * T;
     private static final float EMBER_U0 = 544.5f * T, EMBER_U1 = 575.5f * T, EMBER_V0 = 128.5f * T, EMBER_V1 = 159.5f * T;
-    private static final float WEAPON_V0 = 512.5f * T, WEAPON_V1 = 767.5f * T;
     private static final float TRAIL_U0 = 0.5f * T, TRAIL_U1 = 31.5f * T, TRAIL_V0 = 768.5f * T, TRAIL_V1 = 1023.5f * T;
     static final float BEAM_U0 = 32.5f * T, BEAM_U1 = 95.5f * T, BEAM_V0 = 768.5f * T, BEAM_V1 = 1023.5f * T, BEAM_VM = 896.5f * T;
     /** The rune dial (256 px) and the rune strip (64 x 256 px). */
     static final float DIAL_U0 = 768.5f * T, DIAL_U1 = 1023.5f * T, DIAL_V0 = 768.5f * T, DIAL_V1 = 1023.5f * T;
     static final float RUNE_U0 = 96.5f * T, RUNE_U1 = 159.5f * T, RUNE_V0 = 768.5f * T, RUNE_V1 = 1023.5f * T;
 
-    private static float weaponU0(int i) { return (64 * i + 0.5f) * T; }
-    private static float weaponU1(int i) { return (64 * i + 63.5f) * T; }
-    private static float glowU0(int i) { return (512 + 64 * i + 0.5f) * T; }
-    private static float glowU1(int i) { return (512 + 64 * i + 63.5f) * T; }
 
     // ---------------------------------------------------------------- state
 
@@ -900,36 +895,111 @@ public final class GateClient {
                 .uv2(Fx.FULL_BRIGHT).normal(nm, nx, ny, nz).endVertex();
     }
 
+    /** The sword sprite (256 px, tip at the top right) and its glow (the sword at 11/16 size in the middle). */
+    static final float SWORD_U0 = 0.5f * T, SWORD_U1 = 255.5f * T, SWORD_V0 = 512.5f * T, SWORD_V1 = 767.5f * T;
+    static final float SWORD_GLOW_U0 = 256.5f * T, SWORD_GLOW_U1 = 511.5f * T;
+    /** How many swords this frame were drawn as real 3D models (the nearest ones), and how many may be. */
+    private static int solidSwords;
+
+    private static int solidCap() { return q() == 2 ? 240 : q() == 1 ? 120 : 48; }
+
     /**
-     * One weapon, tip along (dx, dy, dz), centred on (cx, cy, cz) relative to the camera: the blade itself (lit,
-     * cut out), its golden aura, and a streak of light behind it when it flies.
+     * One sword, tip along (dx, dy, dz), centred on (cx, cy, cz) relative to the camera (it sits at the origin here):
+     * a light-gold sword like an inventory item, turned so its blade runs from the grip to the tip. Near the camera
+     * it is a real model one pixel thick (the faces and every pixel's edge), turning only with its flight; further
+     * away it is the flat sprite, always turned to the camera. Then its glow, and a streak of light when it flies.
      */
     private static void weapon(VertexConsumer blade, VertexConsumer add, Matrix4f m, Matrix3f nm,
                                float cx, float cy, float cz, float dx, float dy, float dz, float len, int variant,
                                float glow, float trail) {
-        float w = len * 0.25f;
-        // across the blade, facing the camera (the camera sits at the origin here)
-        float sx = dy * -cz - dz * -cy, sy = dz * -cx - dx * -cz, sz = dx * -cy - dy * -cx;
+        float d2 = cx * cx + cy * cy + cz * cz, near = len * 10f;
+        boolean solid = d2 < near * near && solidSwords < solidCap();
+        float sx, sy, sz;
+        if (solid) {
+            // flat across the flight, fixed in the world: d x up
+            sx = -dz; sy = 0f; sz = dx;
+            solidSwords++;
+        } else {
+            // across the blade, facing the camera
+            sx = dy * -cz - dz * -cy; sy = dz * -cx - dx * -cz; sz = dx * -cy - dy * -cx;
+        }
         float sl = Mth.sqrt(sx * sx + sy * sy + sz * sz);
         if (sl < 1.0E-4f) { sx = rx; sy = ry; sz = rz; } else { sx /= sl; sy /= sl; sz /= sl; }
-        float hx = dx * len * 0.5f, hy = dy * len * 0.5f, hz = dz * len * 0.5f;
-        float wx = sx * w * 0.5f, wy = sy * w * 0.5f, wz = sz * w * 0.5f;
-        // facing the camera
+        // the sprite's diagonal (grip corner to tip corner) along the blade: right = (d + s) h, up = (d - s) h
+        float h = len * 0.25f; // len / (2 sqrt 2), times sqrt 2 for the normalised (d +- s) / sqrt 2
+        float ax = (dx + sx) * h, ay = (dy + sy) * h, az = (dz + sz) * h;
+        float bx = (dx - sx) * h, by = (dy - sy) * h, bz = (dz - sz) * h;
+        // the face's normal: s x d
         float nx = sy * dz - sz * dy, ny = sz * dx - sx * dz, nz = sx * dy - sy * dx;
-        if (nx * -cx + ny * -cy + nz * -cz < 0f) { nx = -nx; ny = -ny; nz = -nz; }
-        float u0 = weaponU0(variant), u1 = weaponU1(variant);
-        bladeVertex(blade, m, nm, cx - hx - wx, cy - hy - wy, cz - hz - wz, u0, WEAPON_V1, nx, ny, nz);
-        bladeVertex(blade, m, nm, cx - hx + wx, cy - hy + wy, cz - hz + wz, u1, WEAPON_V1, nx, ny, nz);
-        bladeVertex(blade, m, nm, cx + hx + wx, cy + hy + wy, cz + hz + wz, u1, WEAPON_V0, nx, ny, nz);
-        bladeVertex(blade, m, nm, cx + hx - wx, cy + hy - wy, cz + hz - wz, u0, WEAPON_V0, nx, ny, nz);
+        if (!solid && nx * -cx + ny * -cy + nz * -cz < 0f) { nx = -nx; ny = -ny; nz = -nz; }
+        if (solid) {
+            float th = len * 0.0221f; // half a pixel: the sprite's side (len / sqrt 2) / 32
+            for (int side = -1; side <= 1; side += 2) {
+                float ox = nx * th * side, oy = ny * th * side, oz = nz * th * side;
+                spriteFace(blade, m, nm, cx + ox, cy + oy, cz + oz, ax, ay, az, bx, by, bz, nx * side, ny * side, nz * side);
+            }
+            edges3d(blade, m, nm, cx, cy, cz, ax, ay, az, bx, by, bz, nx, ny, nz, th);
+        } else {
+            spriteFace(blade, m, nm, cx, cy, cz, ax, ay, az, bx, by, bz, nx, ny, nz);
+        }
         if (glow > 0.01f) {
-            quad(add, m, cx, cy, cz, wx * 1.6f, wy * 1.6f, wz * 1.6f, hx * 1.12f, hy * 1.12f, hz * 1.12f,
-                    glowU0(variant), WEAPON_V0, glowU1(variant), WEAPON_V1, 1f, 0.93f, 0.76f, glow);
+            float gk = 16f / 11f;
+            quad(add, m, cx, cy, cz, ax * gk, ay * gk, az * gk, bx * gk, by * gk, bz * gk,
+                    SWORD_GLOW_U0, SWORD_V0, SWORD_GLOW_U1, SWORD_V1, 1f, 0.95f, 0.82f, glow);
         }
         if (trail > 0.05f) {
-            float bx = cx - hx - dx * trail * 0.5f, by = cy - hy - dy * trail * 0.5f, bz = cz - hz - dz * trail * 0.5f;
-            quad(add, m, bx, by, bz, wx * 0.9f, wy * 0.9f, wz * 0.9f, dx * trail * 0.5f, dy * trail * 0.5f, dz * trail * 0.5f,
-                    TRAIL_U0, TRAIL_V0, TRAIL_U1, TRAIL_V1, 1f, 0.95f, 0.8f, 0.75f);
+            float w = len * 0.09f;
+            float tx = cx - dx * len * 0.45f - dx * trail * 0.5f, ty = cy - dy * len * 0.45f - dy * trail * 0.5f,
+                    tz = cz - dz * len * 0.45f - dz * trail * 0.5f;
+            // the streak faces the camera whatever the blade does
+            float qx = dy * -tz - dz * -ty, qy = dz * -tx - dx * -tz, qz = dx * -ty - dy * -tx;
+            float ql = Mth.sqrt(qx * qx + qy * qy + qz * qz);
+            if (ql > 1.0E-4f) {
+                qx /= ql; qy /= ql; qz /= ql;
+                quad(add, m, tx, ty, tz, qx * w, qy * w, qz * w, dx * trail * 0.5f, dy * trail * 0.5f, dz * trail * 0.5f,
+                        TRAIL_U0, TRAIL_V0, TRAIL_U1, TRAIL_V1, 1f, 0.95f, 0.8f, 0.75f);
+            }
+        }
+    }
+
+    /** The whole sprite on one face, centred on (cx, cy, cz): a = half its width (to the right), b = half its height. */
+    private static void spriteFace(VertexConsumer vc, Matrix4f m, Matrix3f nm, float cx, float cy, float cz,
+                                   float ax, float ay, float az, float bx, float by, float bz, float nx, float ny, float nz) {
+        bladeVertex(vc, m, nm, cx - ax - bx, cy - ay - by, cz - az - bz, SWORD_U0, SWORD_V1, nx, ny, nz);
+        bladeVertex(vc, m, nm, cx + ax - bx, cy + ay - by, cz + az - bz, SWORD_U1, SWORD_V1, nx, ny, nz);
+        bladeVertex(vc, m, nm, cx + ax + bx, cy + ay + by, cz + az + bz, SWORD_U1, SWORD_V0, nx, ny, nz);
+        bladeVertex(vc, m, nm, cx - ax + bx, cy - ay + by, cz - az + bz, SWORD_U0, SWORD_V0, nx, ny, nz);
+    }
+
+    /** The sides of every pixel on the sprite's outline: one pixel deep (2 th), coloured like the pixel. */
+    private static void edges3d(VertexConsumer vc, Matrix4f m, Matrix3f nm, float cx, float cy, float cz,
+                                float ax, float ay, float az, float bx, float by, float bz, float nx, float ny, float nz, float th) {
+        float al = Mth.sqrt(ax * ax + ay * ay + az * az), bl = Mth.sqrt(bx * bx + by * by + bz * bz);
+        if (al < 1.0E-5f || bl < 1.0E-5f) return;
+        float tx = nx * th, ty = ny * th, tz = nz * th;
+        float du = (SWORD_U1 - SWORD_U0) / 16f, dv = (SWORD_V1 - SWORD_V0) / 16f;
+        int[] e = GateSword.EDGES;
+        for (int i = 0, n = GateSword.EDGE_COUNT; i < n; i++) {
+            int px = e[i * 3], py = e[i * 3 + 1], side = e[i * 3 + 2];
+            float fx = (px + 0.5f) / 8f - 1f, fy = 1f - (py + 0.5f) / 8f;
+            float u = SWORD_U0 + (px + 0.5f) * du, v = SWORD_V0 + (py + 0.5f) * dv;
+            float ox, oy, oz, sx, sy, sz, enx, eny, enz;
+            if (side <= 1) {
+                float sg = side == 0 ? 1f : -1f;
+                fx += sg / 16f;
+                sx = bx / 16f; sy = by / 16f; sz = bz / 16f;
+                enx = ax / al * sg; eny = ay / al * sg; enz = az / al * sg;
+            } else {
+                float sg = side == 2 ? 1f : -1f;
+                fy += sg / 16f;
+                sx = ax / 16f; sy = ay / 16f; sz = az / 16f;
+                enx = bx / bl * sg; eny = by / bl * sg; enz = bz / bl * sg;
+            }
+            ox = cx + ax * fx + bx * fy; oy = cy + ay * fx + by * fy; oz = cz + az * fx + bz * fy;
+            bladeVertex(vc, m, nm, ox - sx - tx, oy - sy - ty, oz - sz - tz, u, v, enx, eny, enz);
+            bladeVertex(vc, m, nm, ox + sx - tx, oy + sy - ty, oz + sz - tz, u, v, enx, eny, enz);
+            bladeVertex(vc, m, nm, ox + sx + tx, oy + sy + ty, oz + sz + tz, u, v, enx, eny, enz);
+            bladeVertex(vc, m, nm, ox - sx + tx, oy - sy + ty, oz - sz + tz, u, v, enx, eny, enz);
         }
     }
 
@@ -946,6 +1016,7 @@ public final class GateClient {
         VertexConsumer blade = buf.getBuffer(FxRenderTypes.GATE_BLADE);
         VertexConsumer smoke = buf.getBuffer(FxRenderTypes.GATE_SMOKE);
         VertexConsumer solid = buf.getBuffer(FxRenderTypes.CORE);
+        solidSwords = 0;
         for (G g : GATES.values()) draw(g, m, nm, add, blade, smoke, solid, c, pt);
     }
 
@@ -1044,7 +1115,7 @@ public final class GateClient {
         drawSky(g, wallAge, m, nm, add, blade, smoke, c, tgt);
 
         // 6. thousands of swords in rings round the caster
-        drawRings(g, wallAge, pt, c, m, nm, add, blade);
+        drawRings(g, wallAge, pt, c, tgt, m, nm, add, blade);
 
         // 7a. swords swirling from the gates into the giant sword
         drawSwirl(g, age, c, m, nm, add, blade);
@@ -1126,7 +1197,7 @@ public final class GateClient {
         }
     }
 
-    private static void drawRings(G g, float age, float pt, Vec3 c, Matrix4f m, Matrix3f nm, VertexConsumer add, VertexConsumer blade) {
+    private static void drawRings(G g, float age, float pt, Vec3 c, Vec3 tgt, Matrix4f m, Matrix3f nm, VertexConsumer add, VertexConsumer blade) {
         if (g.ringR.length == 0) return;
         float grow = Fx.smooth((age - 34f) / 60f);
         float out = 1f - Fx.smooth((age - SWIRL_FROM) / 40f);
@@ -1136,6 +1207,7 @@ public final class GateClient {
         float ox = (float) (ce.x - c.x), oy = (float) (ce.y - 0.2D - c.y), oz = (float) (ce.z - c.z);
         float spread = Mth.lerp(grow, 0.25f, 1f) * (1f + 0.6f * (1f - out));
         int variantShift = 0;
+        float gx = (float) (tgt.x - c.x), gy = (float) (tgt.y - c.y), gz = (float) (tgt.z - c.z);
         for (int i = 0; i < g.ringR.length; i++) {
             float rad = g.ringR[i] * spread, ph = g.ringPh[i] + g.ringW[i] * age;
             int n = g.ringN[i];
@@ -1148,7 +1220,12 @@ public final class GateClient {
                 float a = ph + step * j, ca = Mth.cos(a), sa = Mth.sin(a);
                 float px = ox + (ux * ca + vx * sa) * rad, py = oy + (uy * ca + vy * sa) * rad, pz = oz + (uz * ca + vz * sa) * rad;
                 if (px * lx + py * ly + pz * lz < -len) continue;
-                float tx = (-ux * sa + vx * ca) * dir, ty = (-uy * sa + vy * ca) * dir, tz = (-uz * sa + vz * ca) * dir;
+                // every sword slants at the opponent (a little of the orbit still in it)
+                float tx = (-ux * sa + vx * ca) * dir * 0.18f, ty = (-uy * sa + vy * ca) * dir * 0.18f, tz = (-uz * sa + vz * ca) * dir * 0.18f;
+                float ex = gx - px, ey = gy - py, ez = gz - pz, el = Mth.sqrt(ex * ex + ey * ey + ez * ez) + 1.0E-4f;
+                tx += ex / el; ty += ey / el; tz += ez / el;
+                float tl = Mth.sqrt(tx * tx + ty * ty + tz * tz) + 1.0E-4f;
+                tx /= tl; ty /= tl; tz /= tl;
                 weapon(blade, add, m, nm, px, py, pz, tx, ty, tz, len, (j + i + variantShift) & 7, (j & 3) == 0 ? 0.35f * k : 0f, 0f);
             }
         }
