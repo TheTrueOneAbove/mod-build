@@ -119,15 +119,15 @@ public final class Wonderland {
     public static boolean send(Entity e, ServerLevel dest) { return send(e, dest, null); }
 
     /**
-     * As {@link #send(Entity, ServerLevel)}; a non-player given {@code spot} goes there (a rift sends a crowd to one
+     * As {@link #send(Entity, ServerLevel)}; a non-player given {@code at} goes there (a rift sends a crowd to one
      * place found once, instead of searching, and maybe generating, the ground for each of them).
      */
-    public static boolean send(Entity e, ServerLevel dest, Vec3 spot) {
+    public static boolean send(Entity e, ServerLevel dest, Vec3 at) {
         if (dest == null || !e.isAlive() || e.level() == dest) return false;
-        if (spot != null && !(e instanceof ServerPlayer)) {
+        if (at != null && !(e instanceof ServerPlayer)) {
             if (!e.canChangeDimensions()) return false;
             e.stopRiding();
-            return e.changeDimension(dest, new Spot(spot)) != null;
+            return e.changeDimension(dest, new Spot(at)) != null;
         }
         double x = e.getX(), z = e.getZ();
         if (e instanceof ServerPlayer p && isOtherworld(p.level()) && !isOtherworld(dest)) {
