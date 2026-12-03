@@ -588,7 +588,10 @@ public final class Fx {
         // the disc's spin axis (a fixed, tilted one), turned to point at the viewer: then the inclination is 0..90
         float ax = BH_AXIS[0], ay = BH_AXIS[1], az = BH_AXIS[2];
         float cosI = -(ax * lx + ay * ly + az * lz);
-        if (cosI < 0f) { ax = -ax; ay = -ay; az = -az; cosI = -cosI; }
+        // seen from the disc's other face the picture is the same, mirrored top to bottom (not turned half way round,
+        // which would swap the bright, approaching side as you walk through the disc's plane)
+        boolean flip = cosI < 0f;
+        if (flip) cosI = -cosI;
 
         if (R > 0.05f) {
             // 1. the shadow: an opaque black disc facing the camera (not while the camera is inside it)
@@ -597,7 +600,8 @@ public final class Fx {
             // 2. the lensed disc: which way is up in the picture is the axis as seen from here
             float nr = ax * rx + ay * ry + az * rz, nu = ax * ux + ay * uy + az * uz, nl = Mth.sqrt(nr * nr + nu * nu);
             if (nl > 1.0E-3f) { nr /= nl; nu /= nl; } else { nr = 0f; nu = 1f; }
-            float upx = rx * nr + ux * nu, upy = ry * nr + uy * nu, upz = rz * nr + uz * nu;      // image up
+            float fl = flip ? -1f : 1f;
+            float upx = (rx * nr + ux * nu) * fl, upy = (ry * nr + uy * nu) * fl, upz = (rz * nr + uz * nu) * fl;      // image up
             float sx = rx * nu - ux * nr, sy = ry * nu - uy * nr, sz = rz * nu - uz * nr;         // image right
             float near = smooth((dl - R * 1.2f) / (R * 3f));
             float alpha = fade * intro * near * 1.1f;
