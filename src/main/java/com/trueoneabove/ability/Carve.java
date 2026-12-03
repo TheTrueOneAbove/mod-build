@@ -44,14 +44,16 @@ public final class Carve {
     private static final class Job {
         final ServerLevel level;
         final int cx, cy, cz, r, above;
+        /** Depths measured down from each column's own surface (not from cy). */
+        final boolean surface;
         final Lining lining;
         final RandomSource rnd;
         /** Columns nearest the middle first: dx, dz, depth. */
         final int[] cols;
-        int next, y = Integer.MIN_VALUE, age;
+        int next, y = Integer.MIN_VALUE, floor, age;
 
-        Job(ServerLevel level, int cx, int cy, int cz, int r, int above, Lining lining, int[] cols, long seed) {
-            this.level = level; this.cx = cx; this.cy = cy; this.cz = cz; this.r = r; this.above = above;
+        Job(ServerLevel level, int cx, int cy, int cz, int r, int above, boolean surface, Lining lining, int[] cols, long seed) {
+            this.level = level; this.cx = cx; this.cy = cy; this.cz = cz; this.r = r; this.above = above; this.surface = surface;
             this.lining = lining; this.cols = cols; this.rnd = RandomSource.create(seed);
         }
     }
@@ -63,6 +65,18 @@ public final class Carve {
      * ground, if lower) down to y - depth, and the floor lined.
      */
     public static void pit(ServerLevel level, int x, int y, int z, int r, int above, Depth depth, Lining lining) {
+        add(level, x, y, z, r, above, false, depth, lining);
+    }
+
+    /**
+     * A pit cut down from the ground's own surface: each column loses depth blocks below its surface (and whatever
+     * stands on it, trees included), so hills and valleys keep their shape, sunk.
+     */
+    public static void sink(ServerLevel level, int x, int y, int z, int r, Depth depth, Lining lining) {
+        add(level, x, y, z, r, 48, true, depth, lining);
+    }
+
+    private static void add(ServerLevel level, int x, int y, int z, int r, int above, boolean surface, Depth depth, Lining lining) {
         List<int[]> list = new ArrayList<>();
         for (int dx = -r; dx <= r; dx++) {
             for (int dz = -r; dz <= r; dz++) {
@@ -77,7 +91,7 @@ public final class Carve {
             int[] c = list.get(i);
             cols[i * 3] = c[0]; cols[i * 3 + 1] = c[1]; cols[i * 3 + 2] = c[2];
         }
-        JOBS.add(new Job(level, x, y, z, r, above, lining, cols, BlockPos.asLong(x, y, z)));
+        JOBS.add(new Job(level, x, y, z, r, above, surface, lining, cols, BlockPos.asLong(x, y, z)));
     }
 
     /** A round bowl: depth in the middle, easing to nothing at the edge ((1 - (h/r)^2)^power). */
@@ -112,15 +126,22 @@ public final class Carve {
             if ((j.next & 7) == 0 && System.nanoTime() - t0 > NANOS) return budget;
             int x = j.cx + j.cols[j.next * 3], z = j.cz + j.cols[j.next * 3 + 1], d = j.cols[j.next * 3 + 2];
             if (!level.hasChunk(x >> 4, z >> 4)) { j.next++; j.y = Integer.MIN_VALUE; continue; }
-            int floor = Math.max(minY, j.cy - d + 1);
             if (j.y == Integer.MIN_VALUE) {
-                j.y = Math.min(j.cy + j.above, level.getHeight(Heightmap.Types.MOTION_BLOCKING, x, z));
+                int top = level.getHeight(Heightmap.Types.MOTION_BLOCKING, x, z);
+                if (j.surface) {
+                    int ground = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z) - 1;
+                    j.floor = Math.max(minY, ground - d + 1);
+                    j.y = Math.min(top, ground + j.above);
+                } else {
+                    j.floor = Math.max(minY, j.cy - d + 1);
+                    j.y = Math.min(j.cy + j.above, top);
+                }
                 // no walls of water left hanging: a column with fluid in it stays as it is
                 boolean wet = false;
-                for (int y = j.y; y >= floor - 1 && !wet; y--) wet = !level.getFluidState(p.set(x, y, z)).isEmpty();
+                for (int y = j.y; y >= j.floor - 1 && !wet; y--) wet = !level.getFluidState(p.set(x, y, z)).isEmpty();
                 if (wet) { j.next++; j.y = Integer.MIN_VALUE; budget--; continue; }
             }
-            while (budget > 0 && j.y >= floor) {
+            while (budget > 0 && j.y >= j.floor) {
                 p.set(x, j.y, z);
                 BlockState st = level.getBlockState(p);
                 if (!st.isAir() && Spell.breakable(level, p, st)) {
@@ -131,9 +152,9 @@ public final class Carve {
                 }
                 j.y--;
             }
-            if (j.y < floor) {
+            if (j.y < j.floor) {
                 if (j.lining != null) {
-                    p.set(x, floor - 1, z);
+                    p.set(x, j.floor - 1, z);
                     BlockState under = level.getBlockState(p);
                     if (!under.isAir() && Spell.breakable(level, p, under)) {
                         double rr = Math.sqrt(j.cols[j.next * 3] * j.cols[j.next * 3] + j.cols[j.next * 3 + 1] * j.cols[j.next * 3 + 1]) / Math.max(1, j.r);

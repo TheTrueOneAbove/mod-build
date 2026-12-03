@@ -31,6 +31,7 @@ public final class AbilityClient {
         PARTS.put(Ability.SINGULARITY, new SingularityClient());
         PARTS.put(Ability.EARTH_DRILL, new EarthDrillClient());
         PARTS.put(Ability.SUPERNOVA, new SupernovaClient());
+        PARTS.put(Ability.ATOMIC, new AtomicClient());
     }
 
     public static Part part(Ability a) { return PARTS.get(a); }
