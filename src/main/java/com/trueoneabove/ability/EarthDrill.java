@@ -1,5 +1,6 @@
 package com.trueoneabove.ability;
 
+import com.trueoneabove.Sfx;
 import com.trueoneabove.Crater;
 import com.trueoneabove.Packets;
 import com.trueoneabove.Platform;
@@ -105,10 +106,10 @@ public final class EarthDrill extends Power {
         if (t % 3 == 0) {
             lvl.sendParticles(new DustParticleOptions(RED, 1.3F), p.getX(), p.getY() + 1.0D, p.getZ(), 3, 0.6D, 0.8D, 0.6D, 0.02D);
         }
-        if (t % 8 == 0) lvl.playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.GRINDSTONE_USE, SoundSource.PLAYERS, 0.3F, 0.5F + t * 0.006F);
+        if (t % 16 == 0) lvl.playSound(null, p.getX(), p.getY(), p.getZ(), Sfx.GRIND.get(), SoundSource.PLAYERS, 0.3F, Sfx.p(0.5F + t * 0.006F));
         if (t == 22 || t == 44 || t == 68) {
             int stage = level(t);
-            lvl.playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.RESPAWN_ANCHOR_CHARGE, SoundSource.PLAYERS, 0.65F, 0.7F + stage * 0.15F);
+            lvl.playSound(null, p.getX(), p.getY(), p.getZ(), Sfx.SURGE.get(), SoundSource.PLAYERS, 0.65F, Sfx.p(0.7F + stage * 0.15F));
             Abilities.fx(lvl, p.position(), 96.0D, new Packets.AbilityFx(Ability.EARTH_DRILL, FX_LEVEL, p.getId(), p.position(), stage));
         }
     }
@@ -164,9 +165,9 @@ public final class EarthDrill extends Power {
         lvl.sendParticles(ParticleTypes.SONIC_BOOM, core.x, core.y, core.z, 1, 0.0D, 0.0D, 0.0D, 0.0D);
         lvl.sendParticles(ParticleTypes.ELECTRIC_SPARK, core.x, core.y, core.z, 20, 0.4D, 0.4D, 0.4D, 0.1D);
         Vec3 c = Vec3.atCenterOf(target);
-        lvl.playSound(null, c.x, c.y, c.z, SoundEvents.GENERIC_EXPLODE, SoundSource.PLAYERS, 2.0F, 0.5F);
+        lvl.playSound(null, c.x, c.y, c.z, Sfx.BOOM.get(), SoundSource.PLAYERS, 2.0F, Sfx.p(0.5F));
         lvl.playSound(null, c.x, c.y, c.z, SoundEvents.DEEPSLATE_BREAK, SoundSource.PLAYERS, 2.0F, 0.5F);
-        lvl.playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.WARDEN_SONIC_BOOM, SoundSource.PLAYERS, 0.8F, 0.6F);
+        lvl.playSound(null, p.getX(), p.getY(), p.getZ(), Sfx.CRACK.get(), SoundSource.PLAYERS, 0.8F, Sfx.p(0.6F));
         // the ground jumps under everyone standing on it
         float mult = MULT[stage - 1];
         for (LivingEntity e : Spell.around(p, c, radius * 1.25D)) {
@@ -195,19 +196,19 @@ public final class EarthDrill extends Power {
         float mult = MULT[t.lvl - 1];
         double br = BOULDER[t.lvl - 1];
         if (t.age < IMPACT) {
-            if (t.age % 20 == 0) lvl.playSound(null, t.core.x, t.core.y, t.core.z, SoundEvents.GRINDSTONE_USE, SoundSource.PLAYERS, 2.5F, 0.4F + t.age * 0.004F);
-            if (t.age % 30 == 5) lvl.playSound(null, t.core.x, t.core.y, t.core.z, SoundEvents.BLAZE_BURN, SoundSource.PLAYERS, 2.5F, 0.5F);
+            if (t.age % 20 == 0) lvl.playSound(null, t.core.x, t.core.y, t.core.z, Sfx.GRIND.get(), SoundSource.PLAYERS, 2.5F, Sfx.p(0.4F + t.age * 0.004F));
+            if (t.age % 30 == 5) lvl.playSound(null, t.core.x, t.core.y, t.core.z, Sfx.FLAME.get(), SoundSource.PLAYERS, 2.5F, Sfx.p(0.5F));
             if (t.age > ASSEMBLY_END && t.age % 4 == 0) {
                 lvl.sendParticles(ParticleTypes.FLAME, t.core.x, t.core.y - br, t.core.z, 4, br * 0.4D, br * 0.6D, br * 0.4D, 0.05D);
                 lvl.sendParticles(new DustParticleOptions(RED, 2.2F), t.core.x, t.core.y - br, t.core.z, 4, br * 0.5D, br, br * 0.5D, 0.02D);
             }
             if (t.age == ASSEMBLY_END) {
-                lvl.playSound(null, t.core.x, t.core.y, t.core.z, SoundEvents.ANVIL_LAND, SoundSource.PLAYERS, 3.0F, 0.5F);
-                lvl.playSound(null, t.core.x, t.core.y, t.core.z, SoundEvents.BLAZE_SHOOT, SoundSource.PLAYERS, 3.0F, 0.5F);
+                lvl.playSound(null, t.core.x, t.core.y, t.core.z, Sfx.SLAM.get(), SoundSource.PLAYERS, 3.0F, Sfx.p(0.5F));
+                lvl.playSound(null, t.core.x, t.core.y, t.core.z, Sfx.FIREBALL.get(), SoundSource.PLAYERS, 3.0F, Sfx.p(0.5F));
             }
             if (t.age == SPIN_END) {
-                lvl.playSound(null, t.core.x, t.core.y, t.core.z, SoundEvents.WARDEN_SONIC_BOOM, SoundSource.PLAYERS, 3.0F, 0.5F);
-                lvl.playSound(null, t.core.x, t.core.y, t.core.z, SoundEvents.FIRECHARGE_USE, SoundSource.PLAYERS, 3.0F, 0.5F);
+                lvl.playSound(null, t.core.x, t.core.y, t.core.z, Sfx.CRACK.get(), SoundSource.PLAYERS, 3.0F, Sfx.p(0.5F));
+                lvl.playSound(null, t.core.x, t.core.y, t.core.z, Sfx.IGNITE.get(), SoundSource.PLAYERS, 3.0F, Sfx.p(0.5F));
             }
             // the drill's tip on the way down burns through anything under it
             if (t.age > SPIN_END && owner != null) {
@@ -227,10 +228,10 @@ public final class EarthDrill extends Power {
         lvl.sendParticles(ParticleTypes.EXPLOSION_EMITTER, c.x, c.y + 1.0D, c.z, 4, pr * 0.3D, 1.0D, pr * 0.3D, 0.0D);
         lvl.sendParticles(ParticleTypes.LAVA, c.x, c.y + 1.0D, c.z, 30, pr * 0.3D, 0.5D, pr * 0.3D, 0.0D);
         lvl.sendParticles(new DustParticleOptions(RED, 2.5F), c.x, c.y + 1.0D, c.z, 60, pr * 0.4D, 1.5D, pr * 0.4D, 0.1D);
-        lvl.playSound(null, c.x, c.y, c.z, SoundEvents.GENERIC_EXPLODE, SoundSource.PLAYERS, 4.0F, 0.5F);
-        lvl.playSound(null, c.x, c.y, c.z, SoundEvents.WARDEN_SONIC_BOOM, SoundSource.PLAYERS, 3.5F, 0.7F);
-        lvl.playSound(null, c.x, c.y, c.z, SoundEvents.ANVIL_LAND, SoundSource.PLAYERS, 3.0F, 0.6F);
-        lvl.playSound(null, c.x, c.y, c.z, SoundEvents.TRIDENT_THUNDER, SoundSource.PLAYERS, 3.0F, 0.6F);
+        lvl.playSound(null, c.x, c.y, c.z, Sfx.BOOM.get(), SoundSource.PLAYERS, 4.0F, Sfx.p(0.5F));
+        lvl.playSound(null, c.x, c.y, c.z, Sfx.CRACK.get(), SoundSource.PLAYERS, 3.5F, Sfx.p(0.7F));
+        lvl.playSound(null, c.x, c.y, c.z, Sfx.SLAM.get(), SoundSource.PLAYERS, 3.0F, Sfx.p(0.6F));
+        lvl.playSound(null, c.x, c.y, c.z, Sfx.ZAP.get(), SoundSource.PLAYERS, 3.0F, Sfx.p(0.6F));
         Abilities.fx(lvl, c, 256.0D, new Packets.AbilityFx(Ability.EARTH_DRILL, FX_IMPACT, -1, c, pr, pd, t.lvl));
         if (owner != null) {
             double reach = pr * 1.45D;

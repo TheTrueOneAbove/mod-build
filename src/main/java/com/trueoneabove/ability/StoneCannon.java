@@ -1,5 +1,6 @@
 package com.trueoneabove.ability;
 
+import com.trueoneabove.Sfx;
 import com.trueoneabove.Packets;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.BlockParticleOption;
@@ -114,7 +115,7 @@ public final class StoneCannon extends Power {
         }
         if (stage >= 3 && t % 2 == 0) lvl.sendParticles(ParticleTypes.ELECTRIC_SPARK, hp.x, hp.y, hp.z, 3, 0.15D, 0.15D, 0.15D, 0.05D);
         if (t == 25 || t == 50 || t == 80) {
-            lvl.playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.RESPAWN_ANCHOR_CHARGE, SoundSource.PLAYERS, 0.65F, 0.85F + stage * 0.15F);
+            lvl.playSound(null, p.getX(), p.getY(), p.getZ(), Sfx.SURGE.get(), SoundSource.PLAYERS, 0.65F, Sfx.p(0.85F + stage * 0.15F));
             Abilities.fx(lvl, p.position(), 96.0D, new Packets.AbilityFx(Ability.STONE_CANNON, FX_LEVEL, p.getId(), hp, stage));
         }
     }
@@ -143,9 +144,9 @@ public final class StoneCannon extends Power {
         lvl.sendParticles(ParticleTypes.SONIC_BOOM, from.x, from.y, from.z, 1, 0.0D, 0.0D, 0.0D, 0.0D);
         lvl.sendParticles(ParticleTypes.FLASH, from.x, from.y, from.z, 1, 0.0D, 0.0D, 0.0D, 0.0D);
         lvl.sendParticles(ParticleTypes.SWEEP_ATTACK, from.x, from.y, from.z, 3, 0.2D, 0.2D, 0.2D, 0.05D);
-        lvl.playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.WARDEN_SONIC_BOOM, SoundSource.PLAYERS, 1.15F, 1.4F);
-        lvl.playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.ANVIL_LAND, SoundSource.PLAYERS, 0.85F, 0.5F);
-        lvl.playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.GENERIC_EXPLODE, SoundSource.PLAYERS, 0.65F, 1.4F);
+        lvl.playSound(null, p.getX(), p.getY(), p.getZ(), Sfx.CRACK.get(), SoundSource.PLAYERS, 1.15F, Sfx.p(1.4F));
+        lvl.playSound(null, p.getX(), p.getY(), p.getZ(), Sfx.SLAM.get(), SoundSource.PLAYERS, 0.85F, Sfx.p(0.5F));
+        lvl.playSound(null, p.getX(), p.getY(), p.getZ(), Sfx.BOOM.get(), SoundSource.PLAYERS, 0.65F, Sfx.p(1.4F));
         Abilities.fx(lvl, from, 256.0D, new Packets.AbilityFx(Ability.STONE_CANNON.ordinal(), FX_FIRE, p.getId(), from.x, from.y, from.z,
                 new float[]{(float) vel.x, (float) vel.y, (float) vel.z, stage}, new int[]{s.id}, null));
     }
@@ -243,9 +244,9 @@ public final class StoneCannon extends Power {
         lvl.sendParticles(ParticleTypes.EXPLOSION_EMITTER, at.x, at.y, at.z, stage >= 3 ? 2 : 1, 1.0D, 1.0D, 1.0D, 0.0D);
         lvl.sendParticles(ParticleTypes.SONIC_BOOM, at.x, at.y, at.z, 2, 0.2D, 0.2D, 0.2D, 0.0D);
         lvl.sendParticles(ParticleTypes.SWEEP_ATTACK, at.x, at.y, at.z, 8, 1.2D, 0.8D, 1.2D, 0.1D);
-        lvl.playSound(null, at.x, at.y, at.z, SoundEvents.GENERIC_EXPLODE, SoundSource.PLAYERS, 1.4F, 0.6F);
-        lvl.playSound(null, at.x, at.y, at.z, SoundEvents.WARDEN_SONIC_BOOM, SoundSource.PLAYERS, 0.7F, 1.2F);
-        lvl.playSound(null, at.x, at.y, at.z, SoundEvents.ANVIL_LAND, SoundSource.PLAYERS, 0.85F, 0.5F);
+        lvl.playSound(null, at.x, at.y, at.z, Sfx.BOOM.get(), SoundSource.PLAYERS, 1.4F, Sfx.p(0.6F));
+        lvl.playSound(null, at.x, at.y, at.z, Sfx.CRACK.get(), SoundSource.PLAYERS, 0.7F, Sfx.p(1.2F));
+        lvl.playSound(null, at.x, at.y, at.z, Sfx.SLAM.get(), SoundSource.PLAYERS, 0.85F, Sfx.p(0.5F));
         long[] l = new long[sample.size()];
         int[] n = new int[sample.size() + 1];
         n[0] = s.id;

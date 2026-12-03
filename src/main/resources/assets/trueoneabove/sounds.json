@@ -1,5 +1,216 @@
 {
   "gate_music": {
-    "sounds": [{ "name": "trueoneabove:music/gate", "stream": true }]
+    "sounds": [
+      {
+        "name": "trueoneabove:music/gate",
+        "stream": true
+      }
+    ]
+  },
+  "fx.boom": {
+    "sounds": [
+      {
+        "name": "trueoneabove:fx/boom_a"
+      },
+      {
+        "name": "trueoneabove:fx/boom_b"
+      }
+    ]
+  },
+  "fx.boom_huge": {
+    "sounds": [
+      {
+        "name": "trueoneabove:fx/boom_huge_a"
+      },
+      {
+        "name": "trueoneabove:fx/boom_huge_b"
+      }
+    ]
+  },
+  "fx.crack": {
+    "sounds": [
+      {
+        "name": "trueoneabove:fx/crack_a"
+      },
+      {
+        "name": "trueoneabove:fx/crack_b"
+      }
+    ]
+  },
+  "fx.thunder": {
+    "sounds": [
+      {
+        "name": "trueoneabove:fx/thunder"
+      }
+    ]
+  },
+  "fx.surge": {
+    "sounds": [
+      {
+        "name": "trueoneabove:fx/surge"
+      }
+    ]
+  },
+  "fx.power_up": {
+    "sounds": [
+      {
+        "name": "trueoneabove:fx/power_up"
+      }
+    ]
+  },
+  "fx.power_down": {
+    "sounds": [
+      {
+        "name": "trueoneabove:fx/power_down"
+      }
+    ]
+  },
+  "fx.hum": {
+    "sounds": [
+      {
+        "name": "trueoneabove:fx/hum"
+      }
+    ]
+  },
+  "fx.pulse": {
+    "sounds": [
+      {
+        "name": "trueoneabove:fx/pulse"
+      }
+    ]
+  },
+  "fx.heartbeat": {
+    "sounds": [
+      {
+        "name": "trueoneabove:fx/heartbeat"
+      }
+    ]
+  },
+  "fx.chime": {
+    "sounds": [
+      {
+        "name": "trueoneabove:fx/chime"
+      },
+      {
+        "name": "trueoneabove:fx/chime_b"
+      }
+    ]
+  },
+  "fx.toll": {
+    "sounds": [
+      {
+        "name": "trueoneabove:fx/toll"
+      }
+    ]
+  },
+  "fx.slam": {
+    "sounds": [
+      {
+        "name": "trueoneabove:fx/slam_a"
+      },
+      {
+        "name": "trueoneabove:fx/slam_b"
+      }
+    ]
+  },
+  "fx.grind": {
+    "sounds": [
+      {
+        "name": "trueoneabove:fx/grind"
+      }
+    ]
+  },
+  "fx.zap": {
+    "sounds": [
+      {
+        "name": "trueoneabove:fx/zap_a"
+      },
+      {
+        "name": "trueoneabove:fx/zap_b"
+      }
+    ]
+  },
+  "fx.ignite": {
+    "sounds": [
+      {
+        "name": "trueoneabove:fx/ignite"
+      }
+    ]
+  },
+  "fx.fireball": {
+    "sounds": [
+      {
+        "name": "trueoneabove:fx/fireball"
+      }
+    ]
+  },
+  "fx.flame": {
+    "sounds": [
+      {
+        "name": "trueoneabove:fx/flame"
+      }
+    ]
+  },
+  "fx.sonic_charge": {
+    "sounds": [
+      {
+        "name": "trueoneabove:fx/sonic_charge"
+      }
+    ]
+  },
+  "fx.awaken": {
+    "sounds": [
+      {
+        "name": "trueoneabove:fx/awaken"
+      }
+    ]
+  },
+  "fx.rift": {
+    "sounds": [
+      {
+        "name": "trueoneabove:fx/rift"
+      }
+    ]
+  },
+  "fx.whoosh": {
+    "sounds": [
+      {
+        "name": "trueoneabove:fx/whoosh_a"
+      },
+      {
+        "name": "trueoneabove:fx/whoosh_b"
+      }
+    ]
+  },
+  "fx.rock": {
+    "sounds": [
+      {
+        "name": "trueoneabove:fx/rock_a"
+      },
+      {
+        "name": "trueoneabove:fx/rock_b"
+      }
+    ]
+  },
+  "fx.beam": {
+    "sounds": [
+      {
+        "name": "trueoneabove:fx/beam"
+      }
+    ]
+  },
+  "fx.implosion": {
+    "sounds": [
+      {
+        "name": "trueoneabove:fx/implosion"
+      }
+    ]
+  },
+  "fx.tick": {
+    "sounds": [
+      {
+        "name": "trueoneabove:fx/tick"
+      }
+    ]
   }
 }
