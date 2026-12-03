@@ -52,8 +52,15 @@ public final class Gate {
     public static final int FIRE_START = 150, ALL_AT_ONCE = 470, FINALE = 520, FINALE_HIT = 560;
     /** When the spot the last sword will strike is fixed (and sent to everyone): the swords start to gather there. */
     public static final int FINALE_POINT = 478;
+    /**
+     * The Gate holds here, every gate open and every blade loaded, until its caster right-clicks (or presses Alt)
+     * to unleash it, or gateWaitTicks run out. The story clock stands still meanwhile.
+     */
+    public static final int WAIT_AT = FIRE_START - 1;
     /** How far from where the last sword strikes everything else is hit too. */
     private static final double BLAST = 16.0D;
+    /** What the last sword does to the opponent (the swords before it do nothing but hold them). */
+    private static final float TARGET_DAMAGE = 1500.0F;
     /** How far the Gate looks for an opponent. */
     private static final double RANGE = 48.0D;
 
@@ -73,6 +80,12 @@ public final class Gate {
         Vec3 finale;
         boolean crater;
         Vec3 origin;
+        /** Ticks since the cast (never stops), and the wait for the caster's word. */
+        int clock, held, waitMax;
+        boolean holding, released;
+        /** The opponent is held where they stand from the cast until the last sword strikes. */
+        LivingEntity pinned;
+        Vec3 pinAt;
 
         Active(UUID caster, ServerLevel level, long seed) {
             this.caster = caster; this.level = level; this.seed = seed;
@@ -118,6 +131,7 @@ public final class Gate {
         sp.getAbilities().flying = true;
         sp.onUpdateAbilities();
         a.origin = sp.position();
+        a.waitMax = TOAServerConfig.GATE_WAIT.get();
         a.target = pick(sp, null, true);
         a.aim = aimOf(a, sp);
         ACTIVE.put(sp.getUUID(), a);
@@ -129,7 +143,7 @@ public final class Gate {
         int tid = a.target == null ? -1 : a.target.getId();
         a.sentTargetId = tid;
         TrueOneAboveMod.PACKET_HANDLER.send(near(a, o),
-                new Packets.GateStart(sp.getUUID(), sp.getId(), a.seed, o.x, o.y, o.z, yaw, tid, a.aim.x, a.aim.y, a.aim.z));
+                new Packets.GateStart(sp.getUUID(), sp.getId(), a.seed, o.x, o.y, o.z, yaw, tid, a.aim.x, a.aim.y, a.aim.z, a.waitMax));
         sound(a.level, o, SoundEvents.BEACON_ACTIVATE, 2.0F, 0.7F);
         sound(a.level, o, SoundEvents.BELL_RESONATE, 2.0F, 0.6F);
     }
@@ -186,7 +200,7 @@ public final class Gate {
         return new DamageSource(sp.level().registryAccess().registryOrThrow(Registries.DAMAGE_TYPE).getHolderOrThrow(DAMAGE), null, sp);
     }
 
-    /** One hit, through the usual half-second of invulnerability; the weapons pin rather than fling. */
+    /** One hit, through the usual half-second of invulnerability. */
     private static void strike(LivingEntity e, ServerPlayer sp, float dmg) {
         Vec3 v = e.getDeltaMovement();
         e.invulnerableTime = 0;
@@ -195,27 +209,74 @@ public final class Gate {
         if (e instanceof ServerPlayer) e.hurtMarked = true;
     }
 
-    /** How hard the barrage is right now: building up from the first volley, everything at once near the end. */
-    private static float intensity(int age) {
-        if (age < FIRE_START || age >= FINALE) return 0.0F;
-        if (age >= ALL_AT_ONCE) return 1.6F;
-        float t = Mth.clamp((age - FIRE_START) / 150.0F, 0.0F, 1.0F);
-        return 0.3F + 0.7F * t * t * (3.0F - 2.0F * t);
+    // ------------------------------------------------------------------ holding the opponent
+
+    /**
+     * The opponent can't move while the Gate is open: no walking, jumping, flying or swimming away. They take no
+     * damage until the last sword strikes; the rain of swords only nails them where they stand.
+     */
+    private static void pin(Active a, ServerPlayer sp) {
+        LivingEntity t = a.target != null && valid(a.target, sp) ? a.target : null;
+        if (t != a.pinned) {
+            a.pinned = t;
+            a.pinAt = t == null ? null : t.position();
+        }
+        if (t == null) return;
+        Vec3 at = a.pinAt;
+        t.setDeltaMovement(Vec3.ZERO);
+        t.fallDistance = 0.0F;
+        if (t.position().distanceToSqr(at) > 1.0E-4D) {
+            if (t instanceof ServerPlayer p) p.connection.teleport(at.x, at.y, at.z, p.getYRot(), p.getXRot());
+            else t.setPos(at.x, at.y, at.z);
+        }
+        t.hurtMarked = true;
+        if (t instanceof net.minecraft.world.entity.Mob m) m.getNavigation().stop();
+        if (a.clock % 10 == 0) {
+            t.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 30, 9, false, false, false));
+            t.addEffect(new MobEffectInstance(MobEffects.JUMP, 30, 250, false, false, false));
+        }
     }
 
-    private static void barrage(Active a, ServerPlayer sp) {
-        float k = intensity(a.age);
-        if (k <= 0.0F) return;
-        float dmg = 3.0F + 5.0F * k;
-        if (a.target != null && valid(a.target, sp)) strike(a.target, sp, dmg);
-        // weapons that miss still land around the target
-        if (a.age % 10 == 0) {
-            Vec3 c = a.aim;
-            for (LivingEntity e : a.level.getEntitiesOfClass(LivingEntity.class, new AABB(c, c).inflate(5.0D),
-                    e -> e != a.target && valid(e, sp))) {
-                strike(e, sp, dmg * 2.0F);
+    private static void unpin(Active a) {
+        if (a.pinned == null) return;
+        a.pinned.removeEffect(MobEffects.MOVEMENT_SLOWDOWN);
+        a.pinned.removeEffect(MobEffects.JUMP);
+        a.pinned = null;
+        a.pinAt = null;
+    }
+
+    // ------------------------------------------------------------------ the wait for the caster's word
+
+    /** Right-click (or Alt) from the caster while the Gate waits: the swords fly, at whatever they're looking at. */
+    public static void command(ServerPlayer sp) {
+        Active a = ACTIVE.get(sp.getUUID());
+        if (a == null || !a.holding) return;
+        release(a, sp, true);
+    }
+
+    private static void release(Active a, ServerPlayer sp, boolean aimed) {
+        a.holding = false;
+        a.released = true;
+        if (aimed) {
+            Vec3 eye = sp.getEyePosition(), look = sp.getLookAngle();
+            EntityHitResult hit = ProjectileUtil.getEntityHitResult(sp, eye, eye.add(look.scale(80.0D)),
+                    sp.getBoundingBox().expandTowards(look.scale(80.0D)).inflate(2.0D),
+                    e -> e instanceof LivingEntity le && valid(le, sp), 80.0D * 80.0D);
+            if (hit != null && hit.getEntity() instanceof LivingEntity le) {
+                a.target = le;
+                a.aim = le.getBoundingBox().getCenter();
             }
         }
+        sendTarget(a, sp);
+        TrueOneAboveMod.PACKET_HANDLER.send(near(a, sp.position()), new Packets.GateGo(a.caster));
+        sound(a.level, sp.position(), SoundEvents.TRIDENT_THUNDER, 2.5F, 0.8F);
+        sound(a.level, sp.position(), SoundEvents.BELL_RESONATE, 2.5F, 0.5F);
+    }
+
+    private static void sendTarget(Active a, ServerPlayer sp) {
+        int tid = a.target == null ? -1 : a.target.getId();
+        a.sentTargetId = tid;
+        TrueOneAboveMod.PACKET_HANDLER.send(near(a, sp.position()), new Packets.GateTarget(a.caster, tid, a.aim.x, a.aim.y, a.aim.z));
     }
 
     /** The rain of swords leaves small pits in the ground around the opponent (if they are on the ground). */
@@ -260,10 +321,12 @@ public final class Gate {
     private static void finale(Active a, ServerPlayer sp) {
         Vec3 c = a.finale != null ? a.finale : a.aim;
         double reach = BLAST;
-        if (a.target != null && valid(a.target, sp)) strike(a.target, sp, 400.0F);
+        // the only damage the Gate does: everything it held back lands at once
+        unpin(a);
+        if (a.target != null && valid(a.target, sp)) strike(a.target, sp, TARGET_DAMAGE);
         for (LivingEntity e : a.level.getEntitiesOfClass(LivingEntity.class, new AABB(c, c).inflate(reach, reach + 6.0D, reach),
                 e -> e != a.target && valid(e, sp))) {
-            strike(e, sp, 100.0F);
+            strike(e, sp, 150.0F);
             Vec3 away = e.position().subtract(c);
             if (away.lengthSqr() > 1.0E-4D) {
                 Vec3 push = away.normalize().scale(1.4D);
@@ -340,7 +403,13 @@ public final class Gate {
         Iterator<Active> it = ACTIVE.values().iterator();
         while (it.hasNext()) {
             Active a = it.next();
-            a.age++;
+            a.clock++;
+            if (a.holding) {
+                a.held++;
+            } else {
+                a.age++;
+                if (a.age == WAIT_AT && a.waitMax > 0 && !a.released) { a.holding = true; a.held = 0; }
+            }
             ServerPlayer sp = server.getPlayerList().getPlayer(a.caster);
             if (a.age >= DURATION || sp == null || !sp.isAlive() || sp.serverLevel() != a.level) {
                 end(a, sp, server);
@@ -354,15 +423,14 @@ public final class Gate {
                 sp.getAbilities().flying = true;
                 sp.onUpdateAbilities();
             }
-            if (a.age % 5 == 0) {
+            if (a.holding && a.held >= a.waitMax) release(a, sp, false);
+            if (a.age < FINALE_HIT) pin(a, sp);
+            if (a.clock % 5 == 0) {
                 if (!valid(a.target, sp)) a.target = pick(sp, a.target, false);
                 if (a.target != null) a.aim = a.target.getBoundingBox().getCenter();
-                int tid = a.target == null ? -1 : a.target.getId();
-                a.sentTargetId = tid;
-                TrueOneAboveMod.PACKET_HANDLER.send(near(a, sp.position()),
-                        new Packets.GateTarget(a.caster, tid, a.aim.x, a.aim.y, a.aim.z));
+                sendTarget(a, sp);
             }
-            if ((a.age & 1) == 0) barrage(a, sp);
+            if (a.holding) continue;
             if (a.age >= FIRE_START + 10 && a.age < FINALE && a.age % (Platform.ANDROID ? 5 : 3) == 0) rainPit(a, sp);
             if (a.age == FINALE_POINT) fixFinale(a, sp);
             if (a.age == FINALE_HIT) finale(a, sp);
@@ -371,6 +439,7 @@ public final class Gate {
     }
 
     private static void end(Active a, ServerPlayer sp, MinecraftServer server) {
+        unpin(a);
         if (sp != null) {
             if (!sp.isCreative() && !sp.isSpectator()) {
                 sp.getAbilities().mayfly = a.wasMayfly;
@@ -389,6 +458,7 @@ public final class Gate {
     public static void forget(UUID id) { COOLDOWN.remove(id); }
 
     public static void reset() {
+        for (Active a : ACTIVE.values()) unpin(a);
         FLANKS.clear();
         ACTIVE.clear();
         COOLDOWN.clear();

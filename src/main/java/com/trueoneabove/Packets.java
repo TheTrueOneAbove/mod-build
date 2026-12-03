@@ -55,6 +55,10 @@ public final class Packets {
                 Optional.of(NetworkDirection.PLAY_TO_CLIENT));
         ch.registerMessage(22, GateFinale.class, GateFinale::encode, GateFinale::decode, GateFinale::handle,
                 Optional.of(NetworkDirection.PLAY_TO_CLIENT));
+        ch.registerMessage(23, GateCommand.class, (m, b) -> {}, b -> new GateCommand(), GateCommand::handle,
+                Optional.of(NetworkDirection.PLAY_TO_SERVER));
+        ch.registerMessage(24, GateGo.class, (m, b) -> b.writeUUID(m.caster), b -> new GateGo(b.readUUID()), GateGo::handle,
+                Optional.of(NetworkDirection.PLAY_TO_CLIENT));
         ch.registerMessage(21, GateEnd.class, (m, b) -> b.writeUUID(m.caster), b -> new GateEnd(b.readUUID()), GateEnd::handle,
                 Optional.of(NetworkDirection.PLAY_TO_CLIENT));
         ch.registerMessage(17, BelowSync.class, BelowSync::encode, BelowSync::decode, BelowSync::handle,
@@ -77,6 +81,27 @@ public final class Packets {
         }
     }
 
+    /** Client -> server: the caster right-clicked (or pressed Alt) while their Gate waits: unleash the swords. */
+    public static class GateCommand {
+        public static void handle(GateCommand m, Supplier<NetworkEvent.Context> ctx) {
+            ctx.get().enqueueWork(() -> { ServerPlayer p = ctx.get().getSender(); if (p != null) Gate.command(p); });
+            ctx.get().setPacketHandled(true);
+        }
+    }
+
+    /** Server -> clients: a waiting Gate was unleashed (the story clock runs again). */
+    public static class GateGo {
+        public final UUID caster;
+
+        public GateGo(UUID caster) { this.caster = caster; }
+
+        public static void handle(GateGo m, Supplier<NetworkEvent.Context> ctx) {
+            ctx.get().enqueueWork(() -> DistExecutor.unsafeRunWhenOn(Dist.CLIENT,
+                    () -> () -> com.trueoneabove.client.GateClient.onGo(m.caster)));
+            ctx.get().setPacketHandled(true);
+        }
+    }
+
     /** Server -> clients: a Gate opened. Everything the clients draw follows from this, the target and the clock. */
     public static class GateStart {
         public final UUID caster;
@@ -84,22 +109,25 @@ public final class Packets {
         public final long seed;
         public final double x, y, z, ax, ay, az;
         public final float yaw;
+        /** How long the Gate waits for its caster's word before it fires on its own (0: it doesn't wait). */
+        public final int waitTicks;
 
         public GateStart(UUID caster, int casterId, long seed, double x, double y, double z, float yaw,
-                         int targetId, double ax, double ay, double az) {
+                         int targetId, double ax, double ay, double az, int waitTicks) {
             this.caster = caster; this.casterId = casterId; this.seed = seed; this.x = x; this.y = y; this.z = z;
-            this.yaw = yaw; this.targetId = targetId; this.ax = ax; this.ay = ay; this.az = az;
+            this.yaw = yaw; this.targetId = targetId; this.ax = ax; this.ay = ay; this.az = az; this.waitTicks = waitTicks;
         }
 
         public static void encode(GateStart m, FriendlyByteBuf b) {
             b.writeUUID(m.caster); b.writeVarInt(m.casterId); b.writeLong(m.seed);
             b.writeDouble(m.x); b.writeDouble(m.y); b.writeDouble(m.z); b.writeFloat(m.yaw);
             b.writeInt(m.targetId); b.writeDouble(m.ax); b.writeDouble(m.ay); b.writeDouble(m.az);
+            b.writeVarInt(m.waitTicks);
         }
 
         public static GateStart decode(FriendlyByteBuf b) {
             return new GateStart(b.readUUID(), b.readVarInt(), b.readLong(), b.readDouble(), b.readDouble(), b.readDouble(),
-                    b.readFloat(), b.readInt(), b.readDouble(), b.readDouble(), b.readDouble());
+                    b.readFloat(), b.readInt(), b.readDouble(), b.readDouble(), b.readDouble(), b.readVarInt());
         }
 
         public static void handle(GateStart m, Supplier<NetworkEvent.Context> ctx) {

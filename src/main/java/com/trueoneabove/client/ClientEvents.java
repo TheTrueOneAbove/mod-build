@@ -133,6 +133,18 @@ public class ClientEvents {
 
         // ------------------------------------------------------------ input
 
+        /**
+         * While your Gate of Babylon is open, the mouse buttons don't use, place or break anything; while it waits,
+         * right-click unleashes it.
+         */
+        @SubscribeEvent
+        public static void onInteract(InputEvent.InteractionKeyMappingTriggered event) {
+            if (!GateClient.localActive()) return;
+            if (event.isUseItem()) GateClient.command();
+            event.setSwingHand(false);
+            event.setCanceled(true);
+        }
+
         @SubscribeEvent
         public static void onKey(InputEvent.Key event) {
             Minecraft mc = Minecraft.getInstance();
