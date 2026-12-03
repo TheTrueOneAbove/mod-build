@@ -110,3 +110,5 @@ On Android the built-in server gets smaller budgets (it shares the phone's CPU w
 - Ideas (dark sky, ink impact frames) are inspired by the God Wand mod's Sword Rain; no code or assets were copied (its assets are all-rights-reserved).
 
 Client visuals can't be tested by CI (dedicated server only), so expect to tune them after a look in game.
+
+Also from the God Wand Sword Rain idea list (re-made, nothing copied): a ceiling of dark cloud over the fight, a curved wall of swords hanging behind the caster that joins the swirl into the giant sword, and falling speed lines as the sword drops.
