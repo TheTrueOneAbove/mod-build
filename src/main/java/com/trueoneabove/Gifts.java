@@ -23,6 +23,7 @@ public final class Gifts {
     private static void gift(ItemStack st) {
         if (st.isEmpty()) return;
         if (st.getItem() instanceof JayRSkyArmorItem a) {
+            if (a.both) add(st, ModContent.FLARIAL_WARD.get());
             add(st, a.kind == 0 ? ModContent.FLARIAL_WARD.get() : ModContent.ATLAS_WARD.get());
             return;
         }

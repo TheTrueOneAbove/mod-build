@@ -12,6 +12,8 @@ import org.joml.Matrix4f;
  * the last sword; far away the swords are its sprite, painted from this model.
  *
  * Shading is done here: a sun, the camera's own light, a rim and a glint, plus how much each part glows by itself.
+ * The many swords are flat-shaded; the giant has its own, finer and rounder mesh ({@link GateGiantData}) with a normal
+ * at every corner, shaded smoothly.
  */
 final class GateModel {
     private GateModel() {}
@@ -28,12 +30,24 @@ final class GateModel {
     private static final float[] FQ, FR, FE, LQ, LR, LE, HW;
     private static final int[] FC, LC;
     private static final float[] FMIN, FMAX, LMIN, LMAX;
+    /** The giant: per quad 4 x (s, w, k, normal s, w, k); colours, glow, and the span along s. */
+    private static final float[] GQ, GE, GMIN, GMAX;
+    private static final int[] GC;
 
     static {
         FQ = floats(GateModelData.FULL_Q); FR = floats(GateModelData.FULL_R); FE = floats(GateModelData.FULL_E);
         LQ = floats(GateModelData.LOW_Q); LR = floats(GateModelData.LOW_R); LE = floats(GateModelData.LOW_E);
         FC = colours(GateModelData.FULL_RGB); LC = colours(GateModelData.LOW_RGB);
         HW = floats(GateModelData.HW);
+        float[] g = floats(String.join(" ", GateGiantData.Q));
+        GQ = g;
+        GE = floats(GateGiantData.E); GC = colours(GateGiantData.RGB);
+        GMIN = new float[GateGiantData.N]; GMAX = new float[GateGiantData.N];
+        for (int i = 0; i < GateGiantData.N; i++) {
+            float a = Float.MAX_VALUE, b = -Float.MAX_VALUE;
+            for (int c = 0; c < 4; c++) { float v = g[i * 24 + c * 6]; a = Math.min(a, v); b = Math.max(b, v); }
+            GMIN[i] = a; GMAX[i] = b;
+        }
         FMIN = new float[GateModelData.FULL_N]; FMAX = new float[GateModelData.FULL_N];
         LMIN = new float[GateModelData.LOW_N]; LMAX = new float[GateModelData.LOW_N];
         span(FQ, FMIN, FMAX);
@@ -41,10 +55,17 @@ final class GateModel {
     }
 
     private static float[] floats(String s) {
-        String[] p = s.trim().split(" ");
-        float[] out = new float[p.length];
-        for (int i = 0; i < p.length; i++) out[i] = Float.parseFloat(p[i]);
-        return out;
+        int n = 0, len = s.length();
+        for (int i = 0; i < len; i++) if (s.charAt(i) == ' ') n++;
+        float[] out = new float[n + 1];
+        int k = 0, from = 0;
+        for (int i = 0; i <= len; i++) {
+            if (i == len || s.charAt(i) == ' ') {
+                if (i > from) out[k++] = Float.parseFloat(s.substring(from, i));
+                from = i + 1;
+            }
+        }
+        return k == out.length ? out : java.util.Arrays.copyOf(out, k);
     }
 
     private static int[] colours(String s) {
@@ -98,6 +119,80 @@ final class GateModel {
             boolean hot = cut && hi[i] > top - molten;
             face(vc, m, A, cx, cy, cz, hot ? MOLTEN : col[i], e[i]);
         }
+    }
+
+    private static final float[] G = new float[24];
+    private static final float[] RGB = new float[3];
+
+    /**
+     * Draws the giant (as {@link #draw}, its own fine mesh), smoothly shaded: each corner lit by its own normal.
+     */
+    static void drawGiant(VertexConsumer vc, Matrix4f m, float tx, float ty, float tz,
+                          float dx, float dy, float dz, float wx, float wy, float wz, float kx, float ky, float kz,
+                          float len, float top) {
+        int n = GateGiantData.N;
+        boolean cut = top < 0.9999f;
+        float molten = 0.012f;
+        float ux = dx * len, uy = dy * len, uz = dz * len, vx = wx * len, vy = wy * len, vz = wz * len;
+        float px = kx * len, py = ky * len, pz = kz * len;
+        for (int i = 0; i < n; i++) {
+            if (cut && GMIN[i] > top) continue;
+            System.arraycopy(GQ, i * 24, G, 0, 24);
+            if (cut && GMAX[i] > top) clipGiant(top);
+            boolean hot = cut && GMAX[i] > top - molten;
+            int rgb = hot ? MOLTEN : GC[i];
+            for (int c = 0; c < 4; c++) {
+                int o = c * 6;
+                float s = G[o], w = G[o + 1], k = G[o + 2];
+                float x = tx + ux * s + vx * w + px * k, y = ty + uy * s + vy * w + py * k, z = tz + uz * s + vz * w + pz * k;
+                if (hot) {
+                    vc.vertex(m, x, y, z).color(0xFF, 0xF6, 0xDC, 0xFF).endVertex();
+                    continue;
+                }
+                float ns = G[o + 3], nw = G[o + 4], nk = G[o + 5];
+                float nx = dx * ns + wx * nw + kx * nk, ny = dy * ns + wy * nw + ky * nk, nz = dz * ns + wz * nw + kz * nk;
+                light(nx, ny, nz, x, y, z, rgb, GE[i]);
+                vc.vertex(m, x, y, z).color(RGB[0], RGB[1], RGB[2], 1f).endVertex();
+            }
+        }
+    }
+
+    /** As {@link #clip}, for the giant's corners (six numbers each; the normals stay). */
+    private static void clipGiant(float top) {
+        for (int c = 0; c < 4; c++) {
+            float s = G[c * 6];
+            if (s <= top) continue;
+            int in = -1;
+            for (int o : new int[] {(c + 1) & 3, (c + 3) & 3}) {
+                if (G[o * 6] <= top) { in = o; break; }
+            }
+            if (in < 0) { G[c * 6] = top; continue; }
+            float si = G[in * 6], t = (top - si) / (s - si);
+            G[c * 6] = top;
+            G[c * 6 + 1] = G[in * 6 + 1] + (G[c * 6 + 1] - G[in * 6 + 1]) * t;
+            G[c * 6 + 2] = G[in * 6 + 2] + (G[c * 6 + 2] - G[in * 6 + 2]) * t;
+        }
+    }
+
+    /** The light at (x, y, z) (from the camera) on a surface facing (nx, ny, nz), into RGB. */
+    private static void light(float nx, float ny, float nz, float x, float y, float z, int rgb, float emit) {
+        float nl = Mth.sqrt(nx * nx + ny * ny + nz * nz);
+        if (nl > 1.0E-6f) { nx /= nl; ny /= nl; nz /= nl; }
+        float br = (rgb >> 16 & 255) / 255f, bg = (rgb >> 8 & 255) / 255f, bb = (rgb & 255) / 255f;
+        float vl = Mth.sqrt(x * x + y * y + z * z) + 1.0E-4f;
+        float vx = -x / vl, vy = -y / vl, vz = -z / vl;
+        float ndl = Math.max(0f, nx * SX + ny * SY + nz * SZ), ndv = nx * vx + ny * vy + nz * vz;
+        float lit = Mth.clamp(0.42f + emit * 0.5f + 0.38f * ndl + 0.3f * Math.max(0f, ndv), 0f, 1.1f);
+        float f = 1f - Math.min(1f, Math.abs(ndv)), f2 = f * f, rim = f2 * f2 * 0.25f;
+        float hx = SX + vx, hy = SY + vy, hz = SZ + vz, hl = Mth.sqrt(hx * hx + hy * hy + hz * hz) + 1.0E-4f;
+        float sp = Math.max(0f, (nx * hx + ny * hy + nz * hz) / hl), sp2 = sp * sp, sp4 = sp2 * sp2, sp8 = sp4 * sp4;
+        float spec = sp8 * sp8 * sp2 * 0.45f; // ^18
+        // polished metal: a second, tighter glint
+        float sp16 = sp8 * sp8, sp32 = sp16 * sp16;
+        spec += sp32 * sp32 * 0.5f;
+        RGB[0] = Math.min(1f, br * lit + rim + spec);
+        RGB[1] = Math.min(1f, bg * lit + rim * 0.95f + spec);
+        RGB[2] = Math.min(1f, bb * lit + rim * 0.8f + spec * 0.9f);
     }
 
     /** Pulls the corners past s = top back along the quad's edges to s = top. */

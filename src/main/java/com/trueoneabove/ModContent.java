@@ -100,6 +100,10 @@ public final class ModContent {
     public static final RegistryObject<Item> ATLAS_CHESTPLATE = ITEMS.register("atlas_chestplate", () -> new JayRSkyArmorItem(JayRSkyGear.Armor.ATLAS, ArmorItem.Type.CHESTPLATE));
     public static final RegistryObject<Item> ATLAS_LEGGINGS = ITEMS.register("atlas_leggings", () -> new JayRSkyArmorItem(JayRSkyGear.Armor.ATLAS, ArmorItem.Type.LEGGINGS));
     public static final RegistryObject<Item> ATLAS_BOOTS = ITEMS.register("atlas_boots", () -> new JayRSkyArmorItem(JayRSkyGear.Armor.ATLAS, ArmorItem.Type.BOOTS));
+    public static final RegistryObject<Item> FLATLAS_HELMET = ITEMS.register("flatlas_helmet", () -> new JayRSkyArmorItem(JayRSkyGear.Armor.FLATLAS, ArmorItem.Type.HELMET));
+    public static final RegistryObject<Item> FLATLAS_CHESTPLATE = ITEMS.register("flatlas_chestplate", () -> new JayRSkyArmorItem(JayRSkyGear.Armor.FLATLAS, ArmorItem.Type.CHESTPLATE));
+    public static final RegistryObject<Item> FLATLAS_LEGGINGS = ITEMS.register("flatlas_leggings", () -> new JayRSkyArmorItem(JayRSkyGear.Armor.FLATLAS, ArmorItem.Type.LEGGINGS));
+    public static final RegistryObject<Item> FLATLAS_BOOTS = ITEMS.register("flatlas_boots", () -> new JayRSkyArmorItem(JayRSkyGear.Armor.FLATLAS, ArmorItem.Type.BOOTS));
     public static final RegistryObject<Item> FLARIAL_SWORD = ITEMS.register("flarial_sword", () -> new JayRSkySword(0));
     public static final RegistryObject<Item> ATLAS_SWORD = ITEMS.register("atlas_sword", () -> new JayRSkySword(1));
 
@@ -147,6 +151,10 @@ public final class ModContent {
                 out.accept(ATLAS_CHESTPLATE.get());
                 out.accept(ATLAS_LEGGINGS.get());
                 out.accept(ATLAS_BOOTS.get());
+                out.accept(FLATLAS_HELMET.get());
+                out.accept(FLATLAS_CHESTPLATE.get());
+                out.accept(FLATLAS_LEGGINGS.get());
+                out.accept(FLATLAS_BOOTS.get());
                 for (RegistryObject<Item> t : java.util.List.of(TWIN_DRILL, TETO_INGOT, BAGUETTE, TETO_ORE_ITEM,
                         TETO_BLOCK_ITEM, TETO_STONE_ITEM, TETO_GRASS_ITEM, BAGUETTE_BLOCK_ITEM, TETO_SWORD, TETO_AXE,
                         TETO_PICKAXE, TETO_SHOVEL, TETO_HOE, TETO_HELMET, TETO_CHESTPLATE, TETO_LEGGINGS, TETO_BOOTS)) {

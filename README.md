@@ -15,6 +15,7 @@ Every push builds it in GitHub Actions. Download it from the **Releases** page, 
 - **Swords**: the Flarial Sword is netherite recoloured red, the Atlas Sword netherite recoloured blue, with +2% over netherite (8.16 damage, 1.632 attack speed, 2072 durability). With any Flarial/Atlas armor (or a Ward) on: hold use and release, or press Right Shift, to cut the universe.
 - **Tools**: Flarial (red) and Atlas (blue) pickaxe, axe, shovel and hoe. Netherite +2%. Crafted like vanilla tools from Flarial / Atlas and sticks.
 - **Armor**: Atlas armor carries the blue A, Flarial armor the red F (on the item icons, the chest and the helmet).
+- **Flatlas armor**: half Atlas, half Flarial, split down the middle (Flarial on your right, Atlas on your left). Craft each piece from its Atlas and Flarial pieces (shapeless). Unbreakable, a little stronger than either (defense 4/9/7/4, toughness 4.5), and it counts as Atlas, so it opens the Gate of Babylon.
 - **Enchantments** (enchanting table, anvil, or the creative tab):
   - *Atlas Ward* / *Flarial Ward* on any armor: that piece counts as an Atlas / Flarial piece for its slot, with the same power. Four pieces give the full Power of JayRSky.
   - *Atlas Edge* / *Flarial Edge* on any sword: Right Shift cuts the universe, like the real swords.
