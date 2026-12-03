@@ -137,6 +137,24 @@ The sky wall is now the hex lattice from God Wand's Sword Rain (760 / 460 / 220 
   every 12 ticks at first, every 7 as the rain thickens and every 3 when every gate fires at once. The opponent
   is never hurt by the small swords: only the giant ones touch it. You, your pets, armor stands and players in
   Creative are never hit.
+- **Five seconds of swirl.** After the barrage the wall of swords, the halo and streams from the gates fly to
+  where the last sword will hang and turn there for five seconds: a funnel of swords about a hundred blocks tall,
+  narrow at the bottom and wide at the top, tightening and speeding up round a column of light. Then the sword forms
+  from the tip up and the funnel pours into it: each sword spirals in to its spot just as the blade forms there. The
+  strike is now at 650 ticks (was 560); the server and client agree on it (network protocol 18).
+- **Gates to the horizon.** As the gates open, a second field of them opens in a wave running outward across the
+  whole sky, out to 3200 blocks: 1500 / 900 / 450 on High / Medium / Low, all open before the swords can fly. Past
+  the render distance they're drawn nearer and smaller in proportion (they look the same), so the view's far limit
+  never cuts them off. They don't fire (no sword could cross that far in time), but a flash runs out across them
+  to the horizon when every gate fires at once.
+- **New gate rings.** Every gate is redrawn: a double golden rim with engraved ticks and a crown of spikes, a band
+  of runes turning inside it, liquid gold rippling outward from a white-hot core, glints running round the rim
+  (`tools/gate_frames.py` draws the 16 frames into `textures/fx/gate.png`). Near gates also get a ring of runes
+  turning round them, a thin ring of light breathing at the rim, and a ripple across the gate each time it fires.
+- **Camera that follows.** When the opponent changes, the aim and the camera glide over in half a second instead of
+  jumping; the shots of the swirl glide onto the strike's real spot (fixed at 460 ticks now, before the camera goes
+  under the swirl); every shot after the rise climbs over hills, trees and walls that hide what it's looking at
+  (eased per tick, the same at any frame rate, and reset on each cut); the glide home at the end is 26 ticks.
 - **A bigger halo.** The giant ring of swords around you has nearly twice as many: about 3900 swords (2300 on
   Medium, 1300 on Low), with two more rows in the crown, a third wide ring and a new far ring outside it.
 - **New swords.** Every sword is now a light-gold pixel-art sword in Minecraft's item style (our own art). The ones
@@ -155,10 +173,13 @@ The sky wall is now the hex lattice from God Wand's Sword Rain (760 / 460 / 220 
   - a shot from the ground that tumbles as the river of swords lands;
   - a huge wide shot from the side;
   - circling the opponent, punching in on every hit;
-  - inside the coil of swords as the giant sword is forged;
+  - under the swirl, looking up as the swords gather;
+  - the whole swirl, wide (all hundred blocks of it in frame);
+  - riding round with the swirl as the swords overtake the camera;
+  - under the giant sword as it forms from the tip up;
   - the sword coming down;
   - ink impact frames;
   - skimming away from the crater;
   - looking up as the flanking swords fall.
 
-  The Gate now runs 32 seconds so the flanking swords are in the film.
+  The Gate now runs about 37 seconds (the strike lands at 32.5 s) so the five-second swirl and the flanking swords are in the film.
