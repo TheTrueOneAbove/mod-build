@@ -12,7 +12,7 @@ import net.minecraftforge.network.simple.SimpleChannel;
 @Mod(TrueOneAboveMod.MODID)
 public class TrueOneAboveMod {
     public static final String MODID = "trueoneabove";
-    private static final String PROTOCOL_VERSION = "16";
+    private static final String PROTOCOL_VERSION = "17";
     public static final SimpleChannel PACKET_HANDLER = NetworkRegistry.newSimpleChannel(
             new ResourceLocation(MODID, "main"),
             () -> PROTOCOL_VERSION,

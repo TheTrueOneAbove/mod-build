@@ -59,6 +59,8 @@ public final class Packets {
                 Optional.of(NetworkDirection.PLAY_TO_SERVER));
         ch.registerMessage(24, GateGo.class, (m, b) -> b.writeUUID(m.caster), b -> new GateGo(b.readUUID()), GateGo::handle,
                 Optional.of(NetworkDirection.PLAY_TO_CLIENT));
+        ch.registerMessage(25, GateVictims.class, GateVictims::encode, GateVictims::decode, GateVictims::handle,
+                Optional.of(NetworkDirection.PLAY_TO_CLIENT));
         ch.registerMessage(21, GateEnd.class, (m, b) -> b.writeUUID(m.caster), b -> new GateEnd(b.readUUID()), GateEnd::handle,
                 Optional.of(NetworkDirection.PLAY_TO_CLIENT));
         ch.registerMessage(17, BelowSync.class, BelowSync::encode, BelowSync::decode, BelowSync::handle,
@@ -158,6 +160,36 @@ public final class Packets {
         public static void handle(GateTarget m, Supplier<NetworkEvent.Context> ctx) {
             ctx.get().enqueueWork(() -> DistExecutor.unsafeRunWhenOn(Dist.CLIENT,
                     () -> () -> com.trueoneabove.client.GateClient.onTarget(m)));
+            ctx.get().setPacketHandled(true);
+        }
+    }
+
+    /** Server -> clients: who else the rain of small swords is hitting (entity ids; never the opponent). */
+    public static class GateVictims {
+        public final UUID caster;
+        public final int[] ids;
+
+        public GateVictims(UUID caster, int[] ids) {
+            this.caster = caster; this.ids = ids;
+        }
+
+        public static void encode(GateVictims m, FriendlyByteBuf b) {
+            b.writeUUID(m.caster);
+            b.writeVarInt(m.ids.length);
+            for (int id : m.ids) b.writeVarInt(id);
+        }
+
+        public static GateVictims decode(FriendlyByteBuf b) {
+            UUID caster = b.readUUID();
+            int n = Math.min(b.readVarInt(), 64);
+            int[] ids = new int[n];
+            for (int i = 0; i < n; i++) ids[i] = b.readVarInt();
+            return new GateVictims(caster, ids);
+        }
+
+        public static void handle(GateVictims m, Supplier<NetworkEvent.Context> ctx) {
+            ctx.get().enqueueWork(() -> DistExecutor.unsafeRunWhenOn(Dist.CLIENT,
+                    () -> () -> com.trueoneabove.client.GateClient.onVictims(m)));
             ctx.get().setPacketHandled(true);
         }
     }

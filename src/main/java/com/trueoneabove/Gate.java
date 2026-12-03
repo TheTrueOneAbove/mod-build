@@ -67,6 +67,10 @@ public final class Gate {
     private static final float TARGET_DAMAGE = 1500.0F;
     /** How far the Gate looks for an opponent. */
     private static final double RANGE = 48.0D;
+    /** The rain of small swords: how far round the opponent it reaches others, how many at once, and each hit. */
+    private static final double RAIN_REACH = 28.0D;
+    private static final int RAIN_VICTIMS = 12;
+    private static final float RAIN_DAMAGE = 4.0F;
 
     public static final ResourceKey<DamageType> DAMAGE =
             ResourceKey.create(Registries.DAMAGE_TYPE, new ResourceLocation(TrueOneAboveMod.MODID, "gate_of_babylon"));
@@ -90,6 +94,9 @@ public final class Gate {
         /** The opponent is held where they stand from the cast until the last sword strikes. */
         LivingEntity pinned;
         Vec3 pinAt;
+        /** Everything else near the opponent: the rain of swords hits these (the opponent only feels the giant ones). */
+        final List<LivingEntity> victims = new java.util.ArrayList<>();
+        int[] sentVictims = new int[0];
 
         Active(UUID caster, ServerLevel level, long seed) {
             this.caster = caster; this.level = level; this.seed = seed;
@@ -320,6 +327,37 @@ public final class Gate {
         TrueOneAboveMod.PACKET_HANDLER.send(near(a, sp.position()), new Packets.GateTarget(a.caster, tid, a.aim.x, a.aim.y, a.aim.z));
     }
 
+    /** Who else the rain of small swords is hitting: the nearest living things round the opponent, never the opponent. */
+    private static void findVictims(Active a, ServerPlayer sp) {
+        a.victims.clear();
+        if (a.aim != null) {
+            Vec3 c = a.aim;
+            List<LivingEntity> around = new java.util.ArrayList<>(a.level.getEntitiesOfClass(LivingEntity.class,
+                    new AABB(c, c).inflate(RAIN_REACH, 20.0D, RAIN_REACH), e -> e != a.target && valid(e, sp)));
+            around.sort((x, y) -> Double.compare(x.distanceToSqr(c), y.distanceToSqr(c)));
+            for (int i = 0; i < around.size() && i < RAIN_VICTIMS; i++) a.victims.add(around.get(i));
+        }
+        int[] ids = new int[a.victims.size()];
+        for (int i = 0; i < ids.length; i++) ids[i] = a.victims.get(i).getId();
+        if (java.util.Arrays.equals(ids, a.sentVictims) && a.clock % 40 != 0) return;
+        a.sentVictims = ids;
+        TrueOneAboveMod.PACKET_HANDLER.send(near(a, sp.position()), new Packets.GateVictims(a.caster, ids));
+    }
+
+    /**
+     * The rain of small swords hurts everything else round the opponent, harder as it thickens and hardest when every
+     * gate fires at once. The opponent is never hurt by it: only the giant swords touch them.
+     */
+    private static void rain(Active a, ServerPlayer sp) {
+        if (a.victims.isEmpty()) return;
+        int every = a.age >= ALL_AT_ONCE ? 3 : a.age < FIRE_START + 70 ? 12 : 7;
+        for (LivingEntity e : a.victims) {
+            if (e == a.target || !valid(e, sp)) continue;
+            if ((a.age + e.getId()) % every != 0) continue;
+            strike(e, sp, RAIN_DAMAGE);
+        }
+    }
+
     /** The rain of swords leaves small pits in the ground around the opponent (if they are on the ground). */
     private static void rainPit(Active a, ServerPlayer sp) {
         if (!TOAServerConfig.GATE_CRATER.get() || a.aim == null) return;
@@ -470,8 +508,10 @@ public final class Gate {
                 if (!valid(a.target, sp)) a.target = pick(sp, a.target, false);
                 if (a.target != null) a.aim = a.target.getBoundingBox().getCenter();
                 sendTarget(a, sp);
+                findVictims(a, sp);
             }
             if (a.holding) continue;
+            if (a.age >= FIRE_START + 10 && a.age < FINALE) rain(a, sp);
             if (a.age >= FIRE_START + 10 && a.age < FINALE && a.age % (Platform.ANDROID ? 5 : 3) == 0) rainPit(a, sp);
             if (a.age == FINALE_POINT) fixFinale(a, sp);
             if (a.age == FINALE_HIT) finale(a, sp);

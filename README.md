@@ -132,6 +132,13 @@ The sky wall is now the hex lattice from God Wand's Sword Rain (760 / 460 / 220 
   the camera pulls far back to show the whole sky of gates, then settles over your shoulder so you can aim.
 - **The opponent is held in place** from the cast until the last sword lands: it can't walk, jump, fly or swim
   away, and it takes **no damage until the giant sword strikes** (1500 to it, 150 to everything else nearby).
+- **The rain of swords hits everyone else.** Up to 12 other living things within 28 blocks of the opponent get
+  a share of the small swords (more of the rain goes to them the more there are) and take 4 damage per hit,
+  every 12 ticks at first, every 7 as the rain thickens and every 3 when every gate fires at once. The opponent
+  is never hurt by the small swords: only the giant ones touch it. You, your pets, armor stands and players in
+  Creative are never hit.
+- **A bigger halo.** The giant ring of swords around you has nearly twice as many: about 3900 swords (2300 on
+  Medium, 1300 on Low), with two more rows in the crown, a third wide ring and a new far ring outside it.
 - **New swords.** Every sword is now a light-gold pixel-art sword in Minecraft's item style (our own art). The ones
   near the camera are real 3D models one pixel thick. Every sword, including the ones in the rings and the wall, slants at the target.
   The giant sword is the same sword made enormous: each pixel a block of gold, forming pixel by pixel from the tip up.
