@@ -30,6 +30,7 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.ClipContext;
@@ -188,6 +189,8 @@ public final class GateClient {
         final boolean local;
         int targetId, targetTick;
         double tx, ty, tz, ptx, pty, ptz;
+        /** Everything else the rain of small swords is hitting (entity ids, from the server; never the opponent). */
+        int[] victims = new int[0];
         final List<Portal> portals = new ArrayList<>();
         final List<Sword> flying = new ArrayList<>();
         final ArrayDeque<Stuck> stuck = new ArrayDeque<>();
@@ -295,6 +298,12 @@ public final class GateClient {
         g.tx = m.x; g.ty = m.y; g.tz = m.z;
         g.targetId = m.targetId;
         g.targetTick = ClientState.tick;
+    }
+
+    public static void onVictims(Packets.GateVictims m) {
+        G g = GATES.get(m.caster);
+        if (g == null) return;
+        g.victims = m.ids;
     }
 
     public static void onFinale(Packets.GateFinale m) {
@@ -433,14 +442,20 @@ public final class GateClient {
         }
     }
 
-    /** The giant ring of swords round the caster (see G.haloR): about 2000 swords, 1200 on Medium, 700 on Low. */
+    /**
+     * The giant ring of swords round the caster (see G.haloR): about 3900 swords, 2300 on Medium, 1300 on Low. The
+     * inner ring stays as thin as it was (it is near enough to be drawn as solid swords, which the barrage needs);
+     * the crown, the wide ring and the far ring outside it are where the extra swords go.
+     */
     private static void buildHalo(G g, Random r) {
         float dens = q() == 2 ? 1f : q() == 1 ? 0.6f : 0.33f;
         // radius, height, blade length, spacing round the ring
         float[][] rows = {
                 {26f, -1.6f, 2.2f, 1.1f}, {26f, 1.6f, 2.2f, 1.1f},
-                {43.2f, -6.4f, 3.0f, 1.1f}, {42.6f, -3.2f, 3.0f, 1.1f}, {42f, 0f, 3.2f, 1.1f}, {42.6f, 3.2f, 3.0f, 1.1f}, {43.2f, 6.4f, 3.0f, 1.1f},
-                {60f, -4.5f, 3.6f, 1.3f}, {60f, 5f, 3.6f, 1.3f},
+                {44.4f, -9.6f, 2.8f, 0.95f}, {43.2f, -6.4f, 3.0f, 0.95f}, {42.6f, -3.2f, 3.0f, 0.95f}, {42f, 0f, 3.2f, 0.95f},
+                {42.6f, 3.2f, 3.0f, 0.95f}, {43.2f, 6.4f, 3.0f, 0.95f}, {44.4f, 9.6f, 2.8f, 0.95f},
+                {60f, -6f, 3.6f, 1.15f}, {59f, 0.5f, 3.8f, 1.15f}, {60f, 7f, 3.6f, 1.15f},
+                {78f, -3f, 4.2f, 1.4f}, {78f, 4f, 4.2f, 1.4f},
         };
         int n = rows.length;
         g.haloR = new float[n]; g.haloY = new float[n]; g.haloW = new float[n]; g.haloPh = new float[n]; g.haloLen = new float[n];
@@ -595,13 +610,36 @@ public final class GateClient {
             float rate = age >= ALL_AT_ONCE ? 0.45f : 0.05f + 0.10f * Fx.smooth((age - FIRE_START) / 140f);
             if (age == ALL_AT_ONCE) for (Portal p : g.portals) p.acc += 1f;
             int cap = capFlying(), throwsHeard = 0;
+            // the others round the opponent: where each one is now, and whether it stands on the ground
+            int nv = 0;
+            Minecraft mc = Minecraft.getInstance();
+            if (mc.level != null) {
+                for (int id : g.victims) {
+                    if (nv >= VX.length) break;
+                    Entity e = mc.level.getEntity(id);
+                    if (!(e instanceof LivingEntity le) || !le.isAlive() || e.isRemoved()) continue;
+                    Vec3 vc = e.getBoundingBox().getCenter();
+                    double gy = groundAt(vc.x, vc.z, e.getY() - 1.0D);
+                    VX[nv] = vc.x; VY[nv] = vc.y; VZ[nv] = vc.z; VG[nv] = gy;
+                    VW[nv] = Math.max(0.35D, e.getBbWidth() * 0.6D);
+                    VON[nv] = e.getY() - gy < 3.0D;
+                    nv++;
+                }
+            }
+            // a share of the rain goes to them, more the more there are, the opponent still buried under the rest
+            float toOthers = Math.min(0.42f, 0.14f * nv);
             for (Portal p : g.portals) {
                 if (!p.opened || openAge(g, age) < p.open + 10) continue;
                 p.acc += rate * p.rate;
                 while (p.acc >= 1f) {
                     p.acc -= 1f;
                     if (g.flying.size() >= cap) continue;
-                    launch(g, p, age, rnd, tgt, grounded, groundT);
+                    if (nv > 0 && rnd.nextFloat() < toOthers) {
+                        int v = rnd.nextInt(nv);
+                        launch(g, p, age, rnd, new Vec3(VX[v], VY[v], VZ[v]), VON[v], VG[v], VW[v]);
+                    } else {
+                        launch(g, p, age, rnd, tgt, grounded, groundT, 1.0D);
+                    }
                     if ((age & 1) == 0 && throwsHeard++ < 2) play(SoundEvents.TRIDENT_THROW, p.x, p.y, p.z, 0.45f, 1.2f + rnd.nextFloat() * 0.7f);
                 }
             }
@@ -785,10 +823,19 @@ public final class GateClient {
         }
     }
 
-    private static void launch(G g, Portal p, int age, RandomSource rnd, Vec3 tgt, boolean grounded, double groundT) {
+    /** Where the others the rain is hitting are this tick (see G.victims): centre, ground under them, body size, on the ground. */
+    private static final double[] VX = new double[16], VY = new double[16], VZ = new double[16], VG = new double[16], VW = new double[16];
+    private static final boolean[] VON = new boolean[16];
+
+    /**
+     * One sword from gate p at tgt; it lands within a few blocks of it (spread 1) or right on a body that size (a
+     * smaller spread: on a single mob a wide spread reads as misses).
+     */
+    private static void launch(G g, Portal p, int age, RandomSource rnd, Vec3 tgt, boolean grounded, double groundT, double size) {
         Sword s = new Sword();
         s.sx = p.x; s.sy = p.y; s.sz = p.z;
-        double spread = 0.3D + 2.6D * Math.pow(rnd.nextDouble(), 0.8D), a = rnd.nextDouble() * Math.PI * 2.0D;
+        double spread = size >= 1.0D ? 0.3D + 2.6D * Math.pow(rnd.nextDouble(), 0.8D) : size * (0.2D + 1.6D * rnd.nextDouble()),
+                a = rnd.nextDouble() * Math.PI * 2.0D;
         double ex = tgt.x + Math.cos(a) * spread, ez = tgt.z + Math.sin(a) * spread, ey;
         s.ground = grounded && rnd.nextFloat() < 0.65f;
         if (s.ground) ey = groundAt(ex, ez, groundT) + 0.05D;
