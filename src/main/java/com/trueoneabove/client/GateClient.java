@@ -1030,14 +1030,29 @@ public final class GateClient {
 
     // ---------------------------------------------------------------- Alt
 
-    /**
-     * Alt was pressed: while a Gate of your own waits, it unleashes the swords; otherwise, in Atlas armor, it opens the
-     * Gate of Babylon.
-     */
+    /** How long Alt is held to open the Gate, in client ticks (a stray tap does nothing). */
+    private static final int HOLD_TICKS = 10;
+    private static int altHeld;
+    private static boolean altFired;
+
+    /** A tap of Alt: while a Gate of your own waits, it unleashes the swords. */
     public static void onAlt(Minecraft mc) {
-        if (localGate != null) { command(); return; }
-        if (mc.player == null || Armor.atlasPieces(mc.player) <= 0) return;
-        TrueOneAboveMod.PACKET_HANDLER.sendToServer(new Packets.GateCast());
+        if (localGate != null) command();
+    }
+
+    /** Every client tick: holding Alt for half a second in Atlas armor opens the Gate of Babylon (once per hold). */
+    public static void holdAlt(Minecraft mc) {
+        if (mc.player == null || mc.screen != null || localGate != null || !ClientEvents.GATE_KEY.isDown()) {
+            altHeld = 0;
+            if (!ClientEvents.GATE_KEY.isDown()) altFired = false;
+            return;
+        }
+        if (altFired || Armor.atlasPieces(mc.player) <= 0) return;
+        if (++altHeld >= HOLD_TICKS) {
+            altFired = true;
+            altHeld = 0;
+            TrueOneAboveMod.PACKET_HANDLER.sendToServer(new Packets.GateCast());
+        }
     }
 
     // ---------------------------------------------------------------- drawing
