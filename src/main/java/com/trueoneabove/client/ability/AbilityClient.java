@@ -33,6 +33,7 @@ public final class AbilityClient {
         PARTS.put(Ability.SUPERNOVA, new SupernovaClient());
         PARTS.put(Ability.ATOMIC, new AtomicClient());
         PARTS.put(Ability.FUGA, new FugaClient());
+        PARTS.put(Ability.SILENT_GATE, new SilentGateClient());
     }
 
     public static Part part(Ability a) { return PARTS.get(a); }
