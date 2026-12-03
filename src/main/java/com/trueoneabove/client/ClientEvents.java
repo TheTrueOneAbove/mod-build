@@ -155,7 +155,7 @@ public class ClientEvents {
         public static void onKey(InputEvent.Key event) {
             Minecraft mc = Minecraft.getInstance();
             if (mc.player == null || mc.screen != null) return;
-            // Alt: the Gate of Babylon (the mod menu lives in Options now)
+            // Alt: hold it to open the Gate of Babylon (see GateClient.holdAlt); a tap releases a waiting Gate
             while (GATE_KEY.consumeClick()) GateClient.onAlt(mc);
             while (PUNCH_KEY.consumeClick()) {
                 boolean one = TrueOneAboveMod.isTheOne(mc.player);
@@ -247,6 +247,7 @@ public class ClientEvents {
             ClientState.tick++;
             ClientState.decay();
             GateClient.tick(mc);
+            GateClient.holdAlt(mc);
 
             if (!ClientState.destSent && mc.getConnection() != null) {
                 ClientState.destSent = true;
