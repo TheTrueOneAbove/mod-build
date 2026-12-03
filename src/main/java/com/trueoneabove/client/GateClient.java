@@ -499,7 +499,6 @@ public final class GateClient {
     // ---------------------------------------------------------------- the simulation (20 times a second)
 
     public static void tick(Minecraft mc) {
-        tickAlt(mc);
         if (GATES.isEmpty() || mc.level == null) return;
         long t0 = System.nanoTime();
         try {
@@ -1029,39 +1028,16 @@ public final class GateClient {
         return 0f;
     }
 
-    // ---------------------------------------------------------------- triple Alt
-
-    private static int altCount;
-    private static long altFirst, altLast;
-    private static boolean menuPending;
+    // ---------------------------------------------------------------- Alt
 
     /**
-     * Alt was pressed. In Atlas armor, three presses in a second open the Gate; a single press still opens the mod
-     * menu, a moment later (to see whether more presses come). Returns true to open the menu right away.
+     * Alt was pressed: while a Gate of your own waits, it unleashes the swords; otherwise, in Atlas armor, it opens the
+     * Gate of Babylon.
      */
-    public static boolean onAlt(Minecraft mc) {
-        if (localGate != null) { command(); return false; }
-        if (mc.player == null || Armor.atlasPieces(mc.player) <= 0) return true;
-        long now = Util.getMillis();
-        if (now - altFirst > 1000L) { altFirst = now; altCount = 0; }
-        altCount++;
-        altLast = now;
-        if (altCount >= 3) {
-            altCount = 0;
-            altFirst = 0L;
-            menuPending = false;
-            TrueOneAboveMod.PACKET_HANDLER.sendToServer(new Packets.GateCast());
-        } else {
-            menuPending = true;
-        }
-        return false;
-    }
-
-    private static void tickAlt(Minecraft mc) {
-        if (!menuPending || Util.getMillis() - altLast < 420L) return;
-        menuPending = false;
-        altCount = 0;
-        if (mc.screen == null && mc.player != null && localGate == null) mc.setScreen(new ModMenuScreen());
+    public static void onAlt(Minecraft mc) {
+        if (localGate != null) { command(); return; }
+        if (mc.player == null || Armor.atlasPieces(mc.player) <= 0) return;
+        TrueOneAboveMod.PACKET_HANDLER.sendToServer(new Packets.GateCast());
     }
 
     // ---------------------------------------------------------------- drawing

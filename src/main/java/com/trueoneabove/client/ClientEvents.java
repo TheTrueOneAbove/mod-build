@@ -61,8 +61,8 @@ public class ClientEvents {
 
     public static final KeyMapping PUNCH_KEY = new KeyMapping(
             "key.trueoneabove.reality_punch", GLFW.GLFW_KEY_RIGHT_SHIFT, CATEGORY);
-    public static final KeyMapping MENU_KEY = new KeyMapping(
-            "key.trueoneabove.menu", GLFW.GLFW_KEY_LEFT_ALT, CATEGORY);
+    public static final KeyMapping GATE_KEY = new KeyMapping(
+            "key.trueoneabove.gate", GLFW.GLFW_KEY_LEFT_ALT, CATEGORY);
 
     /** Rise profile of "Let there be light" (client ticks). */
     private static final int RISE_START = 20;
@@ -116,7 +116,7 @@ public class ClientEvents {
         @SubscribeEvent
         public static void registerKeys(RegisterKeyMappingsEvent event) {
             event.register(PUNCH_KEY);
-            event.register(MENU_KEY);
+            event.register(GATE_KEY);
         }
 
         @SubscribeEvent
@@ -155,10 +155,8 @@ public class ClientEvents {
         public static void onKey(InputEvent.Key event) {
             Minecraft mc = Minecraft.getInstance();
             if (mc.player == null || mc.screen != null) return;
-            while (MENU_KEY.consumeClick()) {
-                // in Atlas armor, Alt three times opens the Gate of Babylon (a single press still opens the menu)
-                if (GateClient.onAlt(mc)) mc.setScreen(new ModMenuScreen());
-            }
+            // Alt: the Gate of Babylon (the mod menu lives in Options now)
+            while (GATE_KEY.consumeClick()) GateClient.onAlt(mc);
             while (PUNCH_KEY.consumeClick()) {
                 boolean one = TrueOneAboveMod.isTheOne(mc.player);
                 if (mc.options.keyJump.isDown()) {

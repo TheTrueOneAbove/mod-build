@@ -99,8 +99,14 @@ public class ModMenuScreen extends Screen {
     private static final String[] QUAL = {"Low", "Medium", "High"};
     private final String countStr;
 
-    public ModMenuScreen() {
+    /** The screen to go back to when this one closes (the Options screen it was opened from), or null. */
+    private final Screen parent;
+
+    public ModMenuScreen() { this(null); }
+
+    public ModMenuScreen(Screen parent) {
         super(Component.literal("TheTrueOneAbove"));
+        this.parent = parent;
         for (IModInfo info : ModList.get().getMods()) all.add(new Row(info));
         all.sort(Comparator.comparing(r -> r.name.toLowerCase(Locale.ROOT)));
         shown.addAll(all);
@@ -214,6 +220,9 @@ public class ModMenuScreen extends Screen {
         d.lines = font.split(Component.literal(desc), w);
         detail = d;
     }
+
+    @Override
+    public void onClose() { minecraft.setScreen(parent); }
 
     @Override
     // not a pause screen: pausing singleplayer saves every dimension (~50 with wonderland.jar), every time
