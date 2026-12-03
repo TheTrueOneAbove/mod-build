@@ -12,7 +12,7 @@ public enum Ability {
     SPATIAL_PATH("Spatial Path", "Hold Alt: toggle. Terrain parts around you, attacks and arrows can't touch you.", true),
     STONE_CANNON("Stone Cannon", "Hold Alt to charge a boulder, let go to fire it.", true),
     SINGULARITY("Singularity", "Hold Alt, let go: a violet star tears up the ground and holds it. Tap Alt to slam it shut.", true),
-    EARTH_DRILL("Earth Drill", "Hold Alt: boulders gather into a giant drill that bores into the ground ahead.", false),
+    EARTH_DRILL("Earth Drill", "Hold Alt (four stages), let go: the ground where you look climbs into the sky, twists into a red-hot drill and drives a pit straight down.", true),
     SUPERNOVA("Supernova", "Hold Alt to aim, let go: a star falls and leaves a crater.", false),
     ATOMIC("I am Atomic", "Hold Alt to gather, let go: an atomic blast all around you.", false),
     FUGA("Fuga", "Hold Alt to draw the flame arrow, let go to loose it.", false),
