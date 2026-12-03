@@ -1093,7 +1093,19 @@ public class ClientEvents {
                 }
             }
             GateClient.render(ps, buf, cam, pt);
-            buf.endBatch();
+            if (GateClient.active()) {
+                // the far swords are drawn with the entity shader, which fogs: at the short render distances used
+                // with Distant Horizons the fog ends a few dozen blocks out and the swords vanish into the sky
+                float fogStart = com.mojang.blaze3d.systems.RenderSystem.getShaderFogStart();
+                float fogEnd = com.mojang.blaze3d.systems.RenderSystem.getShaderFogEnd();
+                com.mojang.blaze3d.systems.RenderSystem.setShaderFogStart(1.0E8F);
+                com.mojang.blaze3d.systems.RenderSystem.setShaderFogEnd(2.0E8F);
+                buf.endBatch();
+                com.mojang.blaze3d.systems.RenderSystem.setShaderFogStart(fogStart);
+                com.mojang.blaze3d.systems.RenderSystem.setShaderFogEnd(fogEnd);
+            } else {
+                buf.endBatch();
+            }
             if (!ClientState.DEBRIS.isEmpty()) {
                 // the torn-up ground, tumbling into the hole and shrinking as it falls through the horizon
                 Vec3 cp = cam.getPosition();
