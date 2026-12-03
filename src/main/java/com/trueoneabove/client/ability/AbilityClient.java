@@ -35,6 +35,7 @@ public final class AbilityClient {
         PARTS.put(Ability.FUGA, new FugaClient());
         PARTS.put(Ability.SILENT_GATE, new SilentGateClient());
         PARTS.put(Ability.PURPLE, new PurpleClient());
+        PARTS.put(Ability.BLOCK_DOMINION, new BlockDominionClient());
     }
 
     public static Part part(Ability a) { return PARTS.get(a); }
