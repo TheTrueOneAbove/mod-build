@@ -1,0 +1,15 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "equipment",
+  "ingredients": [
+    {
+      "item": "trueoneabove:atlas_boots"
+    },
+    {
+      "item": "trueoneabove:flarial_boots"
+    }
+  ],
+  "result": {
+    "item": "trueoneabove:flatlas_boots"
+  }
+}

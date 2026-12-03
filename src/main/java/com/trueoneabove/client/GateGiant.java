@@ -83,8 +83,16 @@ final class GateGiant {
         float pulse = 0.86f + 0.14f * Mth.sin(t * 0.27f);
         float forming = Fx.smooth((t - GateClient.SWIRL_FROM) / 12f) * (1f - Fx.smooth((t - GateClient.FORGE_TO) / 6f));
 
-        // 1. the body: pixel by pixel, up to `top` (the last row still forming, or burning, glows molten)
-        if (top > 0.01f) GateModel.draw(solid, m, true, tx, ty, tz, 0f, 1f, 0f, wx, 0f, wz, kx, 0f, kz, L, Math.min(1f, top / L));
+        // 1. the body, up to `top` (the last row still forming, or burning, glows molten)
+        if (top > 0.01f) {
+            // up close its own fine, smoothly shaded mesh; far off (a phone sooner) the lighter one
+            float far = (Device.phone() ? 2.2f : 4f) * L;
+            if (tx * tx + (ty + L * 0.5f) * (ty + L * 0.5f) + tz * tz < far * far) {
+                GateModel.drawGiant(solid, m, tx, ty, tz, 0f, 1f, 0f, wx, 0f, wz, kx, 0f, kz, L, Math.min(1f, top / L));
+            } else {
+                GateModel.draw(solid, m, true, tx, ty, tz, 0f, 1f, 0f, wx, 0f, wz, kx, 0f, kz, L, Math.min(1f, top / L));
+            }
+        }
 
         // 2. its light: edges, a glow along it, flares at the guard and the pommel
         float bladeTop = Math.min(top, BLADE);

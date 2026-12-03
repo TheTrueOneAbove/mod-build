@@ -10,8 +10,8 @@ import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundSource;
 
 /**
- * The Gate's music: starts with the cast, keeps playing through the wait, and fades out as the last sword burns
- * away (or quickly, if the Gate ends early). The track is the sound event trueoneabove:gate_music (shipped with the
+ * The Gate's music: starts with the cast, keeps playing through the wait, and ends (a second's fade) as the last
+ * sword lands (or quickly, if the Gate ends early). The track is the sound event trueoneabove:gate_music (shipped with the
  * mod; a resource pack can replace it). Not positional: it's the film's score.
  */
 final class GateMusic extends AbstractTickableSoundInstance {
@@ -65,8 +65,9 @@ final class GateMusic extends AbstractTickableSoundInstance {
     @Override
     public void tick() {
         float t = GateClient.story(g, 0f);
-        // the last sword burns away from DISSOLVE_FROM to SWORD_GONE: so does the music
-        float fade = 1f - Fx.smooth((t - GateClient.DISSOLVE_FROM) / (float) (GateClient.SWORD_GONE - GateClient.DISSOLVE_FROM));
+        // it ends as the last sword lands (the second flanking sword, if there is one): a second's fade
+        int last = GateClient.FINALE_HIT + (g.flank[1] != null ? com.trueoneabove.Gate.FLANK_2 : 0);
+        float fade = 1f - Fx.smooth((t - last) / 20f);
         if (g.end >= 0 && !g.finaleHit) fade = Math.min(fade, 1f - (ClientState.tick - g.end) / 30f);
         if (fade <= 0.001f) {
             volume = 0f;
