@@ -1,5 +1,6 @@
 package com.trueoneabove;
 
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
@@ -23,6 +24,8 @@ import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.ProjectileUtil;
 import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.HitResult;
@@ -47,6 +50,8 @@ public final class Gate {
     public static final int DURATION = 600;
     /** Timeline, in ticks from the cast. The client's visuals follow the same marks. */
     public static final int FIRE_START = 150, ALL_AT_ONCE = 470, FINALE = 520, FINALE_HIT = 560;
+    /** When the spot the last sword will strike is fixed (and sent to everyone): the swords start to gather there. */
+    public static final int FINALE_POINT = 478;
     /** How far the Gate looks for an opponent. */
     private static final double RANGE = 48.0D;
 
@@ -62,6 +67,9 @@ public final class Gate {
         Vec3 aim;
         boolean wasMayfly, wasFlying;
         int sentTargetId = Integer.MIN_VALUE;
+        /** Where the last sword strikes (the ground under the opponent), and whether it leaves a crater there. */
+        Vec3 finale;
+        boolean crater;
 
         Active(UUID caster, ServerLevel level, long seed) {
             this.caster = caster; this.level = level; this.seed = seed;
@@ -198,10 +206,38 @@ public final class Gate {
         }
     }
 
+    /**
+     * Fixes where the last sword comes down: the ground under the opponent (a cave floor if they're in a cave),
+     * or straight below them if they're flying. Over water it still strikes, but leaves no crater.
+     */
+    private static void fixFinale(Active a, ServerPlayer sp) {
+        Vec3 c = a.target != null && valid(a.target, sp) ? a.target.position() : a.aim;
+        int x = Mth.floor(c.x), z = Mth.floor(c.z), from = Mth.floor(c.y + 0.5D);
+        double gy = Double.NaN;
+        boolean wet = false;
+        if (a.level.hasChunk(x >> 4, z >> 4)) {
+            BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos();
+            for (int y = from; y >= Math.max(a.level.getMinBuildHeight() + 1, from - 14); y--) {
+                BlockState st = a.level.getBlockState(p.set(x, y - 1, z));
+                if (!st.getFluidState().isEmpty()) { wet = true; break; }
+                if (st.blocksMotion()) { gy = y; break; }
+            }
+            if (Double.isNaN(gy)) {
+                int h = a.level.getHeight(Heightmap.Types.OCEAN_FLOOR, x, z);
+                if (h > a.level.getMinBuildHeight() + 1 && h <= from) gy = h;
+            }
+        }
+        a.crater = !Double.isNaN(gy) && !wet && TOAServerConfig.GATE_CRATER.get();
+        a.finale = new Vec3(c.x, Double.isNaN(gy) ? c.y : gy, c.z);
+        TrueOneAboveMod.PACKET_HANDLER.send(near(a, a.finale), new Packets.GateFinale(a.caster, a.finale.x, a.finale.y, a.finale.z,
+                a.crater ? Crater.RADIUS : 0, a.crater ? Crater.DEPTH : 0));
+    }
+
     private static void finale(Active a, ServerPlayer sp) {
-        Vec3 c = a.aim;
+        Vec3 c = a.finale != null ? a.finale : a.aim;
+        double reach = a.crater ? Crater.RADIUS + 2.0D : 10.0D;
         if (a.target != null && valid(a.target, sp)) strike(a.target, sp, 400.0F);
-        for (LivingEntity e : a.level.getEntitiesOfClass(LivingEntity.class, new AABB(c, c).inflate(10.0D),
+        for (LivingEntity e : a.level.getEntitiesOfClass(LivingEntity.class, new AABB(c, c).inflate(reach, reach + 6.0D, reach),
                 e -> e != a.target && valid(e, sp))) {
             strike(e, sp, 100.0F);
             Vec3 away = e.position().subtract(c);
@@ -214,6 +250,7 @@ public final class Gate {
         sound(a.level, c, SoundEvents.GENERIC_EXPLODE, 4.0F, 0.6F);
         sound(a.level, c, SoundEvents.LIGHTNING_BOLT_THUNDER, 4.0F, 0.8F);
         sound(a.level, c, SoundEvents.WARDEN_SONIC_BOOM, 3.0F, 0.7F);
+        if (a.crater && a.finale != null) Crater.start(a.level, Mth.floor(c.x), Mth.floor(c.y), Mth.floor(c.z), a.seed);
     }
 
     // ------------------------------------------------------------------ every tick
@@ -246,6 +283,7 @@ public final class Gate {
                         new Packets.GateTarget(a.caster, tid, a.aim.x, a.aim.y, a.aim.z));
             }
             if ((a.age & 1) == 0) barrage(a, sp);
+            if (a.age == FINALE_POINT) fixFinale(a, sp);
             if (a.age == FINALE_HIT) finale(a, sp);
             if (a.age == ALL_AT_ONCE) sound(a.level, sp.position(), SoundEvents.BELL_RESONATE, 3.0F, 0.5F);
         }

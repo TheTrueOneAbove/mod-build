@@ -308,6 +308,13 @@ public class ClientEvents {
                     d.px = d.x; d.py = d.y; d.pz = d.z;
                     double tx = d.hx - d.x, ty = d.hy - d.y, tz = d.hz - d.z;
                     double dist = Math.sqrt(tx * tx + ty * ty + tz * tz) + 1e-6;
+                    if (d.capture < 0f) {
+                        // thrown out of a crater: a plain arc
+                        if (++d.age > 60) { di.remove(); continue; }
+                        d.vy -= 0.045; d.vx *= 0.99; d.vz *= 0.99;
+                        d.x += d.vx; d.y += d.vy; d.z += d.vz;
+                        continue;
+                    }
                     if (++d.age > 140 || dist < d.capture * 0.5) { di.remove(); continue; }
                     double pull = 0.08 + 0.9 * Math.min(1.0, 6.0 / dist);
                     double sx = -tz / dist, sz = tx / dist; // swirl round the hole
@@ -1084,7 +1091,7 @@ public class ClientEvents {
                     double dx = x - cp.x, dy = y - cp.y, dz = z - cp.z;
                     if (dx * dx + dy * dy + dz * dz > 200.0 * 200.0) continue;
                     double hd = Math.sqrt((d.hx - x) * (d.hx - x) + (d.hy - y) * (d.hy - y) + (d.hz - z) * (d.hz - z));
-                    float sc = Mth.clamp((float) (hd / (d.capture * 1.4f)), 0.15f, 1f);
+                    float sc = d.capture < 0f ? 1f : Mth.clamp((float) (hd / (d.capture * 1.4f)), 0.15f, 1f);
                     ps.pushPose();
                     ps.translate(dx, dy, dz);
                     ps.mulPose(Axis.XP.rotationDegrees(t * 9f * d.spinX));

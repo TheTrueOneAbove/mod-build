@@ -8,6 +8,7 @@ public final class TOAServerConfig {
     public static final ForgeConfigSpec.ConfigValue<String> WONDERLAND_DIM;
     public static final ForgeConfigSpec.BooleanValue WONDERLAND_OPTIMIZE;
     public static final ForgeConfigSpec.IntValue WONDERLAND_ACTIVE_RANGE;
+    public static final ForgeConfigSpec.BooleanValue GATE_CRATER;
 
     static {
         ForgeConfigSpec.Builder b = new ForgeConfigSpec.Builder();
@@ -22,6 +23,8 @@ public final class TOAServerConfig {
                 .define("wonderlandOptimizations", true);
         WONDERLAND_ACTIVE_RANGE = b.comment("Distance (blocks) from the nearest player within which Wonderland mobs tick every tick.")
                 .defineInRange("wonderlandActiveRange", 40, 16, 128);
+        GATE_CRATER = b.comment("The Gate of Babylon's last sword blasts a crater into the ground where it strikes.")
+                .define("gateCrater", true);
         SPEC = b.build();
     }
 
