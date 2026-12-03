@@ -9,7 +9,7 @@ package com.trueoneabove.ability;
  */
 public enum Ability {
     GATE("Gate of Babylon", "Hold Alt: golden gates rain swords on your target.", true),
-    SPATIAL_PATH("Spatial Path", "Hold Alt: toggle. Terrain parts around you, attacks and arrows can't touch you.", false),
+    SPATIAL_PATH("Spatial Path", "Hold Alt: toggle. Terrain parts around you, attacks and arrows can't touch you.", true),
     STONE_CANNON("Stone Cannon", "Hold Alt to charge a boulder, let go to fire it.", false),
     SINGULARITY("Singularity", "Hold Alt: a black star tears up the ground and swallows it. Tap to collapse it early.", false),
     EARTH_DRILL("Earth Drill", "Hold Alt: boulders gather into a giant drill that bores into the ground ahead.", false),

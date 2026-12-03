@@ -1,0 +1,94 @@
+package com.trueoneabove.client.ability;
+
+import com.mojang.blaze3d.vertex.VertexConsumer;
+import net.minecraft.client.Camera;
+import net.minecraft.util.Mth;
+import org.joml.Matrix4f;
+import org.joml.Vector3f;
+
+/** Drawing helpers for the abilities (the Gate's sprite sheet, textures/fx/gate.png, drawn additively). */
+final class Draw {
+    private Draw() {}
+
+    static final float T = 1f / 1024f, C128 = 127f * T;
+    static final float GLOW_U = 512.5f * T, FLARE_U = 640.5f * T, RING_U = 768.5f * T, SMOKE_U = 896.5f * T, ROW0_V = 0.5f * T;
+    static final float SPARK_U0 = 512.5f * T, SPARK_U1 = 543.5f * T, SPARK_V0 = 128.5f * T, SPARK_V1 = 255.5f * T;
+    static final float BEAM_U0 = 32.5f * T, BEAM_U1 = 95.5f * T, BEAM_V0 = 768.5f * T, BEAM_V1 = 1023.5f * T;
+    static final float DIAL_U0 = 768.5f * T, DIAL_U1 = 1023.5f * T, DIAL_V0 = 768.5f * T, DIAL_V1 = 1023.5f * T;
+
+    /** Camera right / up / look (set by axes() once a frame). */
+    static float rx, ry, rz, ux, uy, uz, lx, ly, lz;
+
+    static void axes(Camera cam) {
+        Vector3f lk = cam.getLookVector(), lf = cam.getLeftVector(), up = cam.getUpVector();
+        rx = -lf.x(); ry = -lf.y(); rz = -lf.z();
+        ux = up.x(); uy = up.y(); uz = up.z();
+        lx = lk.x(); ly = lk.y(); lz = lk.z();
+    }
+
+    /** A quad centred on (cx, cy, cz) spanning ±a and ±b; b points at the top of the sprite. */
+    static void quad(VertexConsumer vc, Matrix4f m, float cx, float cy, float cz,
+                     float ax, float ay, float az, float bx, float by, float bz,
+                     float u0, float v0, float u1, float v1, float r, float g, float b, float a) {
+        vc.vertex(m, cx - ax - bx, cy - ay - by, cz - az - bz).color(r, g, b, a).uv(u0, v1).endVertex();
+        vc.vertex(m, cx + ax - bx, cy + ay - by, cz + az - bz).color(r, g, b, a).uv(u1, v1).endVertex();
+        vc.vertex(m, cx + ax + bx, cy + ay + by, cz + az + bz).color(r, g, b, a).uv(u1, v0).endVertex();
+        vc.vertex(m, cx - ax + bx, cy - ay + by, cz - az + bz).color(r, g, b, a).uv(u0, v0).endVertex();
+    }
+
+    static void billboard(VertexConsumer vc, Matrix4f m, float cx, float cy, float cz, float s,
+                          float u0, float v0, float u1, float v1, float r, float g, float b, float a) {
+        quad(vc, m, cx, cy, cz, rx * s, ry * s, rz * s, ux * s, uy * s, uz * s, u0, v0, u1, v1, r, g, b, a);
+    }
+
+    static void glow(VertexConsumer vc, Matrix4f m, float x, float y, float z, float s, float r, float g, float b, float a) {
+        if (a > 0.004f) billboard(vc, m, x, y, z, s, GLOW_U, ROW0_V, GLOW_U + C128, ROW0_V + C128, r, g, b, a);
+    }
+
+    static void flare(VertexConsumer vc, Matrix4f m, float x, float y, float z, float s, float r, float g, float b, float a) {
+        if (a > 0.004f) billboard(vc, m, x, y, z, s, FLARE_U, ROW0_V, FLARE_U + C128, ROW0_V + C128, r, g, b, a);
+    }
+
+    /** A sprite lying in the plane at right angles to the unit normal n, turned by spin. */
+    static void facing(VertexConsumer vc, Matrix4f m, float x, float y, float z, float nx, float ny, float nz, float size, float spin,
+                       float u0, float v0, float u1, float v1, float r, float g, float b, float a) {
+        if (a <= 0.004f) return;
+        // any vector not along n, crossed twice, gives the plane's axes
+        float hx = Math.abs(ny) < 0.9f ? 0f : 1f, hy = Math.abs(ny) < 0.9f ? 1f : 0f;
+        float ex = hy * nz, ey = -hx * nz, ez = hx * ny - hy * nx;
+        float el = Mth.sqrt(ex * ex + ey * ey + ez * ez);
+        ex /= el; ey /= el; ez /= el;
+        float fx = ny * ez - nz * ey, fy = nz * ex - nx * ez, fz = nx * ey - ny * ex;
+        float c = Mth.cos(spin) * size, s = Mth.sin(spin) * size;
+        quad(vc, m, x, y, z, ex * c + fx * s, ey * c + fy * s, ez * c + fz * s,
+                -ex * s + fx * c, -ey * s + fy * c, -ez * s + fz * c, u0, v0, u1, v1, r, g, b, a);
+    }
+
+    static void ring(VertexConsumer vc, Matrix4f m, float x, float y, float z, float nx, float ny, float nz, float size, float spin,
+                     float r, float g, float b, float a) {
+        facing(vc, m, x, y, z, nx, ny, nz, size, spin, RING_U, ROW0_V, RING_U + C128, ROW0_V + C128, r, g, b, a);
+    }
+
+    /** A line from p to q, w wide, turned to face the camera (p and q relative to the camera). */
+    static void line(VertexConsumer vc, Matrix4f m, float px, float py, float pz, float qx, float qy, float qz, float w,
+                     float r, float g, float b, float a) {
+        if (a <= 0.004f) return;
+        float dx = qx - px, dy = qy - py, dz = qz - pz;
+        float mx = (px + qx) * 0.5f, my = (py + qy) * 0.5f, mz = (pz + qz) * 0.5f;
+        float sx = dy * mz - dz * my, sy = dz * mx - dx * mz, sz = dx * my - dy * mx;
+        float sl = Mth.sqrt(sx * sx + sy * sy + sz * sz);
+        if (sl < 1.0E-5f) return;
+        float k = w * 0.5f / sl;
+        sx *= k; sy *= k; sz *= k;
+        quad(vc, m, mx, my, mz, sx, sy, sz, dx * 0.5f, dy * 0.5f, dz * 0.5f, BEAM_U0, BEAM_V0, BEAM_U1, BEAM_V1, r, g, b, a);
+    }
+
+    static float hash(long v) {
+        v ^= v >>> 33;
+        v *= 0xff51afd7ed558ccdL;
+        v ^= v >>> 33;
+        v *= 0xc4ceb9fe1a85ec53L;
+        v ^= v >>> 33;
+        return (v >>> 40) / (float) (1L << 24);
+    }
+}
