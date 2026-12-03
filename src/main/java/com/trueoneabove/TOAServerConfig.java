@@ -11,6 +11,7 @@ public final class TOAServerConfig {
     public static final ForgeConfigSpec.BooleanValue GATE_CRATER;
     public static final ForgeConfigSpec.BooleanValue GATE_RIFT;
     public static final ForgeConfigSpec.IntValue GATE_WAIT;
+    public static final ForgeConfigSpec.ConfigValue<String> CRATER_SYNC;
 
     static {
         ForgeConfigSpec.Builder b = new ForgeConfigSpec.Builder();
@@ -33,6 +34,11 @@ public final class TOAServerConfig {
         GATE_WAIT = b.comment("Ticks the Gate of Babylon waits, swords loaded, for its caster to right-click (or press Alt) and unleash",
                         "them before it fires on its own. 0: it fires straight away.")
                 .defineInRange("gateWaitTicks", 139, 0, 1200);
+        CRATER_SYNC = b.comment("How the Gate's craters reach the players watching them. 'sections' (default): small block-change",
+                        "packets, one per 16x16x16 section, which other mods' threads (Sound Physics, Entity Culling) can read safely",
+                        "while they apply. 'chunks': whole chunks are re-sent (the old way: faster to apply, but it rewrites a chunk the",
+                        "client already has while those threads read it, which they log as 'Missing Palette entry' errors).")
+                .define("craterSync", "sections");
         SPEC = b.build();
     }
 
