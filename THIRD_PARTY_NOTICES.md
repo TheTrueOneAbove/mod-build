@@ -26,8 +26,8 @@ OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
 
 ## Gate of Babylon music
 
-`assets/trueoneabove/sounds/music/gate.ogg` is "Rokstar" (full length),
-re-encoded to Ogg Vorbis (peaks limited so it does not clip). It is not covered by this project's licence; all rights belong to its owners. It is
+`assets/trueoneabove/sounds/music/gate.ogg` is "MONTAGEM POLYCHROME" (super slowed version, full length),
+re-encoded to Ogg Vorbis. It is not covered by this project's licence; all rights belong to its owners. It is
 included at the request of the mod's author for the Gate's soundtrack. To leave it out, delete the file (and the
 `gate_music` entry in `assets/trueoneabove/sounds.json`), or turn the music off with `music = false` in
 trueoneabove-client.toml.
