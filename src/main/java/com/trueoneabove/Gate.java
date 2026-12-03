@@ -17,6 +17,7 @@ import net.minecraft.world.damagesource.DamageType;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.TamableAnimal;
 import net.minecraft.world.entity.decoration.ArmorStand;
@@ -116,9 +117,36 @@ public final class Gate {
 
     // ------------------------------------------------------------------ opening
 
+    /** Saved with the player (kept through death): the one Gate opened without Flatlas armor has been spent. */
+    private static final String USED = "trueoneabove_gate_used";
+
+    /** Wearing any piece of Flatlas armor: the Gate opens as often as you like. */
+    public static boolean wearsFlatlas(Player p) {
+        for (EquipmentSlot s : new EquipmentSlot[] {EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET}) {
+            if (p.getItemBySlot(s).getItem() instanceof JayRSkyArmorItem a && a.both) return true;
+        }
+        return false;
+    }
+
+    public static boolean spent(Player p) {
+        return p.getPersistentData().getCompound(Player.PERSISTED_NBT_TAG).getBoolean(USED);
+    }
+
+    public static void setSpent(Player p, boolean v) {
+        net.minecraft.nbt.CompoundTag keep = p.getPersistentData().getCompound(Player.PERSISTED_NBT_TAG);
+        if (v) keep.putBoolean(USED, true); else keep.remove(USED);
+        p.getPersistentData().put(Player.PERSISTED_NBT_TAG, keep);
+    }
+
     public static void cast(ServerPlayer sp) {
         if (ACTIVE.containsKey(sp.getUUID())) return;
         if (Armor.atlasPieces(sp) <= 0) return;
+        // once only; with Flatlas armor on, without end
+        boolean free = wearsFlatlas(sp);
+        if (!free && spent(sp)) {
+            sp.displayClientMessage(Component.literal("§6§oThe Gate opens only once. Wear Flatlas armor to open it again."), true);
+            return;
+        }
         long now = sp.server.getTickCount();
         Long last = COOLDOWN.get(sp.getUUID());
         if (last != null && now >= last && now - last < 200) {
@@ -136,6 +164,7 @@ public final class Gate {
         a.target = pick(sp, null, true);
         a.aim = aimOf(a, sp);
         ACTIVE.put(sp.getUUID(), a);
+        if (!free) setSpent(sp, true);
 
         Vec3 o = sp.position();
         Vec3 d = a.aim.subtract(o);
