@@ -4,7 +4,7 @@ The **TheTrueOneAbove** account holds the power: white glowing model, new name, 
 
 - **"Let there be light"** (chat, any capitalization): a 10 second cinematic. You rise into the sky on a pillar of golden light, arms spread and legs crossed, with a golden halo above your head, in Creative mode. All non-player entities freeze. Slow Falling afterwards.
 - **Right Shift: tear reality.** You punch a hole in reality where you're looking (14 blocks). A black event horizon with an accretion disc and cracks across the sky opens for 5 seconds, pulls in mobs and kills everything near it. Screen shake, impact frame and a shattered-glass overlay.
-- **Alt: mod menu.** Lists every installed mod with details, plus a Config tab (camera, halo, flashing, shake, particles). Settings are saved in `trueoneabove-client.toml`.
+- **Mod menu: Esc > Options > the TheTrueOneAbove button** (top right). Lists every installed mod with details, plus a Config tab (camera, halo, flashing, shake, particles). Settings are saved in `trueoneabove-client.toml`.
 
 All keys are rebindable under Controls > TheTrueOneAbove.
 
@@ -57,7 +57,7 @@ If Distant Horizons is installed, the mod tunes it through DH's own API (nothing
 - **Heavy moments:** while a universe cut is carving, a black hole is tearing up the ground or the Will is reshaping chunks, DH's threads back off to 15% so it isn't rebuilding every touched chunk at the same time. `backOffDuringHeavyEdits`.
 - `enabled = false` leaves DH completely alone.
 
-Also (with or without DH): changing dimension in singleplayer no longer pauses the game for a split second, which in 1.20.1 saves all ~50 dimensions on every rift (`noSaveOnDimensionChange`), and the Alt menu no longer pauses (same full save).
+Also (with or without DH): changing dimension in singleplayer no longer pauses the game for a split second, which in 1.20.1 saves all ~50 dimensions on every rift (`noSaveOnDimensionChange`), and the mod menu no longer pauses (same full save).
 
 ## Quasars and mountain-size slashes
 - **Black holes are ray-traced.** The reality break and the lesser rifts are drawn from a sprite sheet baked by tracing light round a real (Schwarzschild) black hole: a black shadow, a thin photon ring, and an accretion disc whose far side is bent over the top and under the bottom of the hole, the side swinging towards you brighter and whiter. It is rendered for six viewing angles and twelve disc turns and blended between them, so it changes as you walk round it. Thin blue-white jets still leave the poles.
@@ -92,7 +92,7 @@ Also (with or without DH): changing dimension in singleplayer no longer pauses t
 ## The Gate of Babylon
 **Once only:** without Flatlas armor the Gate opens a single time per player (kept through death). Wearing any piece of Flatlas armor, it opens as often as you like. Operators can give the one use back with `/trueoneabove gatereset [player]`.
 
-**Press Alt three times quickly while wearing any Atlas armor** (a single Alt still opens the menu, a moment later). For 30 seconds:
+**Press Alt while wearing any Atlas armor** (Alt is only the Gate now; the mod menu is in Options). For 30 seconds:
 - You rise into the sky on a pillar of light. The first golden gate ripples open behind your head, then hundreds more bloom across the sky in waves.
 - Weapons (longswords, spears, sabres, great axes, halberds, golden swords, wavy daggers, tridents) slide out of the gates and pour onto your opponent in an endless barrage: every hit a flash, a ring of light, sparks and dust, and the ground slowly bristles with blades that glow and then dissolve into motes of light. Near the end every gate fires at once, then a colossal gate opens over your opponent and one sword the size of a tower comes down.
 - **The opponent:** whatever just hurt you; otherwise whatever you were looking at; otherwise the nearest monster or player within 48 blocks. The barrage goes through armor and shields and builds up to ~40-80 damage a second; the colossal sword does 400 (100 to everything around it).
