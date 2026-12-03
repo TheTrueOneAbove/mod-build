@@ -26,7 +26,7 @@ OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
 
 ## Gate of Babylon music
 
-`assets/trueoneabove/sounds/music/gate.ogg` is the first 75 seconds of "MONTAGEM POLYCHROME" (sped-up version),
+`assets/trueoneabove/sounds/music/gate.ogg` is "MONTAGEM POLYCHROME" (sped-up version, full length),
 re-encoded to Ogg Vorbis. It is not covered by this project's licence; all rights belong to its owners. It is
 included at the request of the mod's author for the Gate's soundtrack. To leave it out, delete the file (and the
 `gate_music` entry in `assets/trueoneabove/sounds.json`), or turn the music off with `music = false` in
