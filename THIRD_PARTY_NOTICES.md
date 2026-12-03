@@ -13,7 +13,7 @@ for Forge 1.20.1. The drawing is this mod's own.
 
 God Wand's Java source is MIT-licensed (below). Its textures, sounds, models and branding are not covered by that
 licence; none of them is copied into this mod, which plays vanilla Minecraft sounds and draws with its own sprite
-sheet instead. The port was made with its authors' permission.
+sheet instead.
 
 MIT License
 
