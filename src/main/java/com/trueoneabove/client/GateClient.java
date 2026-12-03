@@ -82,7 +82,7 @@ public final class GateClient {
     /** Ticks a weapon takes to slide out of its gate before it flies. */
     static final int EMERGE = 7;
     /** Camera cuts (a quick flash of light on each). */
-    private static final int[] CUTS = {80, 150, 215, 280, 345, 410, 470, 520};
+    private static final int[] CUTS = {150, 225, 300, 350, 410, 484, 568};
 
     // ---------------------------------------------------------------- the sprite sheet (1024 px)
 
@@ -191,6 +191,7 @@ public final class GateClient {
         float[] ringR = new float[0], ringW = new float[0], ringPh = new float[0], ringAx = new float[0];
         int[] ringN = new int[0];
         float ink;
+        boolean inkInvert;
         /** The two flanking giant swords: pseudo-gates drawn by the same model, striking a little after the main one. */
         G[] flank = new G[2];
         /** A curved wall of swords behind the caster (x, y, z each), and a ceiling of dark cloud (x, z, size). */
@@ -501,6 +502,16 @@ public final class GateClient {
         g.flash *= 0.78f;
         g.ink *= 0.45f;
         if (g.local) for (int c : CUTS) if (age == c) g.flash = Math.max(g.flash, 0.3f);
+        if (g.ink < 0.4f) g.inkInvert = false;
+        if (!g.holding) beats(g, age);
+        if (age == BANG && g.end < 0) {
+            // the gates burst open behind the caster
+            Vec3 c = casterEye(g, 1f);
+            add(g, new Bit(FLASH, c.x, c.y, c.z, 0f, 0f, 0f, 16f, age, 8, 0f));
+            add(g, new Bit(RING, c.x, c.y, c.z, 0f, 0f, 0f, 30f, age, 14, 0f));
+            play(SoundEvents.WARDEN_SONIC_BOOM, c.x, c.y, c.z, 0.8f, 1.3f);
+            play(SoundEvents.BELL_RESONATE, c.x, c.y, c.z, 1.6f, 0.7f);
+        }
         boolean open = g.end < 0;
         Vec3 tgt = targetNow(g, 1f);
         double groundT = groundAt(tgt.x, tgt.z, tgt.y - 1.0D);
@@ -1336,7 +1347,7 @@ public final class GateClient {
         uniform("Quality", q());
         float night = 0.62f * Fx.smooth((age - 30f) / 50f) * (1f - Fx.smooth((age - (DURATION - 30f)) / 30f));
         uniform("Night", night);
-        uniform("Ink", g.ink > 0.4f ? 1f : 0f);
+        uniform("Ink", g.ink > 0.4f ? (g.inkInvert ? 2f : 1f) : 0f);
         RenderSystem.disableBlend();
         RenderSystem.disableDepthTest();
         RenderSystem.resetTextureMatrix();
@@ -1415,6 +1426,7 @@ public final class GateClient {
         Vec3 Tt = targetNow(g, pt);
         shot(g, t, P, Tt, pt);
         if (g.holding) holdShot(g, mc, pt);
+        overLand(g, mc, pt);
         // a little life in the hand-held camera
         camX += Math.sin(t * 0.21D) * 0.05D;
         camY += Math.sin(t * 0.17D + 1.3D) * 0.04D;
@@ -1449,109 +1461,328 @@ public final class GateClient {
             px = eye.x + d.x * keep; py = eye.y + d.y * keep; pz = eye.z + d.z * keep;
         }
         double qx = eye.x + look.x * 40.0D, qy = eye.y + look.y * 40.0D, qz = eye.z + look.z * 40.0D;
-        float u = Fx.smoother(Fx.clamp01((g.held + pt) / 24f));
-        put(lerp(u, camX, px), lerp(u, camY, py), lerp(u, camZ, pz), lerp(u, lookX, qx), lerp(u, lookY, qy), lerp(u, lookZ, qz),
-                Mth.lerp(u, camFov, 64f), camRoll * (1f - u));
+        // first, the wide (B4): the camera pulls far back from the caster to show the whole sky of gates
+        double s = g.held + pt;
+        double back = 3.0D + 80.0D * (1.0D - Math.exp(-s / 16.0D)) + 0.25D * s, k = 1.0D - Math.exp(-s / 20.0D);
+        double cx = R.cx, cy = R.cy, cz = R.cz;
+        double wx = R.ax - R.fx * 8.0D, wy = R.ay + 60.0D, wz = R.az - R.fz * 8.0D;
+        double ox = cx + R.fx * back, oy = cy + 1.2D + 8.0D * k, oz = cz + R.fz * back;
+        double lx2 = cx + (wx - cx) * k, ly2 = cy + 1.4D + (wy - cy - 1.4D) * k, lz2 = cz + (wz - cz) * k;
+        // then home to the shoulder, to aim
+        double u = g.waitMax > 60 ? homeEase((s - 36.0D) / 28.0D) : 1.0D;
+        put(lerp(u, ox, px), lerp(u, oy, py), lerp(u, oz, pz), lerp(u, lx2, qx), lerp(u, ly2, qy), lerp(u, lz2, qz),
+                Mth.lerp((float) u, 84f, 64f), 0f);
     }
 
-    /** The eleven shots. P: the caster's eye, T: the opponent, F/R: forward/right of the Gate. */
+    // ---------------------------------------------------------------- the shots
+    //
+    // After the God Wand mod's sword-rain cinematic (MIT): its cut list, its thrown-back and tumbling cameras, the
+    // shot from inside the coil of swords, the sword coming down and the camera skimming away from the impact,
+    // re-timed for this Gate's thirty-two seconds and re-framed for its sizes (and kept within a phone's view).
+
+    /** One shot: story ticks t0 to t1, its lens (times 70 degrees of view), and the camera's path through it. */
+    private interface Path { void at(Rig r, double u, double t); }
+
+    private record Cut(int t0, int t1, double lens, Path path) {}
+
+    /** What the shots are framed on, worked out once a frame. */
+    static final class Rig {
+        G g;
+        /** The hover point; the caster's eye and feet; the opponent's middle; where the last sword strikes. */
+        double ax, ay, az, ex, ey, ez, cx, cy, cz, tx, ty, tz, px, py, pz;
+        /** Facing (towards the opponent) and right, flat; from the strike towards the caster, flat. */
+        double fx, fz, rx, rz, hx, hz;
+        /** How far the opponent is (flat), and where the second flanking sword comes down. */
+        double dist, f2x, f2z;
+        Entity target;
+    }
+
+    private static final Rig R = new Rig();
+    /** The moments the cuts land on. */
+    static final int BANG = 85, TUMBLE = 203;
+    static final int[] STABS = {266, 273, 279, 284, 288, 291, 294, 296};
+
+    private static double ease(double u) { u = Mth.clamp(u, 0.0D, 1.0D); return u * u * (3.0D - 2.0D * u); }
+
+    private static double thrown(double t, double from, double over) { return 1.0D - Math.pow(1.0D - Mth.clamp((t - from) / over, 0.0D, 1.0D), 3.0D); }
+
+    private static double homeEase(double u) { u = Mth.clamp(u, 0.0D, 1.0D); return u * u * u * (u * (u * 6.0D - 15.0D) + 10.0D); }
+
+    private static double hash01(int i, int salt) { double h = Math.sin(i * 12.9898D + salt * 78.233D) * 43758.5453D; return h - Math.floor(h); }
+
+    private static void look(double px, double py, double pz, double qx, double qy, double qz) {
+        camX = px; camY = py; camZ = pz; lookX = qx; lookY = qy; lookZ = qz;
+    }
+
+    /** Never lower than {@code clear} above the lower of the ground the caster rose from and the strike. */
+    private static double above(double y, double clear) { return Math.max(y, Math.min(R.g.oy, R.py) + clear); }
+
+    private static final Cut[] SHOTS = {
+            // B1 gathering: in close on the caster as they rise
+            new Cut(24, 60, 0.85, (r, u, t) -> {
+                double k = u * (1.5D - 0.5D * u), ah = 12.0D - 8.5D * k;
+                look(r.cx + r.fx * ah + r.rx * 0.4D, r.cy + 2.2D - 1.4D * k, r.cz + r.fz * ah + r.rz * 0.4D, r.cx, r.cy + 1.4D, r.cz);
+            }),
+            // B2 the face, then thrown back by the bang as the gates burst open
+            new Cut(60, 110, 0.75, (r, u, t) -> {
+                double s = Math.max(0.0D, t - (BANG - 1)), k = 1.0D - Math.exp(-s / 6.0D) + 0.015D * s;
+                double slow = (Math.min(t, BANG) - 60.0D) / 25.0D, ah = 1.5D + 0.7D * slow + 15.0D * k;
+                look(r.cx + r.fx * ah + r.rx * 0.1D, r.cy + 1.6D - 2.2D * k, r.cz + r.fz * ah + r.rz * 0.1D, r.cx, r.cy + 1.6D + 2.6D * k, r.cz);
+            }),
+            // B3 the wall opens
+            new Cut(110, Gate.WAIT_AT + 1, 0.8, (r, u, t) -> {
+                double wx = r.ax - r.fx * 8.0D, wy = r.ay + 34.0D, wz = r.az - r.fz * 8.0D;
+                double ah = 9.0D + 2.0D * u, rt = 18.0D - 8.0D * u, lt = -10.0D - 4.0D * u;
+                look(wx + r.fx * ah + r.rx * rt, wy - 7.0D + 2.0D * u, wz + r.fz * ah + r.rz * rt,
+                        wx + r.rx * lt, wy - 5.0D + 1.5D * u, wz + r.rz * lt);
+            }),
+            // A1 the first volleys: close at the caster's side
+            new Cut(150, 180, 0.8, (r, u, t) -> {
+                double ah = 0.8D - 0.9D * u, rt = 3.4D + 0.8D * u;
+                look(r.cx + r.fx * ah + r.rx * rt, r.cy + 1.3D + 0.3D * u, r.cz + r.fz * ah + r.rz * rt,
+                        r.cx + r.fx * 0.6D, r.cy + 1.0D, r.cz + r.fz * 0.6D);
+            }),
+            // A2 from the ground, looking back up the river of swords; then thrown back, tumbling, as it lands
+            new Cut(180, 225, 1.45, (r, u, t) -> {
+                double ox = r.tx + (r.ax - r.tx) * 0.3D, oz = r.tz + (r.az - r.tz) * 0.3D;
+                double gy = groundAt(ox, oz, r.ty - 1.0D) + 1.0D;
+                double bx = r.ax - ox, bz = r.az - oz, bl = Math.max(1.0E-3D, Math.hypot(bx, bz));
+                bx /= bl; bz /= bl;
+                double s = t - TUMBLE;
+                if (s <= 0.0D) { look(ox, gy, oz, r.ax, r.ay + 6.0D, r.az); return; }
+                double k = 1.0D - Math.exp(-s / 5.0D), flip = ease(s / 22.0D) * Math.toRadians(40.0D);
+                double px = ox - bx * 9.0D * k, py = gy + 1.6D * Math.sin(Math.PI * Math.min(1.0D, s / 22.0D)) + 0.5D * k, pz = oz - bz * 9.0D * k;
+                look(px, py, pz, px - bx * Math.cos(flip) * 10.0D, py + Math.sin(flip) * 10.0D, pz - bz * Math.cos(flip) * 10.0D);
+                camRoll = (float) (100.0D * ease(s / 22.0D));
+            }),
+            // A3 the scale: far out to the side, the caster tiny, the swords a river
+            new Cut(225, 260, 1.05, (r, u, t) -> {
+                double side = Mth.clamp(r.dist * 1.4D + 30.0D, 50.0D, 92.0D), along = 6.0D * u - 3.0D;
+                double mx = r.ax + (r.tx - r.ax) * 0.5D, mz = r.az + (r.tz - r.az) * 0.5D;
+                look(mx + r.fx * along - r.rx * side, r.ay + 10.0D, mz + r.fz * along - r.rz * side,
+                        r.ax + (r.tx - r.ax) * 0.6D, (r.ay + r.ty) * 0.5D, r.az + (r.tz - r.az) * 0.6D);
+            }),
+            // A4 bristling: round the opponent as the swords hammer down on them (a punch in on every hit)
+            new Cut(260, 300, 0.8, (r, u, t) -> {
+                double punch = 0.0D;
+                int last = -1;
+                for (int i = 0; i < STABS.length; i++) {
+                    if (t >= STABS[i]) { punch = Math.max(punch, Math.exp(-(t - STABS[i]) / 3.5D)); last = i; }
+                }
+                double h = r.target != null ? r.target.getBbHeight() : 1.8D, w = r.target != null ? r.target.getBbWidth() : 0.6D;
+                double sz = Math.max(1.0D, h / 2.0D);
+                double bx = r.tx, by = r.ty - h * 0.55D, bz = r.tz;
+                double hx = r.ax - bx, hz = r.az - bz, hl = Math.max(1.0E-3D, Math.hypot(hx, hz));
+                hx /= hl; hz /= hl;
+                double a = -1.1D + 2.3D * ease(u), rad = (9.0D - 3.5D * u - 1.4D * punch) * sz;
+                double dx = hx * Math.cos(a) + r.rx * Math.sin(a), dz = hz * Math.cos(a) + r.rz * Math.sin(a);
+                double oy = above(by + (0.7D + 0.9D * Math.sin(u * Math.PI) - 0.4D * punch) * sz, 1.2D);
+                double sx = 0.0D, sy = 0.0D, sz2 = 0.0D;
+                if (sz > 1.5D && last >= 0) {
+                    sx = (hash01(last, 91) - 0.5D) * 0.7D * w; sy = (hash01(last, 92) - 0.5D) * 0.6D * h; sz2 = (hash01(last, 93) - 0.5D) * 0.7D * w;
+                }
+                double f = Math.min(1.0D, punch * 1.5D + 0.5D);
+                look(bx + dx * rad, oy, bz + dz * rad,
+                        bx + sx * f - dx * 0.6D * punch, by + sy * f + (1.3D + 0.3D * punch) * sz, bz + sz2 * f - dz * 0.6D * punch);
+            }),
+            // A5 the wall firing: from past the opponent, looking back into it
+            new Cut(300, 325, 1.0, (r, u, t) -> {
+                double ah = r.dist + 26.0D - 10.0D * u;
+                look(r.ax + r.fx * ah + r.rx * 8.0D, above(r.ay - 10.0D, 4.0D), r.az + r.fz * ah + r.rz * 8.0D,
+                        r.ax - r.fx * 8.0D, r.ay + 16.0D, r.az - r.fz * 8.0D);
+            }),
+            // A6 the river of swords: low and wide under it
+            new Cut(325, 350, 1.0, (r, u, t) -> {
+                double sc = Mth.clamp(r.dist / 60.0D, 0.45D, 1.0D);
+                double wx = r.ax - r.fx * 8.0D, wy = r.ay + 34.0D, wz = r.az - r.fz * 8.0D;
+                double ah = (95.0D - 18.0D * u) * sc, rt = (-75.0D + 8.0D * u) * sc;
+                look(wx + r.fx * ah + r.rx * rt, above(wy - 18.0D, 3.0D), wz + r.fz * ah + r.rz * rt,
+                        wx + r.fx * 40.0D * sc, wy + 4.0D, wz + r.fz * 40.0D * sc);
+            }),
+            // the god's eye, turning slowly over the opponent
+            new Cut(350, 410, 0.89, (r, u, t) -> {
+                double s = ease(u), k = 0.12D * s, b = 3.0D + 9.0D * s;
+                look(r.tx - r.fx * b + r.rx * 3.0D, r.ty + 26.0D + 8.0D * s, r.tz - r.fz * b + r.rz * 3.0D,
+                        lerp(k, r.tx, r.ex), lerp(k, r.ty, r.ey), lerp(k, r.tz, r.ez));
+                camRoll = (float) (12.0D - 24.0D * s);
+            }),
+            // the king: circling them, the Gate blazing behind
+            new Cut(410, 470, 0.72, (r, u, t) -> {
+                double s = ease(u), ang = -0.95D + 1.9D * s, ca = Math.cos(ang), sa = Math.sin(ang);
+                double dx = r.fx * ca + r.rx * sa, dz = r.fz * ca + r.rz * sa;
+                look(r.ex + dx * 7.5D, r.ey + 0.2D + 0.6D * s, r.ez + dz * 7.5D, r.ex - r.fx * 1.5D, r.ey + 0.3D, r.ez - r.fz * 1.5D);
+            }),
+            // everything at once, wide
+            new Cut(470, 484, 1.06, (r, u, t) -> {
+                double s = ease(u), mx = (r.ex + r.tx) * 0.5D, my = (r.ey + r.ty) * 0.5D, mz = (r.ez + r.tz) * 0.5D;
+                double rt = 42.0D - 6.0D * s;
+                look(mx + r.rx * rt - r.fx * 6.0D * s, my + 12.0D + 4.0D * s, mz + r.rz * rt - r.fz * 6.0D * s, mx, my + 4.0D, mz);
+            }),
+            // A7 inside the coil: under the sword being forged, rising and turning, looking up as the swords spiral in
+            new Cut(SWIRL_FROM, FORGE_TO, 1.25, (r, u, t) -> {
+                double k = ease(u), tip = GateGiant.tipY(r.g, (float) t);
+                double lift = Math.min(2.5D + 45.0D * k * k, Math.max(2.5D, tip - r.py - 8.0D));
+                double pitch = Math.toRadians(8.0D + 81.0D * ease(Math.min(1.0D, u * 1.2D)));
+                double turn = 2.6D * u * u + 0.3D * u;
+                double hx = r.hx * Math.cos(turn) - r.hz * Math.sin(turn), hz = r.hx * Math.sin(turn) + r.hz * Math.cos(turn);
+                double oy = above(r.py + lift, 2.5D);
+                look(r.px, oy, r.pz, r.px + hx * Math.cos(pitch) * 10.0D, oy + Math.sin(pitch) * 10.0D, r.pz + hz * Math.cos(pitch) * 10.0D);
+            }),
+            // F2 the sword comes down: from far off, rushing in under it
+            new Cut(FORGE_TO, FINALE_HIT, 0.8, (r, u, t) -> {
+                double m = ease((t - FORGE_TO) / 16.0D);
+                double fx = r.px + r.hx * 60.0D + r.rx * 16.0D, fy = above(r.py + 12.0D, 12.0D), fz = r.pz + r.hz * 60.0D + r.rz * 16.0D;
+                double nx = r.px + r.hx * 20.0D + r.rx * 4.0D, ny = above(r.py + 3.0D, 3.0D), nz = r.pz + r.hz * 20.0D + r.rz * 4.0D;
+                look(lerp(m, fx, nx), lerp(m, fy, ny), lerp(m, fz, nz), r.px, GateGiant.tipY(r.g, (float) t) + 24.0D, r.pz);
+                if (t > FINALE_HIT - 11) camRoll = (float) ((t - (FINALE_HIT - 11)) * 2.2D);
+            }),
+            // F3 the heavens split: in close as it strikes
+            new Cut(FINALE_HIT, FINALE_HIT + 8, 0.85, (r, u, t) -> {
+                double b = 28.0D - 3.0D * u;
+                look(r.px + r.hx * b, above(r.py + 12.0D, 10.0D), r.pz + r.hz * b, r.px, r.py + 10.0D, r.pz);
+            }),
+            // F4 skimming the ground, thrown away from the impact, the sword standing in its crater
+            new Cut(FINALE_HIT + 8, FINALE_HIT + 32, 1.1, (r, u, t) -> {
+                double k = thrown(t, FINALE_HIT + 8, 22.0D), d = 10.0D + 70.0D * k + 8.0D * u, sw = 10.0D * Math.sin(u * Math.PI);
+                look(r.px + r.hx * d + r.rx * sw, above(r.py, 8.0D), r.pz + r.hz * d + r.rz * sw, r.px, r.py + 40.0D + 30.0D * k, r.pz);
+            }),
+            // F5 looking up: the second flanking sword hangs over the land
+            new Cut(FINALE_HIT + 32, FINALE_HIT + 46, 1.2, (r, u, t) -> {
+                look(r.px + r.hx * 24.0D - r.rx * 11.0D, above(r.py + 12.0D + 3.0D * u, 12.0D), r.pz + r.hz * 24.0D - r.rz * 11.0D,
+                        r.f2x, r.py + 50.0D + 10.0D * u, r.f2z);
+            }),
+            // F5b the wave: pulling back and back as it lands
+            new Cut(FINALE_HIT + 46, FINALE_HIT + 70, 1.15, (r, u, t) -> {
+                double s = t - (FINALE_HIT + 46), e = 1.0D - Math.exp(-s / 9.0D), back = 10.0D + 80.0D * e + 0.6D * s;
+                look(r.px + r.hx * back + r.rx * 8.0D, above(r.py, 8.0D), r.pz + r.hz * back + r.rz * 8.0D, r.px, r.py + 18.0D + 10.0D * e, r.pz);
+            }),
+    };
+
+    /** When the shots end and the camera goes home to the caster's eyes. */
+    static final int HOME_FROM = FINALE_HIT + 70;
+
+    private static void rig(G g, Vec3 P, Vec3 T) {
+        Rig r = R;
+        r.g = g;
+        r.ax = g.ox; r.ay = g.oy + RISE; r.az = g.oz;
+        r.ex = P.x; r.ey = P.y; r.ez = P.z;
+        r.cx = P.x; r.cy = P.y - 1.5D; r.cz = P.z;
+        r.tx = T.x; r.ty = T.y; r.tz = T.z;
+        r.fx = g.fx; r.fz = g.fz; r.rx = -g.fz; r.rz = g.fx;
+        if (g.finaleSet) { r.px = g.ax; r.py = g.ay; r.pz = g.az; }
+        else { r.px = T.x; r.py = groundAt(T.x, T.z, T.y - 1.0D); r.pz = T.z; }
+        double hx = r.ax - r.px, hz = r.az - r.pz, hl = Math.hypot(hx, hz);
+        if (hl < 1.0E-3D) { r.hx = -r.fx; r.hz = -r.fz; } else { r.hx = hx / hl; r.hz = hz / hl; }
+        r.dist = Mth.clamp(Math.hypot(T.x - r.ax, T.z - r.az), 8.0D, 80.0D);
+        double[] f2 = Gate.flankPoint(new Vec3(g.ox, g.oy, g.oz), new Vec3(r.px, r.py, r.pz), 2);
+        r.f2x = f2[0]; r.f2z = f2[1];
+        Minecraft mc = Minecraft.getInstance();
+        r.target = g.targetId >= 0 && mc.level != null ? mc.level.getEntity(g.targetId) : null;
+    }
+
+    private static int cutAt(double t) {
+        for (int i = 0; i < SHOTS.length; i++) if (t < SHOTS[i].t1()) return i;
+        return SHOTS.length - 1;
+    }
+
+    /** The shot at story time t, cut lens and all (into camX.., lookX.., camFov, camRoll). */
+    private static void pose(double t) {
+        int n = cutAt(t);
+        Cut c = SHOTS[n];
+        camRoll = 0f;
+        c.path().at(R, Mth.clamp((t - c.t0()) / (double) (c.t1() - c.t0()), 0.0D, 1.0D), t);
+        camFov = (float) Mth.clamp(70.0D * c.lens(), 30.0D, 110.0D);
+        // a cut that starts near where the last one ended glides on from it instead of cutting
+        if (n > 0 && t - c.t0() < 12.0D) {
+            double x = camX, y = camY, z = camZ, qx = lookX, qy = lookY, qz = lookZ;
+            float fov = camFov, roll = camRoll;
+            c.path().at(R, 0.0D, c.t0());
+            double sx = camX, sy = camY, sz = camZ;
+            Cut p = SHOTS[n - 1];
+            camRoll = 0f;
+            p.path().at(R, 1.0D, c.t0() - 0.001D);
+            double d = Math.sqrt((camX - sx) * (camX - sx) + (camY - sy) * (camY - sy) + (camZ - sz) * (camZ - sz));
+            if (d < 12.0D) {
+                double e = ease((t - c.t0()) / 12.0D);
+                float pf = (float) Mth.clamp(70.0D * p.lens(), 30.0D, 110.0D);
+                put(lerp(e, camX, x), lerp(e, camY, y), lerp(e, camZ, z), lerp(e, lookX, qx), lerp(e, lookY, qy), lerp(e, lookZ, qz),
+                        Mth.lerp((float) e, pf, fov), Mth.lerp((float) e, camRoll, roll));
+            } else {
+                put(x, y, z, qx, qy, qz, fov, roll);
+            }
+        }
+    }
+
     private static void shot(G g, float t, Vec3 P, Vec3 T, float pt) {
-        double fx = g.fx, fz = g.fz, rx2 = -g.fz, rz2 = g.fx;
-        if (t < RISE_FROM) {
-            // from the caster's own eyes, gliding round to the low hero angle
-            float u = Fx.smoother(t / RISE_FROM);
-            shot(g, RISE_FROM, P, T, pt);
+        rig(g, P, T);
+        int first = SHOTS[0].t0();
+        if (t < first) {
+            // from the caster's own eyes, gliding into the first shot
+            float u = Fx.smoother(t / first);
+            pose(first);
             double ex = g.startEye.x, ey = g.startEye.y, ez = g.startEye.z;
             put(lerp(u, ex, camX), lerp(u, ey, camY), lerp(u, ez, camZ),
                     lerp(u, ex + g.startLook.x * 10.0D, lookX), lerp(u, ey + g.startLook.y * 10.0D, lookY),
-                    lerp(u, ez + g.startLook.z * 10.0D, lookZ), Mth.lerp(u, g.startFov, camFov), 0f);
+                    lerp(u, ez + g.startLook.z * 10.0D, lookZ), Mth.lerp(u, g.startFov, camFov), camRoll * u);
             return;
         }
-        if (t < 80f) {
-            // the rise: low, in front, looking up as they ascend
-            float s = Fx.smoother((t - RISE_FROM) / (80f - RISE_FROM));
-            put(g.ox + fx * 7.5D + rx2 * (2.6D - 3.2D * s), g.oy + 0.9D + 1.5D * s, g.oz + fz * 7.5D + rz2 * (2.6D - 3.2D * s),
-                    P.x, P.y + 0.2D, P.z, 62f - 6f * s, 0f);
-            return;
-        }
-        if (t < 150f) {
-            // the reveal: wide, from the opponent's side, the sky filling with gates behind them
-            float s = Fx.smoother((t - 80f) / 70f);
-            put(P.x + fx * (24.0D - 6.0D * s) + rx2 * (-7.0D + 9.0D * s), P.y - 12.0D + 4.0D * s,
-                    P.z + fz * (24.0D - 6.0D * s) + rz2 * (-7.0D + 9.0D * s),
-                    P.x - fx * 2.4D, P.y + 3.0D + 1.5D * s, P.z - fz * 2.4D, 74f - 10f * s, 0f);
-            return;
-        }
-        if (t < 215f) {
-            // over the shoulder as the first volleys fly past
-            float u = (t - 150f) / 65f;
-            put(P.x - fx * (3.6D - 1.2D * u) + rx2 * 1.5D, P.y + 0.7D, P.z - fz * (3.6D - 1.2D * u) + rz2 * 1.5D,
-                    T.x, T.y + 0.5D, T.z, 58f, -3f);
-            return;
-        }
-        if (t < 280f) {
-            // tracking alongside the stream of weapons
-            float s = Fx.smoother((t - 215f) / 65f);
-            double mx = lerp(0.3D + 0.4D * s, P.x, T.x), my = lerp(0.3D + 0.4D * s, P.y, T.y), mz = lerp(0.3D + 0.4D * s, P.z, T.z);
-            double k = 0.55D + 0.25D * s;
-            put(mx + rx2 * (11.0D - 2.0D * s), my + 5.0D - 2.0D * s, mz + rz2 * (11.0D - 2.0D * s),
-                    lerp(k, P.x, T.x), lerp(k, P.y, T.y), lerp(k, P.z, T.z), 68f, 0f);
-            return;
-        }
-        if (t < 345f) {
-            // ground zero: down by the opponent, looking up into the rain
-            float s = Fx.smoother((t - 280f) / 65f);
-            double gy = groundAt(T.x, T.z, T.y - 1.0D);
-            double k = 0.35D + 0.1D * s;
-            put(T.x + fx * (7.5D - 1.5D * s) + rx2 * (-4.5D + 1.5D * s), gy + 1.0D + 0.4D * s,
-                    T.z + fz * (7.5D - 1.5D * s) + rz2 * (-4.5D + 1.5D * s),
-                    lerp(k, T.x, P.x), lerp(k, T.y, P.y) + 1.0D, lerp(k, T.z, P.z), 80f - 6f * s, 0f);
-            return;
-        }
-        if (t < 410f) {
-            // the god's eye, turning slowly
-            float s = Fx.smoother((t - 345f) / 65f);
-            double k = 0.12D * s;
-            put(T.x - fx * (3.0D + 9.0D * s) + rx2 * 3.0D, T.y + 26.0D + 8.0D * s, T.z - fz * (3.0D + 9.0D * s) + rz2 * 3.0D,
-                    lerp(k, T.x, P.x), lerp(k, T.y, P.y), lerp(k, T.z, P.z), 62f, 12f - 24f * s);
-            return;
-        }
-        if (t < 470f) {
-            // the king: circling them, the Gate blazing behind
-            float s = Fx.smoother((t - 410f) / 60f);
-            double ang = -0.95D + 1.9D * s, ca = Math.cos(ang), sa = Math.sin(ang);
-            double dx = fx * ca + rx2 * sa, dz = fz * ca + rz2 * sa;
-            put(P.x + dx * 7.5D, P.y + 0.2D + 0.6D * s, P.z + dz * 7.5D, P.x - fx * 1.5D, P.y + 0.3D, P.z - fz * 1.5D, 50f, 0f);
-            return;
-        }
-        if (t < FINALE) {
-            // everything at once, wide
-            float s = Fx.smoother((t - 470f) / 50f);
-            double mx = (P.x + T.x) * 0.5D, my = (P.y + T.y) * 0.5D, mz = (P.z + T.z) * 0.5D;
-            put(mx + rx2 * (42.0D - 6.0D * s) - fx * 6.0D * s, my + 12.0D + 4.0D * s, mz + rz2 * (42.0D - 6.0D * s) - fz * 6.0D * s,
-                    mx, my + 4.0D, mz, 74f, 0f);
-            return;
-        }
-        if (t < 575f) {
-            // the finale: low and far back, looking up as the sword is forged, then as it falls and strikes
-            float s = Fx.smoother((t - FINALE) / 55f);
-            double gx = g.finaleSet ? g.ax : T.x, gy = g.finaleSet ? g.ay : groundAt(T.x, T.z, T.y - 1.0D), gz = g.finaleSet ? g.az : T.z;
-            double tip = g.finaleSet ? GateGiant.tipY(g, t) - gy : 30.0D;
-            double lookUp = t < DROP_FROM ? 52.0D - 6.0D * s : Math.max(8.0D, tip + 12.0D);
-            if (t >= FINALE_HIT) lookUp = 10.0D + 4.0D * Fx.smoother((t - FINALE_HIT) / 15f);
-            double back = 52.0D - 10.0D * s;
-            put(gx + fx * back + rx2 * (12.0D - 6.0D * s), gy + 2.0D + 2.0D * s, gz + fz * back + rz2 * (12.0D - 6.0D * s),
-                    gx, gy + lookUp, gz, 80f - 6f * s, 0f);
-            return;
-        }
+        if (t < HOME_FROM) { pose(t); return; }
         // the return: back to the caster's own eyes
-        float s = Fx.smoother((t - 575f) / (DURATION - 575f));
-        shot(g, 574.9f, P, T, pt);
+        double s = homeEase((t - HOME_FROM) / (double) (DURATION - HOME_FROM));
+        pose(HOME_FROM - 0.01D);
         Minecraft mc = Minecraft.getInstance();
         Vec3 eye = mc.player.getEyePosition(pt), look = mc.player.getViewVector(pt);
         put(lerp(s, camX, eye.x), lerp(s, camY, eye.y), lerp(s, camZ, eye.z),
                 lerp(s, lookX, eye.x + look.x * 10.0D), lerp(s, lookY, eye.y + look.y * 10.0D), lerp(s, lookZ, eye.z + look.z * 10.0D),
-                Mth.lerp(s, camFov, g.startFov), 0f);
+                Mth.lerp((float) s, camFov, g.startFov), camRoll * (float) (1.0D - s));
+    }
+
+    /** Keeps the camera above the land (a little higher over a slope), and in a cave, on the caster's side of the walls. */
+    private static void overLand(G g, Minecraft mc, float pt) {
+        int bx = Mth.floor(camX), bz = Mth.floor(camZ);
+        double floor = Double.NEGATIVE_INFINITY;
+        for (int dx = -2; dx <= 2; dx++) {
+            for (int dz = -2; dz <= 2; dz++) {
+                double h = mc.level.getHeight(Heightmap.Types.MOTION_BLOCKING, bx + dx, bz + dz);
+                floor = Math.max(floor, h - 0.45D * Math.max(0.0D, Math.hypot(bx + dx + 0.5D - camX, bz + dz + 0.5D - camZ) - 0.7D));
+            }
+        }
+        if (camY < floor + 1.2D) camY = floor + 1.2D;
+        boolean roofed = mc.level.dimensionType().hasCeiling() || !mc.level.canSeeSky(BlockPos.containing(g.ox, g.oy + 2.0D, g.oz));
+        if (!roofed) return;
+        Vec3 eye = mc.player.getEyePosition(pt), cam = new Vec3(camX, camY, camZ), d = cam.subtract(eye);
+        double len = d.length();
+        if (len < 0.25D) return;
+        BlockHitResult hit = mc.level.clip(new ClipContext(eye, cam, ClipContext.Block.VISUAL, ClipContext.Fluid.NONE, mc.player));
+        if (hit.getType() != HitResult.Type.BLOCK) return;
+        double keep = Math.max(0.05D, hit.getLocation().distanceTo(eye) - 0.45D) / len;
+        camX = eye.x + d.x * keep; camY = eye.y + d.y * keep; camZ = eye.z + d.z * keep;
+    }
+
+    /** The beats of the film: a shove of the camera on each, a flash, a frame of ink. */
+    private static void beats(G g, int age) {
+        if (!g.local) return;
+        if (age == 2) trauma(g, 0.2f);
+        if (age == BANG) { trauma(g, 0.8f); g.flash = Math.max(g.flash, 0.45f); ink(g, false); }
+        if (age >= 96 && age < 146 && age % 6 == 0) trauma(g, 0.05f);
+        if (age == FIRE_START) trauma(g, 0.6f);
+        if (age >= 188 && age < TUMBLE) trauma(g, 0.02f + 0.14f * (float) Math.pow((age - 188) / 15.0D, 1.6D));
+        if (age == TUMBLE) { trauma(g, 0.9f); g.flash = Math.max(g.flash, 0.8f); }
+        for (int i = 0; i < STABS.length; i++) if (age == STABS[i]) { trauma(g, 0.25f); ink(g, (i & 1) == 1); }
+        if (age == ALL_AT_ONCE) trauma(g, 0.45f);
+        if (age >= DROP_FROM && age < FINALE_HIT && (age & 1) == 0) {
+            float d = (age - DROP_FROM) / (float) (FINALE_HIT - DROP_FROM);
+            trauma(g, 0.05f + 0.4f * d * d * d);
+        }
+        // the heavens split: four frames of ink, flickering between black-on-white and white-on-black
+        if (age >= FINALE_HIT && age < FINALE_HIT + 4) ink(g, (age & 1) == 1);
+    }
+
+    private static void trauma(G g, float x) { g.shake = Math.max(g.shake, x * 2.0f); }
+
+    private static void ink(G g, boolean invert) {
+        g.ink = 1f;
+        g.inkInvert = invert;
     }
 
     /** ComputeFov: the shot's lens. Returns true when the Gate owns the camera. */

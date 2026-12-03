@@ -96,6 +96,8 @@ void main() {
     // ink: the frame inverts to stark black and white for an instant (an anime impact frame)
     float il = luma(c);
     vec3 ink = mix(vec3(1.0, 0.99, 0.96), vec3(0.02, 0.02, 0.03), smoothstep(0.38, 0.52, il));
+    // Ink 2: the negative (white on black)
+    if (Ink > 1.5) ink = vec3(1.0, 0.99, 0.96) + vec3(0.02, 0.02, 0.03) - ink;
     c = mix(c, ink, clamp(Ink, 0.0, 1.0));
 
     fragColor = vec4(c, 1.0);
