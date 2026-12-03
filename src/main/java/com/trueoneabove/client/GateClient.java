@@ -924,32 +924,45 @@ public final class GateClient {
                                float cx, float cy, float cz, float dx, float dy, float dz, float len, int variant,
                                float glow, float trail) {
         float d2 = cx * cx + cy * cy + cz * cz, near = len * 10f;
-        boolean solid = d2 < near * near && solidSwords < solidCap();
-        float sx, sy, sz;
-        if (solid) {
-            // flat across the flight, fixed in the world: d x up
-            sx = -dz; sy = 0f; sz = dx;
-            solidSwords++;
-        } else {
-            // across the blade, facing the camera
-            sx = dy * -cz - dz * -cy; sy = dz * -cx - dx * -cz; sz = dx * -cy - dy * -cx;
-        }
+        // across the blade, facing the camera
+        float sx = dy * -cz - dz * -cy, sy = dz * -cx - dx * -cz, sz = dx * -cy - dy * -cx;
         float sl = Mth.sqrt(sx * sx + sy * sy + sz * sz);
         if (sl < 1.0E-4f) { sx = rx; sy = ry; sz = rz; } else { sx /= sl; sy /= sl; sz /= sl; }
+        // near the camera, half turned to the world instead (flat across its flight: d x up), so it is a solid
+        // thing whose thickness shows; it eases between the two with distance, never popping
+        float fixedK = d2 < near * near ? 0.5f * (1f - Fx.smooth((Mth.sqrt(d2) - 0.6f * near) / (0.4f * near))) : 0f;
+        boolean solid = fixedK > 0.03f;
+        if (solid) {
+            float wx = -dz, wz = dx, wl = Mth.sqrt(wx * wx + wz * wz);
+            if (wl > 1.0E-4f) {
+                wx /= wl; wz /= wl;
+                if (wx * sx + wz * sz < 0f) { wx = -wx; wz = -wz; }
+                sx = Mth.lerp(fixedK, sx, wx); sy = Mth.lerp(fixedK, sy, 0f); sz = Mth.lerp(fixedK, sz, wz);
+                // keep it across the blade
+                float dd = sx * dx + sy * dy + sz * dz;
+                sx -= dx * dd; sy -= dy * dd; sz -= dz * dd;
+                sl = Mth.sqrt(sx * sx + sy * sy + sz * sz);
+                if (sl > 1.0E-4f) { sx /= sl; sy /= sl; sz /= sl; }
+            }
+        }
         // the sprite's diagonal (grip corner to tip corner) along the blade: right = (d + s) h, up = (d - s) h
         float h = len * 0.25f; // len / (2 sqrt 2), times sqrt 2 for the normalised (d +- s) / sqrt 2
         float ax = (dx + sx) * h, ay = (dy + sy) * h, az = (dz + sz) * h;
         float bx = (dx - sx) * h, by = (dy - sy) * h, bz = (dz - sz) * h;
         // the face's normal: s x d
         float nx = sy * dz - sz * dy, ny = sz * dx - sx * dz, nz = sx * dy - sy * dx;
-        if (!solid && nx * -cx + ny * -cy + nz * -cz < 0f) { nx = -nx; ny = -ny; nz = -nz; }
+        if (nx * -cx + ny * -cy + nz * -cz < 0f) { nx = -nx; ny = -ny; nz = -nz; }
         if (solid) {
             float th = len * 0.0221f; // half a pixel: the sprite's side (len / sqrt 2) / 32
             for (int side = -1; side <= 1; side += 2) {
                 float ox = nx * th * side, oy = ny * th * side, oz = nz * th * side;
                 spriteFace(blade, m, nm, cx + ox, cy + oy, cz + oz, ax, ay, az, bx, by, bz, nx * side, ny * side, nz * side);
             }
-            edges3d(blade, m, nm, cx, cy, cz, ax, ay, az, bx, by, bz, nx, ny, nz, th);
+            // every pixel's edge: only for the nearest few hundred (the cap counts per frame)
+            if (solidSwords < solidCap()) {
+                solidSwords++;
+                edges3d(blade, m, nm, cx, cy, cz, ax, ay, az, bx, by, bz, nx, ny, nz, th);
+            }
         } else {
             spriteFace(blade, m, nm, cx, cy, cz, ax, ay, az, bx, by, bz, nx, ny, nz);
         }
@@ -1390,7 +1403,16 @@ public final class GateClient {
         if (g.holding) {
             Minecraft mc = Minecraft.getInstance();
             float in = Fx.smooth((g.held + pt) / 10f), pulse = 0.75f + 0.25f * Mth.sin((ClientState.tick + pt) * 0.25f);
-            String line1 = "Right-click to unleash the swords";
+            // a reticle: what's in the middle is what they'll fly at
+            float hk = Fx.smooth((g.held + pt - 50f) / 10f);
+            if (hk > 0.02f) {
+                int cxs = w / 2, cys = h / 2, ra = (int) (220 * hk), col = (ra << 24) | 0xFFF3D6;
+                gg.fill(cxs - 7, cys, cxs - 2, cys + 1, col);
+                gg.fill(cxs + 2, cys, cxs + 7, cys + 1, col);
+                gg.fill(cxs, cys - 7, cxs + 1, cys - 2, col);
+                gg.fill(cxs, cys + 2, cxs + 1, cys + 7, col);
+            }
+            String line1 = "Tap or right-click to unleash the swords";
             int left = Math.max(0, (g.waitMax - g.held + 19) / 20);
             String line2 = "(or Alt)  -  they fly on their own in " + left + "s";
             int a1 = (int) (255 * in * pulse), a2 = (int) (200 * in);
@@ -1460,7 +1482,11 @@ public final class GateClient {
             double len = d.length(), keep = Math.max(0.05D, eye.distanceTo(h) - 0.45D) / Math.max(1.0E-3D, len);
             px = eye.x + d.x * keep; py = eye.y + d.y * keep; pz = eye.z + d.z * keep;
         }
-        double qx = eye.x + look.x * 40.0D, qy = eye.y + look.y * 40.0D, qz = eye.z + look.z * 40.0D;
+        // look exactly at what the caster's eye ray hits: the middle of the screen is what the swords will go for
+        Vec3 far = eye.add(look.scale(80.0D));
+        BlockHitResult aim = mc.level.clip(new ClipContext(eye, far, ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, mc.player));
+        Vec3 q = aim.getType() == HitResult.Type.BLOCK ? aim.getLocation() : far;
+        double qx = q.x, qy = q.y, qz = q.z;
         // first, the wide (B4): the camera pulls far back from the caster to show the whole sky of gates
         double s = g.held + pt;
         double back = 3.0D + 80.0D * (1.0D - Math.exp(-s / 16.0D)) + 0.25D * s, k = 1.0D - Math.exp(-s / 20.0D);

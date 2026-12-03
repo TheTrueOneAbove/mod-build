@@ -219,6 +219,7 @@ public final class Gate {
     private static void pin(Active a, ServerPlayer sp) {
         LivingEntity t = a.target != null && valid(a.target, sp) ? a.target : null;
         if (t != a.pinned) {
+            unpin(a);
             a.pinned = t;
             a.pinAt = t == null ? null : t.position();
         }
@@ -232,7 +233,9 @@ public final class Gate {
         }
         t.hurtMarked = true;
         if (t instanceof net.minecraft.world.entity.Mob m) m.getNavigation().stop();
-        if (a.clock % 10 == 0) {
+        if (a.clock % 10 == 0 && t instanceof ServerPlayer) {
+            // players predict their own movement: slowed to nothing, and a jump boost so negative they can't jump
+            // (mobs are simply put back every tick; on a mob that amplifier would be a huge jump boost instead)
             t.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 30, 9, false, false, false));
             t.addEffect(new MobEffectInstance(MobEffects.JUMP, 30, 250, false, false, false));
         }

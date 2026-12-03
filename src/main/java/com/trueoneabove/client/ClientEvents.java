@@ -140,7 +140,8 @@ public class ClientEvents {
         @SubscribeEvent
         public static void onInteract(InputEvent.InteractionKeyMappingTriggered event) {
             if (!GateClient.localActive()) return;
-            if (event.isUseItem()) GateClient.command();
+            // a tap (attack on most touch controls) or a right-click: either unleashes a waiting Gate
+            if (event.isUseItem() || event.isAttack()) GateClient.command();
             event.setSwingHand(false);
             event.setCanceled(true);
         }
