@@ -83,6 +83,9 @@ final class GateModel {
         }
     }
 
+    /** Loads the meshes (called once at start-up, so the first Gate doesn't stutter parsing them). */
+    static void warm() {}
+
     /** Half the width at s (a fraction of the length from the tip). */
     static float halfWidth(float s) { return HW[Mth.clamp(Math.round(s * (HW.length - 1)), 0, HW.length - 1)]; }
 

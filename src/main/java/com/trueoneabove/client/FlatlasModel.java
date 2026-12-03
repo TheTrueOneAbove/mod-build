@@ -40,6 +40,7 @@ public final class FlatlasModel {
         @Override
         public @NotNull HumanoidModel<?> getHumanoidArmorModel(LivingEntity entity, ItemStack stack, EquipmentSlot slot,
                                                                 HumanoidModel<?> original) {
+            if (!(stack.getItem() instanceof com.trueoneabove.JayRSkyArmorItem a) || !a.both) return original;
             if (slot == EquipmentSlot.LEGS) {
                 if (inner == null) inner = bake(0.5F);
                 return inner;

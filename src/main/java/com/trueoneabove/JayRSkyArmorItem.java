@@ -33,7 +33,8 @@ public class JayRSkyArmorItem extends ArmorItem {
 
     @Override
     public void initializeClient(Consumer<IClientItemExtensions> consumer) {
-        if (both) consumer.accept(com.trueoneabove.client.FlatlasModel.EXTENSIONS);
+        // called from Item's constructor, before our fields are set: the model itself checks for Flatlas
+        consumer.accept(com.trueoneabove.client.FlatlasModel.EXTENSIONS);
     }
 
     @Override
@@ -48,7 +49,7 @@ public class JayRSkyArmorItem extends ArmorItem {
             case BOOTS -> tip.add(Component.literal("§bSky of JayRSky§7: Jump Boost II, no fall damage"));
         }
         if (both) {
-            tip.add(Component.literal("§cFla§9tlas§7: half Flarial, half Atlas; counts as both"));
+            tip.add(Component.literal("§cFla§9tlas§7: half Flarial, half Atlas; counts as Atlas"));
             tip.add(Component.literal("§fUnbreakable"));
         }
         tip.add(Component.literal("§7Any piece: Flarial / Atlas swords can §fcut the universe§7."));
