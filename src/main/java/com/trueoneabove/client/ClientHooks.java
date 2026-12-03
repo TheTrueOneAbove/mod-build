@@ -130,9 +130,16 @@ public final class ClientHooks {
             var st = net.minecraft.world.level.block.Block.stateById(m.state[i]);
             if (st.isAir()) continue;
             long p = m.pos[i];
-            ClientState.DEBRIS.add(new ClientState.Debris(
+            var d = new ClientState.Debris(
                     net.minecraft.core.BlockPos.getX(p) + 0.5, net.minecraft.core.BlockPos.getY(p) + 0.5, net.minecraft.core.BlockPos.getZ(p) + 0.5,
-                    m.x, m.y, m.z, m.captureR, st, r.nextFloat() * 2f - 1f, r.nextFloat() * 2f - 1f));
+                    m.x, m.y, m.z, m.captureR, st, r.nextFloat() * 2f - 1f, r.nextFloat() * 2f - 1f);
+            if (m.captureR < 0f) {
+                // blown out of a crater: thrown up and outwards
+                double ox = d.x - m.x, oz = d.z - m.z, ol = Math.sqrt(ox * ox + oz * oz) + 1.0E-3;
+                double sp = 0.25 + r.nextDouble() * 0.55;
+                d.vx = ox / ol * sp; d.vz = oz / ol * sp; d.vy = 0.5 + r.nextDouble() * 0.8;
+            }
+            ClientState.DEBRIS.add(d);
         }
         // oldest first out when there are too many
         int over = ClientState.DEBRIS.size() - cap;

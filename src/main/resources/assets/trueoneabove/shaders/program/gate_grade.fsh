@@ -1,7 +1,8 @@
 #version 150
 
-// The Gate of Babylon's film look: bloom, golden anamorphic lens streaks, a warm/cool grade, vignette,
-// grain, chromatic aberration at the edges, and impact flashes.
+// The Gate of Babylon's film look: bloom, white-gold anamorphic lens streaks, a cool/warm grade, the world
+// sinking into night around the light (night-for-day), vignette, grain, chromatic aberration at the edges,
+// impact flashes, and black-and-white "ink" impact frames.
 
 uniform sampler2D DiffuseSampler;
 
@@ -14,6 +15,8 @@ uniform float Intensity;
 uniform float Flash;
 uniform float Aberration;
 uniform float Quality;
+uniform float Night;
+uniform float Ink;
 
 out vec4 fragColor;
 
@@ -63,13 +66,17 @@ void main() {
         vec2 o = vec2(oneTexel.x * float(i) * 11.0, 0.0);
         streak += (bright(uv + o) + bright(uv - o)) * w * w;
     }
-    streak *= 0.11 * vec3(1.0, 0.82, 0.5);
+    streak *= 0.12 * vec3(1.0, 0.94, 0.82);
 
-    vec3 c = col + (bloom * 1.1 + streak) * Intensity;
+    // night: everything that isn't light sinks into a deep blue dark, the Gate's light stays
+    float l0 = luma(col);
+    col *= mix(vec3(1.0), mix(vec3(0.22, 0.26, 0.40), vec3(1.0), smoothstep(0.42, 0.92, l0)), clamp(Night, 0.0, 1.0));
 
-    // grade: cool shadows, warm gold highlights, a touch more contrast and colour
+    vec3 c = col + (bloom * 1.15 + streak) * Intensity;
+
+    // grade: cool shadows, white-gold highlights, a touch more contrast and colour
     float l = luma(c);
-    vec3 graded = c * mix(vec3(0.90, 0.98, 1.08), vec3(1.12, 1.0, 0.80), smoothstep(0.12, 0.85, l));
+    vec3 graded = c * mix(vec3(0.88, 0.96, 1.10), vec3(1.07, 1.01, 0.92), smoothstep(0.12, 0.85, l));
     float gl = luma(graded);
     graded = mix(vec3(gl), graded, 1.15);
     graded = (graded - 0.5) * 1.1 + 0.5;
@@ -84,7 +91,12 @@ void main() {
     c += g * 0.04 * Intensity;
 
     // impact flash, white-gold
-    c = mix(c, vec3(1.0, 0.95, 0.82), clamp(Flash, 0.0, 1.0));
+    c = mix(c, vec3(1.0, 0.98, 0.93), clamp(Flash, 0.0, 1.0));
+
+    // ink: the frame inverts to stark black and white for an instant (an anime impact frame)
+    float il = luma(c);
+    vec3 ink = mix(vec3(1.0, 0.99, 0.96), vec3(0.02, 0.02, 0.03), smoothstep(0.38, 0.52, il));
+    c = mix(c, ink, clamp(Ink, 0.0, 1.0));
 
     fragColor = vec4(c, 1.0);
 }

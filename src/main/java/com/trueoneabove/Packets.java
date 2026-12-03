@@ -53,6 +53,8 @@ public final class Packets {
                 Optional.of(NetworkDirection.PLAY_TO_CLIENT));
         ch.registerMessage(20, GateTarget.class, GateTarget::encode, GateTarget::decode, GateTarget::handle,
                 Optional.of(NetworkDirection.PLAY_TO_CLIENT));
+        ch.registerMessage(22, GateFinale.class, GateFinale::encode, GateFinale::decode, GateFinale::handle,
+                Optional.of(NetworkDirection.PLAY_TO_CLIENT));
         ch.registerMessage(21, GateEnd.class, (m, b) -> b.writeUUID(m.caster), b -> new GateEnd(b.readUUID()), GateEnd::handle,
                 Optional.of(NetworkDirection.PLAY_TO_CLIENT));
         ch.registerMessage(17, BelowSync.class, BelowSync::encode, BelowSync::decode, BelowSync::handle,
@@ -128,6 +130,33 @@ public final class Packets {
         public static void handle(GateTarget m, Supplier<NetworkEvent.Context> ctx) {
             ctx.get().enqueueWork(() -> DistExecutor.unsafeRunWhenOn(Dist.CLIENT,
                     () -> () -> com.trueoneabove.client.GateClient.onTarget(m)));
+            ctx.get().setPacketHandled(true);
+        }
+    }
+
+    /** Server -> clients: where the last sword will strike, and the crater it leaves there (radius 0: none). */
+    public static class GateFinale {
+        public final UUID caster;
+        public final double x, y, z;
+        public final int radius, depth;
+
+        public GateFinale(UUID caster, double x, double y, double z, int radius, int depth) {
+            this.caster = caster; this.x = x; this.y = y; this.z = z; this.radius = radius; this.depth = depth;
+        }
+
+        public static void encode(GateFinale m, FriendlyByteBuf b) {
+            b.writeUUID(m.caster); b.writeDouble(m.x); b.writeDouble(m.y); b.writeDouble(m.z);
+            b.writeVarInt(m.radius); b.writeVarInt(m.depth);
+        }
+
+        public static GateFinale decode(FriendlyByteBuf b) {
+            return new GateFinale(b.readUUID(), b.readDouble(), b.readDouble(), b.readDouble(),
+                    Math.min(b.readVarInt(), 64), Math.min(b.readVarInt(), 64));
+        }
+
+        public static void handle(GateFinale m, Supplier<NetworkEvent.Context> ctx) {
+            ctx.get().enqueueWork(() -> DistExecutor.unsafeRunWhenOn(Dist.CLIENT,
+                    () -> () -> com.trueoneabove.client.GateClient.onFinale(m)));
             ctx.get().setPacketHandled(true);
         }
     }

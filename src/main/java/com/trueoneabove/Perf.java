@@ -18,7 +18,7 @@ public final class Perf {
             S_WONDER_AI = SERVER.slot("wonderland optimizer"), S_HOLES = SERVER.slot("rifts / black holes"),
             S_WILL = SERVER.slot("the Will"), S_CUTS = SERVER.slot("universe cuts"), S_MONOLITH = SERVER.slot("monolith"),
             S_DOMAIN = SERVER.slot("domain"), S_SPAWNS = SERVER.slot("wonderland spawns"), S_GATE = SERVER.slot("gate of babylon"),
-            S_FREEZE = SERVER.slot("freeze");
+            S_CRATER = SERVER.slot("gate craters"), S_FREEZE = SERVER.slot("freeze");
     // client sections
     public static final int C_TICK = CLIENT_TICK.slot("client tick (all)"), C_GATE = CLIENT_TICK.slot("gate simulation");
     public static final int F_EFFECTS = CLIENT_FRAME.slot("world effects"), F_FILM = CLIENT_FRAME.slot("gate film grade");

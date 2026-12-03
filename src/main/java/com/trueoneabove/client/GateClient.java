@@ -70,6 +70,11 @@ public final class GateClient {
     static final int FIRE_START = Gate.FIRE_START, ALL_AT_ONCE = Gate.ALL_AT_ONCE;
     static final int FINALE = Gate.FINALE, FINALE_HIT = Gate.FINALE_HIT;
     static final int CLOSE_FROM = 582;
+    /** The last sword: the swords gather and swirl into it, it is forged, drops, stands in its crater, then burns away. */
+    static final int SWIRL_FROM = 484, FORGE_FROM = 494, FORGE_TO = 536, DROP_FROM = 542;
+    static final int DISSOLVE_FROM = 662, SWORD_GONE = 700;
+    /** Ticks before a gate that has fired shows its next blade. */
+    static final int RELOAD = 8;
     static final double RISE = 22.0D;
     /** Ticks a weapon takes to slide out of its gate before it flies. */
     static final int EMERGE = 7;
@@ -78,17 +83,20 @@ public final class GateClient {
 
     // ---------------------------------------------------------------- the sprite sheet (1024 px)
 
-    private static final float T = 1f / 1024f, C128 = 127f * T;
+    static final float T = 1f / 1024f, C128 = 127f * T;
 
     private static float frameU(int f) { return ((f & 3) * 128 + 0.5f) * T; }
     private static float frameV(int f) { return ((f >> 2) * 128 + 0.5f) * T; }
-    private static final float GLOW_U = 512.5f * T, GLOW_V = 0.5f * T, FLARE_U = 640.5f * T, RING_U = 768.5f * T,
+    static final float GLOW_U = 512.5f * T, GLOW_V = 0.5f * T, FLARE_U = 640.5f * T, RING_U = 768.5f * T,
             SMOKE_U = 896.5f * T, SMOKE2_V = 128.5f * T;
     private static final float SPARK_U0 = 512.5f * T, SPARK_U1 = 543.5f * T, SPARK_V0 = 128.5f * T, SPARK_V1 = 255.5f * T;
     private static final float EMBER_U0 = 544.5f * T, EMBER_U1 = 575.5f * T, EMBER_V0 = 128.5f * T, EMBER_V1 = 159.5f * T;
     private static final float WEAPON_V0 = 512.5f * T, WEAPON_V1 = 767.5f * T;
     private static final float TRAIL_U0 = 0.5f * T, TRAIL_U1 = 31.5f * T, TRAIL_V0 = 768.5f * T, TRAIL_V1 = 1023.5f * T;
-    private static final float BEAM_U0 = 32.5f * T, BEAM_U1 = 95.5f * T, BEAM_V0 = 768.5f * T, BEAM_V1 = 1023.5f * T;
+    static final float BEAM_U0 = 32.5f * T, BEAM_U1 = 95.5f * T, BEAM_V0 = 768.5f * T, BEAM_V1 = 1023.5f * T, BEAM_VM = 896.5f * T;
+    /** The rune dial (256 px) and the rune strip (64 x 256 px). */
+    static final float DIAL_U0 = 768.5f * T, DIAL_U1 = 1023.5f * T, DIAL_V0 = 768.5f * T, DIAL_V1 = 1023.5f * T;
+    static final float RUNE_U0 = 96.5f * T, RUNE_U1 = 159.5f * T, RUNE_V0 = 768.5f * T, RUNE_V1 = 1023.5f * T;
 
     private static float weaponU0(int i) { return (64 * i + 0.5f) * T; }
     private static float weaponU1(int i) { return (64 * i + 63.5f) * T; }
@@ -100,14 +108,19 @@ public final class GateClient {
     static final class Portal {
         final double x, y, z;
         final float size, rate;
-        final int open, frame, variant;
+        final int open, frame;
         final boolean big;
+        int variant;
+        /** The blade waiting in the gate, and when the gate last fired. */
+        float bladeSize;
+        int lastFire = -100;
         float acc;
         boolean opened;
 
         Portal(double x, double y, double z, float size, int open, float rate, int frame, int variant, boolean big) {
             this.x = x; this.y = y; this.z = z; this.size = size; this.open = open; this.rate = rate;
             this.frame = frame; this.variant = variant; this.big = big;
+            this.bladeSize = (big ? 1.6f : 0.75f) + 0.25f;
         }
     }
 
@@ -126,6 +139,18 @@ public final class GateClient {
         Stuck(double x, double y, double z, float dx, float dy, float dz, float size, int variant, int born, int life) {
             this.x = x; this.y = y; this.z = z; this.dx = dx; this.dy = dy; this.dz = dz; this.size = size;
             this.variant = variant; this.born = born; this.life = life;
+        }
+    }
+
+    /** A sword swirling from its gate into the giant sword. */
+    static final class Swirl {
+        final double x, y, z;
+        final float born, dur, spin, arc, hgt, size;
+        final int variant;
+
+        Swirl(double x, double y, double z, float born, float dur, float spin, float arc, float hgt, float size, int variant) {
+            this.x = x; this.y = y; this.z = z; this.born = born; this.dur = dur; this.spin = spin; this.arc = arc;
+            this.hgt = hgt; this.size = size; this.variant = variant;
         }
     }
 
@@ -159,7 +184,14 @@ public final class GateClient {
         final List<Bit> bits = new ArrayList<>();
         int end = -1;
         boolean finaleSet, finaleHit;
-        double gx, gy, gz;
+        /** Where the last sword strikes (ground level), and the crater's size. */
+        double ax, ay, az, pax, pay, paz;
+        int craterR, craterD;
+        final List<Swirl> swirl = new ArrayList<>();
+        /** Rings of swords round the caster: radius, orbit speed, plane (two axes), swords in it. */
+        float[] ringR = new float[0], ringW = new float[0], ringPh = new float[0], ringAx = new float[0];
+        int[] ringN = new int[0];
+        float ink;
         float shake, flash;
         // the caster's own view when it all began (to cut away from and back to)
         Vec3 startEye, startLook;
@@ -184,10 +216,11 @@ public final class GateClient {
 
     private static int q() { return Mth.clamp(Fx.q, 0, 2); }
 
-    private static int capFlying() { return q() == 2 ? 1600 : q() == 1 ? 800 : 350; }
+    private static int capFlying() { return q() == 2 ? 2600 : q() == 1 ? 1400 : 600; }
+    private static int capSwirl() { return q() == 2 ? 1400 : q() == 1 ? 700 : 300; }
     private static int capStuck() { return q() == 2 ? 520 : q() == 1 ? 260 : 120; }
     private static int capBits() { return q() == 2 ? 3200 : q() == 1 ? 1600 : 600; }
-    private static int portalCount() { return q() == 2 ? 420 : q() == 1 ? 260 : 140; }
+    private static int portalCount() { return q() == 2 ? 700 : q() == 1 ? 460 : 240; }
 
     // ---------------------------------------------------------------- packets
 
@@ -197,6 +230,8 @@ public final class GateClient {
         if (mc.player.position().distanceToSqr(m.x, m.y, m.z) > 320.0 * 320.0) return;
         G old = GATES.remove(m.caster);
         if (old != null && old == localGate) endLocal(old);
+        // a sword still standing in its crater from the last Gate stays until it has burned away
+        if (old != null && old.finaleHit && ClientState.tick - old.start < SWORD_GONE) GATES.put(UUID.randomUUID(), old);
         boolean local = mc.player.getUUID().equals(m.caster);
         float yaw = (float) Math.toRadians(m.yaw);
         G g = new G(m.caster, m.casterId, ClientState.tick, m.seed, m.x, m.y, m.z, -Mth.sin(yaw), Mth.cos(yaw), local);
@@ -220,6 +255,24 @@ public final class GateClient {
         g.targetTick = ClientState.tick;
     }
 
+    public static void onFinale(Packets.GateFinale m) {
+        G g = GATES.get(m.caster);
+        if (g == null) return;
+        markFinale(g, m.x, m.y, m.z, m.radius, m.depth);
+    }
+
+    /** The last sword's spot is fixed (the server's word beats the client's own guess). */
+    private static void markFinale(G g, double x, double y, double z, int r, int d) {
+        boolean was = g.finaleSet;
+        g.ax = g.pax = x; g.ay = g.pay = y; g.az = g.paz = z;
+        g.craterR = r; g.craterD = d;
+        g.finaleSet = true;
+        if (!was) {
+            play(SoundEvents.END_PORTAL_SPAWN, x, y + 40.0D, z, 2.0f, 0.6f);
+            play(SoundEvents.BELL_RESONATE, x, y + 40.0D, z, 2.0f, 0.45f);
+        }
+    }
+
     public static void onEnd(UUID caster) {
         G g = GATES.get(caster);
         if (g == null || g.end >= 0) return;
@@ -241,19 +294,52 @@ public final class GateClient {
         // the first gate: right behind the caster's head
         g.portals.add(new Portal(hx - g.fx * 2.6D, hy + 1.6D, hz - g.fz * 2.6D, 2.1f, 52, 0.6f, r.nextInt(16), 5, true));
         int n = portalCount();
+        double clearCos = Math.cos(Math.toRadians(38.0D));
         for (int i = 1; i < n; i++) {
-            double ang = (r.nextDouble() * 2.0D - 1.0D) * Math.toRadians(105.0D);
-            double elev = Math.toRadians(-8.0D + r.nextDouble() * 68.0D);
-            double dist = 6.0D + Math.pow(r.nextDouble(), 0.75D) * 36.0D;
-            double bx = -g.fx * Math.cos(ang) + rx * Math.sin(ang), bz = -g.fz * Math.cos(ang) + rz * Math.sin(ang);
-            double ce = Math.cos(elev), se = Math.sin(elev);
+            // all the way round: gates in every direction, only the low sector between the caster and the opponent stays clear
+            double ang, elev;
+            do {
+                ang = r.nextDouble() * Math.PI * 2.0D;
+                elev = Math.toRadians(-12.0D + r.nextDouble() * 80.0D);
+            } while (Math.cos(ang) > clearCos && elev < Math.toRadians(30.0D));
             boolean big = r.nextFloat() < 0.05f;
+            double dist = 9.0D + Math.pow(r.nextDouble(), 0.7D) * 34.0D;
+            if (big) dist = Math.max(dist, 16.0D);
+            double bx = g.fx * Math.cos(ang) + rx * Math.sin(ang), bz = g.fz * Math.cos(ang) + rz * Math.sin(ang);
+            double ce = Math.cos(elev), se = Math.sin(elev);
             float size = big ? 3.0f + r.nextFloat() * 1.6f : 0.7f + (float) Math.pow(r.nextDouble(), 2.0D) * 1.5f;
-            // they open in waves spreading out from the caster
-            int open = OPEN_FROM + (int) ((dist / 42.0D) * 0.65D * (OPEN_TO - OPEN_FROM)
-                    + Math.abs(ang) / 1.83D * 0.35D * (OPEN_TO - OPEN_FROM)) + r.nextInt(10);
+            // they open in waves: behind the caster first, sweeping round to the front
+            double behind = (Math.PI - Math.abs(Math.PI - ang)) / Math.PI; // 0 = ahead .. 1 = behind
+            int open = OPEN_FROM + (int) ((dist / 43.0D) * 0.45D * (OPEN_TO - OPEN_FROM)
+                    + (1.0D - behind) * 0.55D * (OPEN_TO - OPEN_FROM)) + r.nextInt(10);
             g.portals.add(new Portal(hx + bx * ce * dist, hy + 2.0D + se * dist, hz + bz * ce * dist, size,
                     Math.min(open, OPEN_TO + 20), 0.6f + r.nextFloat() * 0.8f, r.nextInt(16), r.nextInt(8), big));
+        }
+        buildRings(g, r);
+    }
+
+    /** Rings of swords turning round the caster, each in its own tilted plane. */
+    private static void buildRings(G g, Random r) {
+        int nr = q() == 2 ? 28 : q() == 1 ? 18 : 10, per = q() == 2 ? 200 : q() == 1 ? 150 : 90;
+        g.ringR = new float[nr]; g.ringW = new float[nr]; g.ringPh = new float[nr]; g.ringAx = new float[nr * 6];
+        g.ringN = new int[nr];
+        float top = 3.5f + 1.05f * nr;
+        for (int i = 0; i < nr; i++) {
+            float rad = 3.5f + 1.05f * i + r.nextFloat() * 0.4f;
+            g.ringR[i] = rad;
+            g.ringW[i] = (0.5f + r.nextFloat() * 0.5f) * (r.nextBoolean() ? 1f : -1f) / Mth.sqrt(rad / 4f) * 0.05f;
+            g.ringPh[i] = r.nextFloat() * 6.2832f;
+            g.ringN[i] = Math.max(16, (int) (per * rad / top));
+            double tilt = r.nextDouble() * Math.PI, roll = r.nextDouble() * Math.PI * 2.0D;
+            double nx = Math.sin(tilt) * Math.cos(roll), ny = Math.cos(tilt), nz = Math.sin(tilt) * Math.sin(roll);
+            double ux = ny * 0.0D - nz * 1.0D, uy = nz * 0.0D - nx * 0.0D, uz = nx * 1.0D - ny * 0.0D; // n x (0,0,1)... fixed up below
+            ux = nz; uy = 0.0D; uz = -nx; // n x (0,1,0)
+            double ul = Math.sqrt(ux * ux + uz * uz);
+            if (ul < 1.0E-4D) { ux = 1.0D; uz = 0.0D; ul = 1.0D; }
+            ux /= ul; uz /= ul;
+            double vx = ny * uz - nz * uy, vy = nz * ux - nx * uz, vz = nx * uy - ny * ux;
+            g.ringAx[i * 6] = (float) ux; g.ringAx[i * 6 + 1] = (float) uy; g.ringAx[i * 6 + 2] = (float) uz;
+            g.ringAx[i * 6 + 3] = (float) vx; g.ringAx[i * 6 + 4] = (float) vy; g.ringAx[i * 6 + 5] = (float) vz;
         }
     }
 
@@ -312,7 +398,9 @@ public final class GateClient {
         while (it.hasNext()) {
             G g = it.next();
             int age = now - g.start;
-            if (age > DURATION + 50 || (g.end >= 0 && now - g.end > 50)) {
+            // the last sword outlives the Gate: it stands in its crater, then burns away
+            boolean linger = g.finaleHit && age < SWORD_GONE + 6;
+            if (!linger && (age > DURATION + 50 || (g.end >= 0 && now - g.end > 50))) {
                 if (g == localGate) endLocal(g);
                 it.remove();
                 continue;
@@ -330,6 +418,7 @@ public final class GateClient {
     private static void simulate(G g, int age, RandomSource rnd) {
         g.shake *= 0.86f;
         g.flash *= 0.78f;
+        g.ink *= 0.45f;
         if (g.local) for (int c : CUTS) if (age == c) g.flash = Math.max(g.flash, 0.3f);
         boolean open = g.end < 0;
         Vec3 tgt = targetNow(g, 1f);
@@ -347,11 +436,11 @@ public final class GateClient {
 
         // the barrage
         if (open && age >= FIRE_START && age < FINALE) {
-            float rate = age >= ALL_AT_ONCE ? 0.33f : 0.035f + 0.075f * Fx.smooth((age - FIRE_START) / 140f);
+            float rate = age >= ALL_AT_ONCE ? 0.45f : 0.05f + 0.10f * Fx.smooth((age - FIRE_START) / 140f);
             if (age == ALL_AT_ONCE) for (Portal p : g.portals) p.acc += 1f;
             int cap = capFlying(), throwsHeard = 0;
             for (Portal p : g.portals) {
-                if (!p.opened || age < p.open + 14) continue;
+                if (!p.opened || age < p.open + 10) continue;
                 p.acc += rate * p.rate;
                 while (p.acc >= 1f) {
                     p.acc -= 1f;
@@ -413,18 +502,50 @@ public final class GateClient {
             }
         }
 
-        // the finale: a colossal gate over the opponent, one sword the size of a tower
-        if (!g.finaleSet && age >= FINALE - 12) {
-            g.finaleSet = true;
-            g.gx = tgt.x;
-            g.gz = tgt.z;
-            g.gy = grounded ? groundT : tgt.y - 1.0D;
-            play(SoundEvents.END_PORTAL_SPAWN, g.gx, g.gy + 40.0D, g.gz, 2.0f, 0.6f);
-            play(SoundEvents.BELL_RESONATE, g.gx, g.gy + 40.0D, g.gz, 2.0f, 0.45f);
+        // the finale: the swords gather and swirl into one sword the size of a tower
+        if (!g.finaleSet && age >= SWIRL_FROM - 2) {
+            markFinale(g, tgt.x, grounded ? groundT : tgt.y - 1.0D, tgt.z, 0, 0);
+        }
+        if (g.finaleSet && age >= SWIRL_FROM && age < DROP_FROM - 30 && !g.portals.isEmpty() && g.swirl.size() < capSwirl()) {
+            int per = capSwirl() / (DROP_FROM - 30 - SWIRL_FROM) + 1;
+            for (int i = 0; i < per; i++) {
+                Portal p = g.portals.get(rnd.nextInt(g.portals.size()));
+                if (!p.opened) continue;
+                g.swirl.add(new Swirl(p.x, p.y, p.z, age, 22 + rnd.nextInt(14), (rnd.nextBoolean() ? 1f : -1f) * (2.5f + rnd.nextFloat() * 3f),
+                        4f + rnd.nextFloat() * 10f, rnd.nextFloat() * GateGiant.L * 0.96f, 1.1f + rnd.nextFloat() * 1.3f, rnd.nextInt(8)));
+            }
+        }
+        if (!g.swirl.isEmpty()) {
+            int keepS = 0;
+            List<Swirl> sl = g.swirl;
+            for (int i = 0, n = sl.size(); i < n; i++) {
+                Swirl w = sl.get(i);
+                if (age < w.born + w.dur) { sl.set(keepS++, w); continue; }
+                if (rnd.nextInt(6) == 0) add(g, new Bit(FLASH, g.ax, GateGiant.tipY(g, age) + w.hgt, g.az, 0f, 0f, 0f, 2.2f, age, 5, 0f));
+            }
+            if (keepS < sl.size()) sl.subList(keepS, sl.size()).clear();
         }
         if (!g.finaleHit && age >= FINALE_HIT && g.finaleSet) {
             g.finaleHit = true;
             megaImpact(g, age, rnd);
+        }
+        // the sword burning away from the pommel down, into embers
+        if (g.finaleHit && age >= DISSOLVE_FROM && age <= SWORD_GONE) {
+            float top = GateGiant.top(g, age);
+            double tipNow = GateGiant.tipY(g, age);
+            float hw = GateGiant.halfWidth(top) + 0.5f;
+            int n = q() == 0 ? 3 : 7;
+            for (int i = 0; i < n; i++) {
+                double y = tipNow + top + (rnd.nextDouble() - 0.5D) * 1.5D;
+                add(g, new Bit(i % 3 == 0 ? SPARK : EMBER, g.ax + (rnd.nextDouble() - 0.5D) * hw * 2.0D, y, g.az + (rnd.nextDouble() - 0.5D) * 3.0D,
+                        (rnd.nextFloat() - 0.5f) * 0.06f, 0.05f + rnd.nextFloat() * 0.1f, (rnd.nextFloat() - 0.5f) * 0.06f,
+                        i % 3 == 0 ? 0.9f : 0.7f, age, 30 + rnd.nextInt(30), 0f));
+            }
+        }
+        if (g.finaleHit && age > FINALE_HIT && age < DISSOLVE_FROM && (age & 3) == 0 && g.craterR > 0) {
+            double a = rnd.nextDouble() * Math.PI * 2.0D, d = rnd.nextDouble() * g.craterR;
+            add(g, new Bit(EMBER, g.ax + Math.cos(a) * d, g.ay - g.craterD * (1.0D - d * d / (g.craterR * (double) g.craterR)) + 0.5D,
+                    g.az + Math.sin(a) * d, 0f, 0.04f + rnd.nextFloat() * 0.06f, 0f, 0.6f, age, 30 + rnd.nextInt(25), 0f));
         }
         if (age == ALL_AT_ONCE) {
             Vec3 c = casterEye(g, 1f);
@@ -455,9 +576,13 @@ public final class GateClient {
         s.dx = (float) (dx / d); s.dy = (float) (dy / d); s.dz = (float) (dz / d);
         s.dist = (float) d;
         s.speed = 2.4f + rnd.nextFloat() * 1.8f;
-        s.launch = age + EMERGE;
-        s.size = (p.big ? 1.6f : 0.75f) + rnd.nextFloat() * 0.5f;
-        s.variant = rnd.nextBoolean() ? p.variant : rnd.nextInt(8);
+        // it leaves from where the loaded blade stood, and the gate loads another
+        s.launch = age;
+        s.size = p.bladeSize;
+        s.variant = p.variant;
+        p.lastFire = age;
+        p.bladeSize = (p.big ? 1.6f : 0.75f) + rnd.nextFloat() * 0.5f;
+        p.variant = rnd.nextInt(8);
         g.flying.add(s);
     }
 
@@ -491,11 +616,13 @@ public final class GateClient {
     }
 
     private static void megaImpact(G g, int age, RandomSource rnd) {
-        double x = g.gx, y = g.gy + 0.2D, z = g.gz;
-        add(g, new Bit(FLASH, x, y + 3.0D, z, 0f, 0f, 0f, 46f, age, 16, 0f));
-        add(g, new Bit(RING, x, y + 3.0D, z, 0f, 0f, 0f, 34f, age, 18, 0f));
-        add(g, new Bit(GROUND_RING, x, y, z, 0f, 0f, 0f, 48f, age, 30, 0f));
-        add(g, new Bit(GROUND_RING, x, y + 0.1D, z, 0f, 0f, 0f, 26f, age, 20, 0f));
+        double x = g.ax, y = g.ay + 0.2D, z = g.az;
+        float cr = g.craterR > 0 ? g.craterR : 9f;
+        add(g, new Bit(FLASH, x, y + 3.0D, z, 0f, 0f, 0f, 60f, age, 18, 0f));
+        add(g, new Bit(RING, x, y + 3.0D, z, 0f, 0f, 0f, 40f, age, 20, 0f));
+        add(g, new Bit(GROUND_RING, x, y, z, 0f, 0f, 0f, cr * 3.6f, age, 34, 0f));
+        add(g, new Bit(GROUND_RING, x, y + 0.1D, z, 0f, 0f, 0f, cr * 2.0f, age, 24, 0f));
+        add(g, new Bit(GROUND_RING, x, y + 0.2D, z, 0f, 0f, 0f, cr * 1.1f, age, 16, 0f));
         int puffs = q() == 0 ? 18 : 42;
         for (int i = 0; i < puffs; i++) {
             double a = i * Math.PI * 2.0D / puffs + rnd.nextDouble() * 0.2D;
@@ -516,10 +643,13 @@ public final class GateClient {
                     (rnd.nextFloat() - 0.5f) * 0.1f, 0.05f + rnd.nextFloat() * 0.1f, (rnd.nextFloat() - 0.5f) * 0.1f,
                     0.6f, age, 40 + rnd.nextInt(40), 0f));
         }
+        // blades stuck in the ground where the crater opens are blown away
+        double rr = (cr + 2.0D) * (cr + 2.0D);
+        g.stuck.removeIf(st -> (st.x - x) * (st.x - x) + (st.z - z) * (st.z - z) < rr);
         play(SoundEvents.GENERIC_EXPLODE, x, y, z, 3.0f, 0.6f);
         play(SoundEvents.LIGHTNING_BOLT_THUNDER, x, y, z, 2.5f, 0.8f);
         play(SoundEvents.WARDEN_SONIC_BOOM, x, y, z, 2.0f, 0.6f);
-        if (g.local) { g.flash = 1.0f; g.shake = 2.4f; }
+        if (g.local) { g.flash = 1.0f; g.shake = 2.8f; g.ink = 1f; }
     }
 
     // ---------------------------------------------------------------- the caster: rise, hover, face the opponent
@@ -624,10 +754,10 @@ public final class GateClient {
 
     // ---------------------------------------------------------------- drawing
 
-    private static float rx, ry, rz, ux, uy, uz, lx, ly, lz;
+    static float rx, ry, rz, ux, uy, uz, lx, ly, lz;
 
     /** A quad centred on (cx, cy, cz) spanning ±a and ±b; b points at the top of the sprite. */
-    private static void quad(VertexConsumer vc, Matrix4f m, float cx, float cy, float cz,
+    static void quad(VertexConsumer vc, Matrix4f m, float cx, float cy, float cz,
                              float ax, float ay, float az, float bx, float by, float bz,
                              float u0, float v0, float u1, float v1, float r, float g, float b, float a) {
         vc.vertex(m, cx - ax - bx, cy - ay - by, cz - az - bz).color(r, g, b, a).uv(u0, v1).endVertex();
@@ -636,7 +766,7 @@ public final class GateClient {
         vc.vertex(m, cx - ax + bx, cy - ay + by, cz - az + bz).color(r, g, b, a).uv(u0, v0).endVertex();
     }
 
-    private static void billboard(VertexConsumer vc, Matrix4f m, float cx, float cy, float cz, float s,
+    static void billboard(VertexConsumer vc, Matrix4f m, float cx, float cy, float cz, float s,
                                   float u0, float v0, float u1, float v1, float r, float g, float b, float a) {
         quad(vc, m, cx, cy, cz, rx * s, ry * s, rz * s, ux * s, uy * s, uz * s, u0, v0, u1, v1, r, g, b, a);
     }
@@ -671,12 +801,12 @@ public final class GateClient {
         bladeVertex(blade, m, nm, cx + hx - wx, cy + hy - wy, cz + hz - wz, u0, WEAPON_V0, nx, ny, nz);
         if (glow > 0.01f) {
             quad(add, m, cx, cy, cz, wx * 1.6f, wy * 1.6f, wz * 1.6f, hx * 1.12f, hy * 1.12f, hz * 1.12f,
-                    glowU0(variant), WEAPON_V0, glowU1(variant), WEAPON_V1, 1f, 0.78f, 0.36f, glow);
+                    glowU0(variant), WEAPON_V0, glowU1(variant), WEAPON_V1, 1f, 0.93f, 0.76f, glow);
         }
         if (trail > 0.05f) {
             float bx = cx - hx - dx * trail * 0.5f, by = cy - hy - dy * trail * 0.5f, bz = cz - hz - dz * trail * 0.5f;
             quad(add, m, bx, by, bz, wx * 0.9f, wy * 0.9f, wz * 0.9f, dx * trail * 0.5f, dy * trail * 0.5f, dz * trail * 0.5f,
-                    TRAIL_U0, TRAIL_V0, TRAIL_U1, TRAIL_V1, 1f, 0.86f, 0.55f, 0.75f);
+                    TRAIL_U0, TRAIL_V0, TRAIL_U1, TRAIL_V1, 1f, 0.95f, 0.8f, 0.75f);
         }
     }
 
@@ -692,11 +822,12 @@ public final class GateClient {
         VertexConsumer add = buf.getBuffer(FxRenderTypes.GATE_ADD);
         VertexConsumer blade = buf.getBuffer(FxRenderTypes.GATE_BLADE);
         VertexConsumer smoke = buf.getBuffer(FxRenderTypes.GATE_SMOKE);
-        for (G g : GATES.values()) draw(g, m, nm, add, blade, smoke, c, pt);
+        VertexConsumer solid = buf.getBuffer(FxRenderTypes.CORE);
+        for (G g : GATES.values()) draw(g, m, nm, add, blade, smoke, solid, c, pt);
     }
 
     private static void draw(G g, Matrix4f m, Matrix3f nm, VertexConsumer add, VertexConsumer blade, VertexConsumer smoke,
-                             Vec3 c, float pt) {
+                             VertexConsumer solid, Vec3 c, float pt) {
         float age = ClientState.tick - g.start + pt;
         float closing = g.end >= 0 ? Fx.smooth((ClientState.tick - g.end + pt) / 24f) : Fx.smooth((age - CLOSE_FROM) / 16f);
         float alive = 1f - Fx.easeInCubic(closing);
@@ -713,16 +844,16 @@ public final class GateClient {
                 if (al > 1.0E-4f) { ax /= al; az /= al; } else { ax = 1f; az = 0f; }
                 float wpx = 1.9f * k;
                 quad(add, m, bx, by + h * 0.5f, bz, ax * wpx * 2.4f, 0f, az * wpx * 2.4f, 0f, h * 0.5f, 0f,
-                        BEAM_U0, BEAM_V0, BEAM_U1, BEAM_V1, 1f, 0.72f, 0.3f, 0.35f * k);
+                        BEAM_U0, BEAM_V0, BEAM_U1, BEAM_V1, 1f, 0.9f, 0.68f, 0.35f * k);
                 quad(add, m, bx, by + h * 0.5f, bz, ax * wpx, 0f, az * wpx, 0f, h * 0.5f, 0f,
-                        BEAM_U0, BEAM_V0, BEAM_U1, BEAM_V1, 1f, 0.95f, 0.8f, 0.9f * k);
+                        BEAM_U0, BEAM_V0, BEAM_U1, BEAM_V1, 1f, 0.99f, 0.95f, 0.9f * k);
             }
         }
 
         // 2. a soft golden aura around the caster
         Vec3 ce = casterEye(g, pt);
         float cpx = (float) (ce.x - c.x), cpy = (float) (ce.y - 0.6D - c.y), cpz = (float) (ce.z - c.z);
-        billboard(add, m, cpx, cpy, cpz, 2.6f * alive, GLOW_U, GLOW_V, GLOW_U + C128, GLOW_V + C128, 1f, 0.75f, 0.3f, 0.3f * alive);
+        billboard(add, m, cpx, cpy, cpz, 2.6f * alive, GLOW_U, GLOW_V, GLOW_U + C128, GLOW_V + C128, 1f, 0.92f, 0.74f, 0.3f * alive);
 
         // 3. the gates
         for (Portal p : g.portals) {
@@ -742,37 +873,34 @@ public final class GateClient {
             float s = p.size * k;
             int fr = ((int) (age * 0.6f) + p.frame) & 15;
             quad(add, m, px, py, pz, ax * s, 0f, az * s, bx * s, by * s, bz * s,
-                    frameU(fr), frameV(fr), frameU(fr) + C128, frameV(fr) + C128, 1f, 0.93f, 0.78f, 0.95f);
+                    frameU(fr), frameV(fr), frameU(fr) + C128, frameV(fr) + C128, 1f, 0.98f, 0.92f, 0.95f);
             float d2 = px * px + py * py + pz * pz;
             if (d2 < 160f * 160f) {
-                billboard(add, m, px, py, pz, s * 2.3f, GLOW_U, GLOW_V, GLOW_U + C128, GLOW_V + C128, 1f, 0.6f, 0.18f, 0.2f);
+                billboard(add, m, px, py, pz, s * 2.3f, GLOW_U, GLOW_V, GLOW_U + C128, GLOW_V + C128, 1f, 0.88f, 0.66f, 0.2f);
+            }
+            if (age < FINALE && o > 4f && age - p.lastFire >= RELOAD && alive > 0.5f && d2 < 150f * 150f) {
+                // the next blade, waiting in the gate, pointing at the opponent
+                float len = 2.6f * p.bladeSize, off = len * 0.12f;
+                weapon(blade, add, m, nm, px + (float) nx * off, py + (float) ny * off, pz + (float) nz * off,
+                        (float) nx, (float) ny, (float) nz, len, p.variant, 0.5f * k, 0f);
             }
             if (o < 10f) {
                 float f = 1f - o / 10f;
-                billboard(add, m, px, py, pz, s * 3.4f * f + 0.4f, FLARE_U, GLOW_V, FLARE_U + C128, GLOW_V + C128, 1f, 0.95f, 0.8f, f);
+                billboard(add, m, px, py, pz, s * 3.4f * f + 0.4f, FLARE_U, GLOW_V, FLARE_U + C128, GLOW_V + C128, 1f, 0.99f, 0.95f, f);
             }
         }
 
-        // 4. weapons sliding out of their gates, then flying
+        // 4. weapons flying (they leave from where the loaded blade stood)
         for (Sword s : g.flying) {
             float since = age - s.launch;
-            float len = 2.6f * s.size, tip, glow;
-            if (since < 0f) {
-                float e = Fx.clamp01((since + EMERGE) / EMERGE);
-                if (e <= 0f) continue;
-                tip = len * 0.62f * Fx.smooth(e);
-                glow = 0.55f * e * alive;
-                if (e < 0.35f) continue;
-            } else {
-                tip = len * 0.62f + s.speed * since;
-                if (tip - len > s.dist) continue;
-                glow = 0.55f;
-            }
+            if (since < 0f) continue;
+            float len = 2.6f * s.size;
+            float tip = len * 0.62f + s.speed * since;
+            if (tip - len > s.dist) continue;
             float cx = (float) (s.sx + s.dx * (tip - len * 0.5f) - c.x), cy = (float) (s.sy + s.dy * (tip - len * 0.5f) - c.y),
                     cz = (float) (s.sz + s.dz * (tip - len * 0.5f) - c.z);
             if (cx * lx + cy * ly + cz * lz < -len) continue;
-            float trail = since > 0f ? Math.min(since * s.speed, 7f * s.size) : 0f;
-            weapon(blade, add, m, nm, cx, cy, cz, s.dx, s.dy, s.dz, len, s.variant, glow, trail);
+            weapon(blade, add, m, nm, cx, cy, cz, s.dx, s.dy, s.dz, len, s.variant, 0.55f, Math.min(since * s.speed, 7f * s.size));
         }
 
         // 5. the ground, bristling with blades
@@ -789,33 +917,16 @@ public final class GateClient {
             weapon(blade, add, m, nm, cx, cy, cz, s.dx, s.dy, s.dz, len, s.variant, pulse * f * alive, 0f);
         }
 
-        // 6. the colossal gate and the sword the size of a tower
-        if (g.finaleSet) {
-            float fo = age - (FINALE - 12);
-            float gk = Fx.easeOutBack(Fx.clamp01(fo / 16f)) * alive;
-            float gx = (float) (g.gx - c.x), gy = (float) (g.gy + 46.0D - c.y), gz = (float) (g.gz - c.z);
-            if (gk > 0.01f) {
-                float s = 15f * gk, spin = age * 0.004f;
-                float ax = Mth.cos(spin) * s, az = Mth.sin(spin) * s;
-                int fr = ((int) (age * 0.35f)) & 15;
-                quad(add, m, gx, gy, gz, ax, 0f, az, -az, 0f, ax, frameU(fr), frameV(fr), frameU(fr) + C128, frameV(fr) + C128,
-                        1f, 0.93f, 0.78f, 1f);
-                billboard(add, m, gx, gy, gz, s * 2.6f, GLOW_U, GLOW_V, GLOW_U + C128, GLOW_V + C128, 1f, 0.62f, 0.2f, 0.35f * gk);
-            }
-            float len = 40f;
-            float e = Fx.clamp01((age - (FINALE + 8)) / (float) (FINALE_HIT - FINALE - 8));
-            float emerge = Fx.smooth(Fx.clamp01((fo - 6f) / 18f));
-            float topY = (float) (g.gy + 46.0D - 2.0D);
-            float tipY = e <= 0f ? topY - 8f * emerge : Mth.lerp(Fx.easeInCubic(e), topY - 8f, (float) g.gy - 3f);
-            float sw = alive * (g.finaleHit ? 1f : emerge);
-            if (sw > 0.02f) {
-                float cy = tipY + len * 0.5f - (float) c.y;
-                float trail = e > 0f && e < 1f ? 22f * e : 0f;
-                weapon(blade, add, m, nm, gx, cy, gz, 0f, -1f, 0f, len, 5, 0.8f * sw, trail);
-            }
-        }
+        // 6. thousands of swords in rings round the caster
+        drawRings(g, age, pt, c, m, nm, add, blade);
 
-        // 7. light, sparks and dust
+        // 7a. swords swirling from the gates into the giant sword
+        drawSwirl(g, age, c, m, nm, add, blade);
+
+        // 7b. the giant sword (it has its own life: it outlasts the Gate)
+        GateGiant.draw(g, age, pt, c, m, solid, add);
+
+        // 8. light, sparks and dust
         for (Bit b : g.bits) {
             float a = (age - b.born) / b.life;
             if (a < 0f || a >= 1f) continue;
@@ -824,14 +935,14 @@ public final class GateClient {
             switch (b.kind) {
                 case FLASH -> {
                     float f = (1f - a) * (1f - a);
-                    billboard(add, m, x, y, z, b.size * (0.6f + 0.8f * a), FLARE_U, GLOW_V, FLARE_U + C128, GLOW_V + C128, 1f, 0.95f, 0.8f, f);
-                    billboard(add, m, x, y, z, b.size * 1.6f, GLOW_U, GLOW_V, GLOW_U + C128, GLOW_V + C128, 1f, 0.7f, 0.3f, 0.5f * f);
+                    billboard(add, m, x, y, z, b.size * (0.6f + 0.8f * a), FLARE_U, GLOW_V, FLARE_U + C128, GLOW_V + C128, 1f, 0.99f, 0.95f, f);
+                    billboard(add, m, x, y, z, b.size * 1.6f, GLOW_U, GLOW_V, GLOW_U + C128, GLOW_V + C128, 1f, 0.9f, 0.7f, 0.5f * f);
                 }
                 case RING -> billboard(add, m, x, y, z, b.size * (0.2f + 0.8f * Fx.easeOutCubic(a)),
-                        RING_U, GLOW_V, RING_U + C128, GLOW_V + C128, 1f, 0.85f, 0.55f, 1f - a);
+                        RING_U, GLOW_V, RING_U + C128, GLOW_V + C128, 1f, 0.95f, 0.82f, 1f - a);
                 case GROUND_RING -> {
                     float s = b.size * (0.1f + 0.9f * Fx.easeOutCubic(a));
-                    quad(add, m, x, y, z, s, 0f, 0f, 0f, 0f, s, RING_U, GLOW_V, RING_U + C128, GLOW_V + C128, 1f, 0.8f, 0.45f, (1f - a) * 0.9f);
+                    quad(add, m, x, y, z, s, 0f, 0f, 0f, 0f, s, RING_U, GLOW_V, RING_U + C128, GLOW_V + C128, 1f, 0.94f, 0.8f, (1f - a) * 0.9f);
                 }
                 case SMOKE -> {
                     float s = b.size * (0.7f + 0.6f * a), f = Fx.smooth(a / 0.15f) * (1f - a) * 0.75f;
@@ -849,11 +960,78 @@ public final class GateClient {
                     if (sl < 1.0E-4f) { sx = rx; sy = ry; sz = rz; } else { sx /= sl; sy /= sl; sz /= sl; }
                     float w = 0.06f;
                     quad(add, m, x - dx * l * 0.5f, y - dy * l * 0.5f, z - dz * l * 0.5f, sx * w, sy * w, sz * w,
-                            dx * l * 0.5f, dy * l * 0.5f, dz * l * 0.5f, SPARK_U0, SPARK_V0, SPARK_U1, SPARK_V1, 1f, 0.85f, 0.5f, 1f - a);
+                            dx * l * 0.5f, dy * l * 0.5f, dz * l * 0.5f, SPARK_U0, SPARK_V0, SPARK_U1, SPARK_V1, 1f, 0.96f, 0.82f, 1f - a);
                 }
                 default -> billboard(add, m, x, y, z, b.size * (1f - a * 0.5f), EMBER_U0, EMBER_V0, EMBER_U1, EMBER_V1,
-                        1f, 0.75f, 0.3f, 1f - a);
+                        1f, 0.92f, 0.74f, 1f - a);
             }
+        }
+    }
+
+    private static void drawRings(G g, float age, float pt, Vec3 c, Matrix4f m, Matrix3f nm, VertexConsumer add, VertexConsumer blade) {
+        if (g.ringR.length == 0) return;
+        float grow = Fx.smooth((age - 34f) / 60f);
+        float out = 1f - Fx.smooth((age - SWIRL_FROM) / 40f);
+        float k = grow * out;
+        if (k < 0.04f) return;
+        Vec3 ce = casterEye(g, pt);
+        float ox = (float) (ce.x - c.x), oy = (float) (ce.y - 0.2D - c.y), oz = (float) (ce.z - c.z);
+        float spread = Mth.lerp(grow, 0.25f, 1f) * (1f + 0.6f * (1f - out));
+        int variantShift = 0;
+        for (int i = 0; i < g.ringR.length; i++) {
+            float rad = g.ringR[i] * spread, ph = g.ringPh[i] + g.ringW[i] * age;
+            int n = g.ringN[i];
+            int b6 = i * 6;
+            float ux = g.ringAx[b6], uy = g.ringAx[b6 + 1], uz = g.ringAx[b6 + 2], vx = g.ringAx[b6 + 3], vy = g.ringAx[b6 + 4], vz = g.ringAx[b6 + 5];
+            float dir = g.ringW[i] >= 0f ? 1f : -1f;
+            float len = (1.5f + 0.9f * ((i * 7) % 5) / 4f) * k;
+            float step = 6.2832f / n;
+            for (int j = 0; j < n; j++) {
+                float a = ph + step * j, ca = Mth.cos(a), sa = Mth.sin(a);
+                float px = ox + (ux * ca + vx * sa) * rad, py = oy + (uy * ca + vy * sa) * rad, pz = oz + (uz * ca + vz * sa) * rad;
+                if (px * lx + py * ly + pz * lz < -len) continue;
+                float tx = (-ux * sa + vx * ca) * dir, ty = (-uy * sa + vy * ca) * dir, tz = (-uz * sa + vz * ca) * dir;
+                weapon(blade, add, m, nm, px, py, pz, tx, ty, tz, len, (j + i + variantShift) & 7, (j & 3) == 0 ? 0.35f * k : 0f, 0f);
+            }
+        }
+        // two rings of light turning round the caster's feet
+        float dk = Fx.smooth((age - 30f) / 30f) * out;
+        if (dk > 0.02f) {
+            float[] p = {ox, oy - 1.3f, oz};
+            GateGiant.flatQuad(add, m, p, 6.5f * dk, age * 0.02f, DIAL_U0, DIAL_V0, DIAL_U1, DIAL_V1, 1f, 0.97f, 0.88f, 0.8f * dk);
+            p[1] = oy + 1.1f;
+            GateGiant.flatQuad(add, m, p, 4.2f * dk, -age * 0.03f, DIAL_U0, DIAL_V0, DIAL_U1, DIAL_V1, 1f, 0.97f, 0.88f, 0.6f * dk);
+        }
+    }
+
+    private static final double[] SW = new double[3];
+
+    /** Where a swirling sword is at progress u (0..1): spiralling in round the giant sword's axis as it climbs to its spot. */
+    private static void swirlPos(G g, Swirl s, float u, float age) {
+        float e = u * u * (3f - 2f * u);
+        double dx0 = s.x - g.ax, dz0 = s.z - g.az, d0 = Math.sqrt(dx0 * dx0 + dz0 * dz0);
+        double ang = Math.atan2(dz0, dx0) + s.spin * e;
+        double dd = d0 * Math.pow(1.0D - e, 1.4D) + 1.2D * (1.0D - e);
+        SW[0] = g.ax + Math.cos(ang) * dd;
+        SW[2] = g.az + Math.sin(ang) * dd;
+        SW[1] = Mth.lerp(e, (float) s.y, (float) (GateGiant.tipY(g, age) + s.hgt)) + Math.sin(e * Math.PI) * s.arc;
+    }
+
+    private static void drawSwirl(G g, float age, Vec3 c, Matrix4f m, Matrix3f nm, VertexConsumer add, VertexConsumer blade) {
+        if (g.swirl.isEmpty() || !g.finaleSet) return;
+        for (Swirl s : g.swirl) {
+            float u = (age - s.born) / s.dur;
+            if (u < 0f || u >= 1f) continue;
+            swirlPos(g, s, u, age);
+            double x = SW[0], y = SW[1], z = SW[2];
+            float cx = (float) (x - c.x), cy = (float) (y - c.y), cz = (float) (z - c.z);
+            float len = 2.6f * s.size;
+            if (cx * lx + cy * ly + cz * lz < -len) continue;
+            swirlPos(g, s, Math.min(1f, u + 0.04f), age);
+            float dx = (float) (SW[0] - x), dy = (float) (SW[1] - y), dz = (float) (SW[2] - z);
+            float dl = Mth.sqrt(dx * dx + dy * dy + dz * dz);
+            if (dl < 1.0E-5f) continue;
+            weapon(blade, add, m, nm, cx, cy, cz, dx / dl, dy / dl, dz / dl, len, s.variant, 0.6f, 4f * s.size);
         }
     }
 
@@ -921,6 +1099,9 @@ public final class GateClient {
         uniform("Flash", Math.min(1f, g.flash));
         uniform("Aberration", Math.min(1f, g.shake * 0.6f));
         uniform("Quality", q());
+        float night = 0.62f * Fx.smooth((age - 30f) / 50f) * (1f - Fx.smooth((age - (DURATION - 30f)) / 30f));
+        uniform("Night", night);
+        uniform("Ink", g.ink > 0.4f ? 1f : 0f);
         RenderSystem.disableBlend();
         RenderSystem.disableDepthTest();
         RenderSystem.resetTextureMatrix();
@@ -948,7 +1129,7 @@ public final class GateClient {
         }
         if (film == null && g.flash > 0.02f) {
             int a = (int) (Math.min(1f, g.flash) * 255f);
-            gg.fill(0, 0, w, h, (a << 24) | 0xFFF2D0);
+            gg.fill(0, 0, w, h, (a << 24) | 0xFFF8EC);
         }
     }
 
@@ -1074,14 +1255,15 @@ public final class GateClient {
             return;
         }
         if (t < 575f) {
-            // the finale: low by the opponent, looking up as the colossal sword comes down
+            // the finale: low and far back, looking up as the sword is forged, then as it falls and strikes
             float s = Fx.smoother((t - FINALE) / 55f);
-            double gx = g.finaleSet ? g.gx : T.x, gy = g.finaleSet ? g.gy : groundAt(T.x, T.z, T.y - 1.0D), gz = g.finaleSet ? g.gz : T.z;
-            float e = Fx.clamp01((t - (FINALE + 8)) / (float) (FINALE_HIT - FINALE - 8));
-            double tipY = e <= 0f ? 38.0D : lerp(Fx.easeInCubic(e), 36.0D, -3.0D);
-            double lookUp = t < FINALE_HIT ? Math.max(4.0D, tipY + 6.0D) : 4.0D + 3.0D * Fx.smoother((t - FINALE_HIT) / 15f);
-            put(gx + fx * (17.0D - 4.0D * s) + rx2 * (7.0D - 2.0D * s), gy + 1.6D + 1.0D * s, gz + fz * (17.0D - 4.0D * s) + rz2 * (7.0D - 2.0D * s),
-                    gx, gy + lookUp, gz, 70f - 8f * s, 0f);
+            double gx = g.finaleSet ? g.ax : T.x, gy = g.finaleSet ? g.ay : groundAt(T.x, T.z, T.y - 1.0D), gz = g.finaleSet ? g.az : T.z;
+            double tip = g.finaleSet ? GateGiant.tipY(g, t) - gy : 30.0D;
+            double lookUp = t < DROP_FROM ? 52.0D - 6.0D * s : Math.max(8.0D, tip + 12.0D);
+            if (t >= FINALE_HIT) lookUp = 10.0D + 4.0D * Fx.smoother((t - FINALE_HIT) / 15f);
+            double back = 52.0D - 10.0D * s;
+            put(gx + fx * back + rx2 * (12.0D - 6.0D * s), gy + 2.0D + 2.0D * s, gz + fz * back + rz2 * (12.0D - 6.0D * s),
+                    gx, gy + lookUp, gz, 80f - 6f * s, 0f);
             return;
         }
         // the return: back to the caster's own eyes
