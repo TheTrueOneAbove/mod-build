@@ -124,7 +124,7 @@ The sky wall is now the hex lattice from God Wand's Sword Rain (760 / 460 / 220 
 
 ## Gate of Babylon, the full God Wand treatment
 
-- **The giant swords are new.** A broad white-steel blade with gold trim down both edges, a glowing fuller with a row of runes and gold studs, a winged guard of three tiers of swept gold feathers around a central ruby, a crimson-wrapped grip between gold bands, and a pommel set with rubies under a crown of spikes. It comes in two detail levels of the same design (3350 / 1040 quads): the fine one close up, the light one far away, and on phones for the two flanking swords and for the main one past ~125 blocks. The script that builds them is `tools/giant2.py` (+ `giant2_out.py`).
+- **The giant swords are an AI-made model.** A straight steel blade with gold engraving, a carved, winged gold guard set with a ruby, a crimson grip and a crowned gold pommel. It was generated (geometry only, text prompt) with Tripo through Higgsfield, then converted by `tools/tripo_out.py` from `tools/assets/giant_sword.glb`: the blade is cut into thin rings so the forming and burning effects stay thin lines, and it comes in two detail levels of the same mesh (about 3220 / 930 quads): the fine one close up, the light one far away, and on phones for the two flanking swords and for the main one past ~125 blocks. The previous hand-built sword is still in the history (`tools/giant2.py` + `giant2_out.py`).
 
 - **Unleash it yourself.** Once every gate is open and every blade is loaded, the Gate waits for you:
   **right-click (or Alt)** to unleash the swords at whatever you're looking at. It fires on its own after
