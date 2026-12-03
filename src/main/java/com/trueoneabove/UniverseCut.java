@@ -120,11 +120,8 @@ public final class UniverseCut {
 
         while (CARVES.size() >= MAX_CARVES) CARVES.remove(0);
         CARVES.add(new Carve(level, o, f, a, len, h));
-        // carving sweeps ~8 blocks a tick (longer when the per-tick budget runs out), plus the black hole's life
-        com.trueoneabove.compat.DistantHorizonsCompat.busy((int) Math.max(len / 8.0D, len * h / BUDGET) + 140);
-        // ...and the cut leaves a giant black hole that drags everyone in, the slasher too
-        // a mountain-size quasar, sized to the cut's height
-        Reality.slashHole(sp, o, f, len, h * 2.0D);
+        // carving sweeps ~8 blocks a tick (longer when the per-tick budget runs out)
+        com.trueoneabove.compat.DistantHorizonsCompat.busy((int) Math.max(len / 8.0D, len * h / BUDGET) + 40);
         int cd = full ? 30 : 60;
         sp.getCooldowns().addCooldown(ModContent.FLARIAL_SWORD.get(), cd);
         sp.getCooldowns().addCooldown(ModContent.ATLAS_SWORD.get(), cd);

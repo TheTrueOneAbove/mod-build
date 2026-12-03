@@ -20,7 +20,8 @@ public final class Perf {
             S_DOMAIN = SERVER.slot("domain"), S_SPAWNS = SERVER.slot("wonderland spawns"), S_GATE = SERVER.slot("gate of babylon"),
             S_CRATER = SERVER.slot("gate craters"), S_FREEZE = SERVER.slot("freeze");
     // client sections
-    public static final int C_TICK = CLIENT_TICK.slot("client tick (all)"), C_GATE = CLIENT_TICK.slot("gate simulation");
+    public static final int C_TICK = CLIENT_TICK.slot("client tick (all)"), C_GATE = CLIENT_TICK.slot("gate simulation"),
+            C_SIM = CLIENT_TICK.slot("gate: simulate()"), C_CTRL = CLIENT_TICK.slot("gate: camera / caster");
     public static final int F_EFFECTS = CLIENT_FRAME.slot("world effects"), F_FILM = CLIENT_FRAME.slot("gate film grade");
 
     private static final int MAX = 16;
