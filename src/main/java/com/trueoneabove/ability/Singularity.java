@@ -45,7 +45,7 @@ public final class Singularity extends Power {
 
     private static final int[] RADIUS = Platform.ANDROID ? new int[]{5, 9, 13} : new int[]{5, 10, 16};
     private static final int SHOWN = Platform.ANDROID ? 320 : 700;
-    private static final int PER_TICK = Platform.ANDROID ? 1500 : 4000;
+    private static final int PER_TICK = Platform.ANDROID ? 700 : 2500;
     private static final Vector3f VIOLET = new Vector3f(1.0F, 0.0F, 0.95F);
 
     private final Set<UUID> charging = new HashSet<>();
