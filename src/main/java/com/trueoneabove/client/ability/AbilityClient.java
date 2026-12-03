@@ -34,6 +34,7 @@ public final class AbilityClient {
         PARTS.put(Ability.ATOMIC, new AtomicClient());
         PARTS.put(Ability.FUGA, new FugaClient());
         PARTS.put(Ability.SILENT_GATE, new SilentGateClient());
+        PARTS.put(Ability.PURPLE, new PurpleClient());
     }
 
     public static Part part(Ability a) { return PARTS.get(a); }

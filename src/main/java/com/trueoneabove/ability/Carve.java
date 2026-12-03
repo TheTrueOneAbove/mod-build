@@ -48,7 +48,7 @@ public final class Carve {
         final boolean surface;
         final Lining lining;
         final RandomSource rnd;
-        /** Columns nearest the middle first: dx, dz, depth. */
+        /** Columns nearest the middle first: dx, dz, depth, how far above the middle (or the surface) to clear. */
         final int[] cols;
         int next, y = Integer.MIN_VALUE, floor, age;
 
@@ -65,7 +65,17 @@ public final class Carve {
      * ground, if lower) down to y - depth, and the floor lined.
      */
     public static void pit(ServerLevel level, int x, int y, int z, int r, int above, Depth depth, Lining lining) {
-        add(level, x, y, z, r, above, false, depth, lining);
+        add(level, x, y, z, r, above, false, depth, null, lining);
+    }
+
+    /** A ball of the world erased: everything within r of (x, y, z) that may be broken. */
+    public static void sphere(ServerLevel level, int x, int y, int z, int r, Lining lining) {
+        add(level, x, y, z, r, 0, false, (dx, dz) -> span(r, dx, dz) + 1, (dx, dz) -> span(r, dx, dz), lining);
+    }
+
+    private static int span(int r, int dx, int dz) {
+        int k = r * r - dx * dx - dz * dz;
+        return k < 0 ? -1 : (int) Math.round(Math.sqrt(k));
     }
 
     /**
@@ -73,24 +83,21 @@ public final class Carve {
      * stands on it, trees included), so hills and valleys keep their shape, sunk.
      */
     public static void sink(ServerLevel level, int x, int y, int z, int r, Depth depth, Lining lining) {
-        add(level, x, y, z, r, 48, true, depth, lining);
+        add(level, x, y, z, r, 48, true, depth, null, lining);
     }
 
-    private static void add(ServerLevel level, int x, int y, int z, int r, int above, boolean surface, Depth depth, Lining lining) {
+    private static void add(ServerLevel level, int x, int y, int z, int r, int above, boolean surface, Depth depth, Depth up, Lining lining) {
         List<int[]> list = new ArrayList<>();
         for (int dx = -r; dx <= r; dx++) {
             for (int dz = -r; dz <= r; dz++) {
                 if (dx * dx + dz * dz > r * r) continue;
                 int d = depth.at(dx, dz);
-                if (d > 0) list.add(new int[]{dx, dz, d, dx * dx + dz * dz});
+                if (d > 0) list.add(new int[]{dx, dz, d, up != null ? up.at(dx, dz) : above, dx * dx + dz * dz});
             }
         }
-        list.sort((a, b) -> Integer.compare(a[3], b[3]));
-        int[] cols = new int[list.size() * 3];
-        for (int i = 0; i < list.size(); i++) {
-            int[] c = list.get(i);
-            cols[i * 3] = c[0]; cols[i * 3 + 1] = c[1]; cols[i * 3 + 2] = c[2];
-        }
+        list.sort((a, b) -> Integer.compare(a[4], b[4]));
+        int[] cols = new int[list.size() * 4];
+        for (int i = 0; i < list.size(); i++) System.arraycopy(list.get(i), 0, cols, i * 4, 4);
         JOBS.add(new Job(level, x, y, z, r, above, surface, lining, cols, BlockPos.asLong(x, y, z)));
     }
 
@@ -113,7 +120,7 @@ public final class Carve {
             Job j = it.next();
             j.age++;
             if (budget > 0 && System.nanoTime() - t0 < NANOS) budget = step(j, budget, t0);
-            if (j.next >= j.cols.length / 3 || j.age > MAX_AGE) it.remove();
+            if (j.next >= j.cols.length / 4 || j.age > MAX_AGE) it.remove();
         }
     }
 
@@ -121,20 +128,20 @@ public final class Carve {
         ServerLevel level = j.level;
         BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos();
         int minY = level.getMinBuildHeight() + 1;
-        int n = j.cols.length / 3;
+        int n = j.cols.length / 4;
         while (budget > 0 && j.next < n) {
             if ((j.next & 7) == 0 && System.nanoTime() - t0 > NANOS) return budget;
-            int x = j.cx + j.cols[j.next * 3], z = j.cz + j.cols[j.next * 3 + 1], d = j.cols[j.next * 3 + 2];
+            int x = j.cx + j.cols[j.next * 4], z = j.cz + j.cols[j.next * 4 + 1], d = j.cols[j.next * 4 + 2], up = j.cols[j.next * 4 + 3];
             if (!level.hasChunk(x >> 4, z >> 4)) { j.next++; j.y = Integer.MIN_VALUE; continue; }
             if (j.y == Integer.MIN_VALUE) {
                 int top = level.getHeight(Heightmap.Types.MOTION_BLOCKING, x, z);
                 if (j.surface) {
                     int ground = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z) - 1;
                     j.floor = Math.max(minY, ground - d + 1);
-                    j.y = Math.min(top, ground + j.above);
+                    j.y = Math.min(top, ground + up);
                 } else {
                     j.floor = Math.max(minY, j.cy - d + 1);
-                    j.y = Math.min(j.cy + j.above, top);
+                    j.y = Math.min(j.cy + up, top);
                 }
                 // no walls of water left hanging: a column with fluid in it stays as it is
                 boolean wet = false;
@@ -157,7 +164,7 @@ public final class Carve {
                     p.set(x, j.floor - 1, z);
                     BlockState under = level.getBlockState(p);
                     if (!under.isAir() && Spell.breakable(level, p, under)) {
-                        double rr = Math.sqrt(j.cols[j.next * 3] * j.cols[j.next * 3] + j.cols[j.next * 3 + 1] * j.cols[j.next * 3 + 1]) / Math.max(1, j.r);
+                        double rr = Math.sqrt(j.cols[j.next * 4] * j.cols[j.next * 4] + j.cols[j.next * 4 + 1] * j.cols[j.next * 4 + 1]) / Math.max(1, j.r);
                         BlockState line = j.lining.at(j.rnd, rr);
                         if (line != null) Crater.setQuiet(level, p, line);
                     }

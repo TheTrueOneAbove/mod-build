@@ -47,6 +47,7 @@ public final class Abilities {
         register(Ability.ATOMIC, new Atomic());
         register(Ability.FUGA, new Fuga());
         register(Ability.SILENT_GATE, new SilentGate());
+        register(Ability.PURPLE, new Purple());
     }
 
     static void register(Ability a, Power p) { POWERS.put(a, p); }
