@@ -553,11 +553,21 @@ public final class Crater {
         return null;
     }
 
+    /** Dry ground: tries the first spot, then the same search out in the other three directions from spawn. */
+    private static BlockPos dryGround(ServerLevel level, BlockPos spawn, int dx, int dz) {
+        int[][] dirs = {{dx, dz}, {-dz, dx}, {-dx, -dz}, {dz, -dx}};
+        for (int[] d : dirs) {
+            BlockPos at = dryGround(level, spawn.getX() + d[0], spawn.getZ() + d[1]);
+            if (at != null) return at;
+        }
+        return null;
+    }
+
     /** TOA_SMOKE: blast a crater and tear a short rift into dry ground away from spawn, and check them afterwards. */
     public static void startSmoke(MinecraftServer server) {
         ServerLevel level = server.overworld();
         BlockPos spawn = level.getSharedSpawnPos();
-        BlockPos at = dryGround(level, spawn.getX() + 240, spawn.getZ() + 240);
+        BlockPos at = dryGround(level, spawn, 240, 240);
         if (at != null) {
             start(level, at.getX(), at.getY(), at.getZ(), 1234L);
             smokeJob = JOBS.get(JOBS.size() - 1);
@@ -566,7 +576,9 @@ public final class Crater {
             smokeState = 3;
             smokeReport = "no dry ground found";
         }
-        BlockPos rat = dryGround(level, spawn.getX() - 440, spawn.getZ() + 240);
+        BlockPos rat = dryGround(level, spawn, -440, 240);
+        // not inside the crater's own blast
+        if (rat != null && at != null && rat.distSqr(at) < 120 * 120) rat = dryGround(level, rat.getX() + 200, rat.getZ() + 200);
         if (rat != null) {
             rift(level, rat.getX() - 30.0D, rat.getZ(), rat.getX(), rat.getY(), rat.getZ(), 40, 4321L);
             riftSmokeJob = JOBS.get(JOBS.size() - 1);
