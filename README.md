@@ -99,3 +99,14 @@ The world effects now draw through their own buffers. Before, every effect share
 `/trueoneabove perf` prints how many milliseconds each part of the mod costs per server tick (and, in singleplayer, per client frame and tick), as an average and a 10-second peak. When the mod's total stays over budget (4 ms per server tick, 6 ms per frame, 3 ms per client tick), one line goes to `latest.log`, at most once a minute.
 
 On Android the built-in server gets smaller budgets (it shares the phone's CPU with the game): cuts carve 280 blocks a tick, black holes tear up fewer blocks, and fewer Wonderland creatures crowd around.
+
+## Gate of Babylon, upgraded
+
+- Gates now open **all the way round** you (only the low sector between you and the opponent stays clear), with thousands more swords: 700 / 460 / 240 gates and up to 2600 / 1400 / 600 swords in flight on High / Medium / Low. Every gate holds a loaded blade between shots.
+- **Rings of swords** (up to ~2800 on High, ~1300 on Medium) turn around you in tilted planes.
+- At the end the swords **swirl into one giant sword**, a real 3D model (70-block blade, runes, gem pommel). It is forged, drops, **stands in its crater**, then burns away from the pommel down.
+- The server carves a **crater** (`Crater.java`, budgeted per tick, smaller on phones; turn off with `gateCrater=false`). Blocks with block entities, fluids, unbreakable blocks and the monolith are skipped; CI checks it (`TOA_SMOKE_CRATER_OK`).
+- Whiter-gold look, night-for-day grade and black-and-white impact frames in the film shader.
+- Ideas (dark sky, ink impact frames) are inspired by the God Wand mod's Sword Rain; no code or assets were copied (its assets are all-rights-reserved).
+
+Client visuals can't be tested by CI (dedicated server only), so expect to tune them after a look in game.

@@ -283,6 +283,7 @@ public class ServerEvents {
         WonderlandLink.reset();
         Below.reset();
         Gate.reset();
+        Crater.reset();
         com.trueoneabove.teto.TetoCurse.reset();
         Monolith.reset();
     }
@@ -350,6 +351,7 @@ public class ServerEvents {
         }
         // keep ticking until the Will has copied two Nether chunks into the Overworld
         Will.startSmoke(server);
+        Crater.startSmoke(server);
         smokeTicks = 1;
     }
 
@@ -358,12 +360,14 @@ public class ServerEvents {
     private static void smokeTick(net.minecraft.server.MinecraftServer server) {
         if (smokeTicks <= 0) return;
         smokeTicks++;
-        if ((Will.smokeState >= 2 && Monolith.done()) || smokeTicks > 2400) {
+        if ((Will.smokeState >= 2 && Monolith.done() && Crater.smokeState >= 2) || smokeTicks > 2400) {
             var log = com.mojang.logging.LogUtils.getLogger();
             if (Will.smokeState == 2) log.info("TOA_SMOKE_WILL_OK " + Will.smokeReport + " ticks=" + smokeTicks);
             else log.error("TOA_SMOKE_WILL_FAIL state=" + Will.smokeState + " " + Will.smokeReport);
             if (Monolith.done() && Monolith.placed() > 1000) log.info("TOA_SMOKE_MONOLITH_OK placed=" + Monolith.placed());
             else log.error("TOA_SMOKE_MONOLITH_FAIL placed=" + Monolith.placed());
+            if (Crater.smokeState == 2) log.info("TOA_SMOKE_CRATER_OK " + Crater.smokeReport);
+            else log.error("TOA_SMOKE_CRATER_FAIL state=" + Crater.smokeState + " " + Crater.smokeReport);
             smokeTicks = 0;
             server.halt(false);
         }
@@ -379,6 +383,7 @@ public class ServerEvents {
         t = System.nanoTime(); UniverseCut.tick(); perf.add(Perf.S_CUTS, t);
         t = System.nanoTime(); WonderlandLink.tick(); perf.add(Perf.S_SPAWNS, t);
         t = System.nanoTime(); Gate.tick(server); perf.add(Perf.S_GATE, t);
+        t = System.nanoTime(); Crater.tick(); perf.add(Perf.S_CRATER, t);
         if (server.getTickCount() % 20 == 0) WonderlandOptimizer.refresh();
         t = System.nanoTime(); Monolith.tick(server); perf.add(Perf.S_MONOLITH, t);
         smokeTick(server);
