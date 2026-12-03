@@ -40,6 +40,7 @@ public final class Abilities {
 
     static {
         register(Ability.SPATIAL_PATH, new SpatialPath());
+        register(Ability.STONE_CANNON, new StoneCannon());
     }
 
     static void register(Ability a, Power p) { POWERS.put(a, p); }
