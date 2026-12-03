@@ -231,6 +231,21 @@ public class ServerEvents {
                     }
                     return Command.SINGLE_SUCCESS;
                 }))
+                // give back the one Gate of Babylon (operators only)
+                .then(Commands.literal("gatereset").requires(src -> src.hasPermission(2))
+                        .executes(ctx -> {
+                            Gate.setSpent(ctx.getSource().getPlayerOrException(), false);
+                            ctx.getSource().sendSuccess(() -> Component.literal("§6The Gate of Babylon can open once more."), true);
+                            return Command.SINGLE_SUCCESS;
+                        })
+                        .then(Commands.argument("targets", net.minecraft.commands.arguments.EntityArgument.players())
+                                .executes(ctx -> {
+                                    var targets = net.minecraft.commands.arguments.EntityArgument.getPlayers(ctx, "targets");
+                                    for (ServerPlayer t : targets) Gate.setSpent(t, false);
+                                    ctx.getSource().sendSuccess(() -> Component.literal("§6The Gate of Babylon can open once more for "
+                                            + targets.size() + " player(s)."), true);
+                                    return targets.size();
+                                })))
                 // lift Teto's curse (operators only)
                 .then(Commands.literal("tetocure").requires(src -> src.hasPermission(2))
                         .executes(ctx -> {

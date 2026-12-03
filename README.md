@@ -86,6 +86,8 @@ Also (with or without DH): changing dimension in singleplayer no longer pauses t
 - The quasars are cheaper to draw (far less overdraw), and the JayRSky sky no longer rebuilds when the frame rate dips.
 
 ## The Gate of Babylon
+**Once only:** without Flatlas armor the Gate opens a single time per player (kept through death). Wearing any piece of Flatlas armor, it opens as often as you like. Operators can give the one use back with `/trueoneabove gatereset [player]`.
+
 **Press Alt three times quickly while wearing any Atlas armor** (a single Alt still opens the menu, a moment later). For 30 seconds:
 - You rise into the sky on a pillar of light. The first golden gate ripples open behind your head, then hundreds more bloom across the sky in waves.
 - Weapons (longswords, spears, sabres, great axes, halberds, golden swords, wavy daggers, tridents) slide out of the gates and pour onto your opponent in an endless barrage: every hit a flash, a ring of light, sparks and dust, and the ground slowly bristles with blades that glow and then dissolve into motes of light. Near the end every gate fires at once, then a colossal gate opens over your opponent and one sword the size of a tower comes down.

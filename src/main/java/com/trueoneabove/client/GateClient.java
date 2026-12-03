@@ -1087,11 +1087,15 @@ public final class GateClient {
     static final float SWORD_U0 = 0.5f * T, SWORD_U1 = 255.5f * T, SWORD_V0 = 512.5f * T, SWORD_V1 = 767.5f * T;
     static final float SWORD_GLOW_U0 = 256.5f * T, SWORD_GLOW_U1 = 511.5f * T;
     /** How many swords this frame were drawn as real 3D models (the nearest ones), and how many may be. */
-    private static int solidSwords;
     /** The opaque buffer the 3D swords go into (set each frame in render). */
     private static VertexConsumer coreBuf;
 
-    private static int solidCap() { return q() == 2 ? 360 : q() == 1 ? 160 : 60; }
+    /** Polygons the 3D swords may cost a frame (each one is drawn and lit by the CPU): far fewer on a phone. */
+    private static int quadCap() {
+        boolean phone = Device.phone();
+        return q() == 2 ? (phone ? 12000 : 48000) : q() == 1 ? (phone ? 6000 : 24000) : (phone ? 2500 : 9000);
+    }
+    private static int solidQuads;
     /**
      * How far (as a share of the usual distance) swords are drawn as 3D models: by distance alone, so a sword never
      * flips between model and sprite from one frame to the next; it shrinks a little each frame that drew more
@@ -1113,8 +1117,8 @@ public final class GateClient {
         float sx = dy * -cz - dz * -cy, sy = dz * -cx - dx * -cz, sz = dx * -cy - dy * -cx;
         float sl = Mth.sqrt(sx * sx + sy * sy + sz * sz);
         if (sl < 1.0E-4f) { sx = rx; sy = ry; sz = rz; } else { sx /= sl; sy /= sl; sz /= sl; }
-        // (the hard stop at three times the budget only guards the frame time in an extreme case)
-        boolean solid = d2 < near * near && coreBuf != null && solidSwords < solidCap() * 3;
+        // (the hard stop at one and a half times the budget only guards the frame time in an extreme case)
+        boolean solid = d2 < near * near && coreBuf != null && solidQuads < quadCap() * 3 / 2;
         if (solid) {
             // half turned to the world (flat across its flight: d x up), so it reads as a solid thing in 3D; all
             // the way to facing the camera at the edge of the near range, where it becomes the sprite
@@ -1138,9 +1142,9 @@ public final class GateClient {
         float nx = sy * dz - sz * dy, ny = sz * dx - sx * dz, nz = sx * dy - sy * dx;
         if (nx * -cx + ny * -cy + nz * -cz < 0f) { nx = -nx; ny = -ny; nz = -nz; }
         if (solid) {
-            solidSwords++;
             float hl = len * 0.5f;
-            boolean full = d2 < len * len * 9f;
+            boolean full = d2 < len * len * (Device.phone() ? 4f : 9f);
+            solidQuads += GateModel.quads(full);
             // tip at c + d len/2; the model runs from the tip back along -d
             GateModel.draw(coreBuf, m, full, cx + dx * hl, cy + dy * hl, cz + dz * hl, -dx, -dy, -dz, sx, sy, sz, nx, ny, nz, len, 1f);
         } else {
@@ -1188,9 +1192,9 @@ public final class GateClient {
         VertexConsumer blade = buf.getBuffer(FxRenderTypes.GATE_BLADE);
         VertexConsumer smoke = buf.getBuffer(FxRenderTypes.GATE_SMOKE);
         VertexConsumer solid = buf.getBuffer(FxRenderTypes.CORE);
-        if (solidSwords > solidCap()) nearScale = Math.max(0.15f, nearScale * 0.9f);
-        else if (solidSwords < solidCap() * 0.7f) nearScale = Math.min(1f, nearScale * 1.02f);
-        solidSwords = 0;
+        if (solidQuads > quadCap()) nearScale = Math.max(0.1f, nearScale * 0.85f);
+        else if (solidQuads < quadCap() * 0.7f) nearScale = Math.min(1f, nearScale * 1.02f);
+        solidQuads = 0;
         coreBuf = solid;
         for (G g : GATES.values()) draw(g, m, nm, add, blade, smoke, solid, c, pt);
         coreBuf = null;
