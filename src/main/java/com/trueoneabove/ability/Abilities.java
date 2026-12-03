@@ -44,6 +44,7 @@ public final class Abilities {
         register(Ability.SINGULARITY, new Singularity());
         register(Ability.EARTH_DRILL, new EarthDrill());
         register(Ability.SUPERNOVA, new Supernova());
+        register(Ability.ATOMIC, new Atomic());
     }
 
     static void register(Ability a, Power p) { POWERS.put(a, p); }
