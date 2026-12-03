@@ -5,7 +5,9 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.TicketType;
 import net.minecraft.tags.BlockTags;
+import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
+import net.minecraft.world.entity.item.FallingBlockEntity;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
@@ -16,13 +18,23 @@ import net.minecraftforge.network.PacketDistributor;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
- * The crater the Gate of Babylon's last sword leaves where it strikes: a bowl blasted into the ground, lined with
- * scorched blackstone and basalt, glowing magma at the bottom and flecks of gilded blackstone; a rim of thrown-up
- * earth around it, scorched ground, and cracks running out from the edge.
+ * What the Gate of Babylon's giant swords do to the ground.
+ *
+ * <ul>
+ * <li>Craters: a bowl blasted into the ground, lined with scorched blackstone and basalt, glowing magma at the
+ * bottom and flecks of gilded blackstone; a rim of thrown-up earth, a wide ring of scorched ground beyond it, and
+ * cracks running out from the edge. The last sword's crater is huge; the two flanking swords' are smaller.</li>
+ * <li>The rift: a chasm torn across the strike, at right angles to the line from the caster, deepest in the middle
+ * and glowing at the bottom (after the God Wand mod's fissure, MIT).</li>
+ * <li>Thrown blocks (real falling blocks flung out of the blast) and small pits where the rain of swords lands.</li>
+ * </ul>
  *
  * Carved a few hundred blocks a tick at most (fewer on phones, and never more than a few milliseconds of the
  * tick), from the middle outwards, so it opens up under the dust. A sample of what is blown out goes to nearby
@@ -32,64 +44,128 @@ import java.util.List;
 public final class Crater {
     private Crater() {}
 
+    /** The small crater (the CI smoke test, and the size the damage is measured against). */
     public static final int RADIUS = Platform.ANDROID ? 11 : 14;
     public static final int DEPTH = Platform.ANDROID ? 6 : 7;
+    /** The last sword's crater, the flanking swords' craters, and the length of the rift. */
+    public static final int BIG = Platform.ANDROID ? 24 : 38;
+    public static final int FLANK = Platform.ANDROID ? 16 : 26;
+    public static final int RIFT_LENGTH = Platform.ANDROID ? 96 : 160;
+    /** How far past the crater the ground is scorched (times the radius). */
+    public static final double SCORCH = 1.7D;
     /** Blocks changed per tick at most, and how much of a tick that may take. */
-    private static final int BUDGET = Platform.ANDROID ? 160 : 450;
+    private static final int BUDGET = Platform.ANDROID ? 220 : 900;
     private static final long NANOS = Platform.ANDROID ? 3_000_000L : 6_000_000L;
-    /** Width of the thrown-up rim; how far above the rim the bowl is cleared (trees, hillsides). */
-    private static final int RIM = 4, ABOVE = 24;
+    /** How far above the rim the bowl is cleared (trees, hillsides). */
+    private static final int ABOVE = 24;
+    /** Give up on a job after this many ticks (a chunk that never loads). */
+    private static final int MAX_AGE = 2400;
     /** Send to clients, keep exact shapes (no neighbour reactions: nothing pops off or starts falling), no drops. */
     private static final int FLAGS = 2 | 16 | 32;
 
     private static final TicketType<ChunkPos> TICKET =
-            TicketType.create("trueoneabove_crater", Comparator.comparingLong(ChunkPos::toLong), 300);
+            TicketType.create("trueoneabove_crater", Comparator.comparingLong(ChunkPos::toLong), MAX_AGE);
 
-    /** The columns of the bowl and its rim, nearest the middle first. */
-    private static final int[] DX, DZ;
+    /** Columns within a reach, nearest the middle first: dx, dz pairs. */
+    private static final Map<Integer, int[]> COLS = new HashMap<>();
 
-    static {
-        int reach = RADIUS + RIM;
-        List<int[]> cols = new ArrayList<>();
-        for (int dx = -reach; dx <= reach; dx++) {
-            for (int dz = -reach; dz <= reach; dz++) {
-                if (dx * dx + dz * dz <= reach * reach) cols.add(new int[]{dx, dz, dx * dx + dz * dz});
+    private static int[] cols(int reach) {
+        return COLS.computeIfAbsent(reach, rr -> {
+            List<int[]> cs = new ArrayList<>();
+            for (int dx = -rr; dx <= rr; dx++) {
+                for (int dz = -rr; dz <= rr; dz++) {
+                    if (dx * dx + dz * dz <= rr * rr) cs.add(new int[]{dx, dz, dx * dx + dz * dz});
+                }
             }
-        }
-        cols.sort(Comparator.comparingInt(c -> c[2]));
-        DX = new int[cols.size()];
-        DZ = new int[cols.size()];
-        for (int i = 0; i < cols.size(); i++) { DX[i] = cols.get(i)[0]; DZ[i] = cols.get(i)[1]; }
+            cs.sort(Comparator.comparingInt(c -> c[2]));
+            int[] out = new int[cs.size() * 2];
+            for (int i = 0; i < cs.size(); i++) { out[i * 2] = cs.get(i)[0]; out[i * 2 + 1] = cs.get(i)[1]; }
+            return out;
+        });
     }
+
+    /** How deep a crater of radius r goes in the middle. */
+    public static int depthFor(int r) { return Math.max(3, Math.round(DEPTH * (float) r / RADIUS)); }
 
     private static final class Job {
         final ServerLevel level;
-        final int cx, cy, cz, r, depth;
+        final boolean rift;
+        final int cx, cy, cz, r, depth, rim, scorch;
+        final int[] cols;
+        /** The rift's columns (x, z, depth below cy, how far off its middle line in 1/100ths). */
+        int[] rx, rz, rd, rl;
         final RandomSource rnd;
-        int next, stage, carved, lined, age;
+        int next, stage, carved, lined, scorched, age;
         final long[] ejectPos = new long[48];
         final int[] ejectState = new int[48];
         int ejectN;
 
-        Job(ServerLevel level, int cx, int cy, int cz, long seed, int r) {
-            this.level = level; this.cx = cx; this.cy = cy; this.cz = cz;
-            this.r = r; this.depth = Math.max(3, Math.round(DEPTH * (float) r / RADIUS));
+        Job(ServerLevel level, int cx, int cy, int cz, long seed, int r, boolean rift) {
+            this.level = level; this.cx = cx; this.cy = cy; this.cz = cz; this.rift = rift;
+            this.r = r;
+            this.depth = depthFor(r);
+            this.rim = Math.max(4, r / 6);
+            this.scorch = r > RADIUS ? (int) Math.round(r * SCORCH) : 0;
+            this.cols = rift ? new int[0] : cols(Math.max(scorch, r + rim));
             this.rnd = RandomSource.create(seed);
         }
     }
 
     private static final List<Job> JOBS = new ArrayList<>();
 
-    /** A crater centred on (x, z) whose rim is level with y (the top of the ground there). */
-    public static void start(ServerLevel level, int x, int y, int z, long seed) { start(level, x, y, z, seed, RADIUS); }
-
-    /** A smaller crater (the two flanking swords). */
-    public static void start(ServerLevel level, int x, int y, int z, long seed, int radius) {
-        Job j = new Job(level, x, y, z, seed, Math.min(radius, RADIUS));
-        int chunks = ((RADIUS + RIM + 16) >> 4) + 1;
+    private static void ticket(ServerLevel level, int x, int z, int reach) {
+        int chunks = Math.min(12, ((reach + 16) >> 4) + 1);
         ChunkPos c = new ChunkPos(x >> 4, z >> 4);
         level.getChunkSource().addRegionTicket(TICKET, c, chunks, c);
-        com.trueoneabove.compat.DistantHorizonsCompat.busy(80);
+        com.trueoneabove.compat.DistantHorizonsCompat.busy(120);
+    }
+
+    /** The small crater, centred on (x, z), its rim level with y (the top of the ground there). */
+    public static void start(ServerLevel level, int x, int y, int z, long seed) { start(level, x, y, z, seed, RADIUS); }
+
+    /** A crater of the given radius (up to {@link #BIG}). */
+    public static void start(ServerLevel level, int x, int y, int z, long seed, int radius) {
+        Job j = new Job(level, x, y, z, seed, Mth.clamp(radius, 3, BIG), false);
+        ticket(level, x, z, Math.max(j.scorch, j.r + j.rim));
+        JOBS.add(j);
+    }
+
+    /**
+     * The rift torn across a strike at (x, y, z): along the line at right angles to the one from (fromX, fromZ),
+     * {@code length} blocks long, up to fifteen wide and over forty deep in the middle (less on phones).
+     */
+    public static void rift(ServerLevel level, double fromX, double fromZ, int x, int y, int z, int length, long seed) {
+        Job j = new Job(level, x, y, z, seed, 0, true);
+        double fx = x + 0.5D - fromX, fz = z + 0.5D - fromZ, d = Math.hypot(fx, fz);
+        if (d < 1.0E-6D) { fx = 0.0D; fz = 1.0D; d = 1.0D; }
+        double ax = -fz / d, az = fx / d, px = -az, pz = ax;
+        int half = length / 2;
+        int wideHalf = Platform.ANDROID ? 9 : 15, narrowHalf = Platform.ANDROID ? 7 : 11;
+        // the middle first, then out to both ends: it tears open from the strike
+        LinkedHashMap<Long, int[]> cells = new LinkedHashMap<>();
+        for (int i = 0; i <= 2 * half; i++) {
+            int s = (i & 1) == 0 ? i / 2 : -(i + 1) / 2;
+            double k = Math.abs(s) / (double) half;
+            int width = Math.abs(s) < length / 8.0D ? wideHalf : narrowHalf;
+            long h = (seed * 31L + s) * -7046029254386353131L;
+            int jag = (int) ((h >>> 61) % 3L) - 1;
+            int deep = Platform.ANDROID
+                    ? Math.max(6, (int) Math.round(8.0D + 20.0D * (1.0D - k * k)) + jag)
+                    : Math.max(8, (int) Math.round(12.0D + 34.0D * (1.0D - k * k)) + jag);
+            for (int lat = -width; lat <= width; lat++) {
+                double off = Math.abs(lat) / (width + 1.0D);
+                int col = Math.max(1, (int) Math.round(deep * (1.0D - off)));
+                int cx = (int) Math.floor(x + 0.5D + ax * s + px * lat), cz = (int) Math.floor(z + 0.5D + az * s + pz * lat);
+                long key = ((long) cx << 32) ^ (cz & 0xFFFFFFFFL);
+                int[] c = cells.get(key);
+                if (c == null) cells.put(key, new int[]{cx, cz, col, (int) (off * 100)});
+                else if (col > c[2]) { c[2] = col; c[3] = Math.min(c[3], (int) (off * 100)); }
+            }
+        }
+        int n = cells.size(), i = 0;
+        j.rx = new int[n]; j.rz = new int[n]; j.rd = new int[n]; j.rl = new int[n];
+        for (int[] c : cells.values()) { j.rx[i] = c[0]; j.rz[i] = c[1]; j.rd[i] = c[2]; j.rl[i] = c[3]; i++; }
+        ticket(level, x, z, half + 16);
         JOBS.add(j);
     }
 
@@ -101,11 +177,13 @@ public final class Crater {
         while (it.hasNext()) {
             Job j = it.next();
             j.age++;
-            if (budget > 0 && System.nanoTime() - t0 < NANOS) budget = step(j, budget, t0);
+            if ((j.age % 40) == 0) com.trueoneabove.compat.DistantHorizonsCompat.busy(80);
+            if (budget > 0 && System.nanoTime() - t0 < NANOS) budget = j.rift ? riftStep(j, budget, t0) : step(j, budget, t0);
             flushEject(j);
-            if (j.stage >= 2 || j.age > 600) {
+            if (j.stage >= 2 || j.age > MAX_AGE) {
                 it.remove();
                 if (j == smokeJob) checkSmoke(j);
+                if (j == riftSmokeJob) checkRiftSmoke(j);
             }
         }
     }
@@ -115,24 +193,29 @@ public final class Crater {
         smokeJob = null;
         smokeState = 0;
         smokeReport = "";
+        riftSmokeJob = null;
+        riftSmokeState = 0;
+        riftSmokeReport = "";
     }
 
-    // ------------------------------------------------------------------ carving
+    // ------------------------------------------------------------------ craters
 
     private static int step(Job j, int budget, long t0) {
         ServerLevel level = j.level;
-        while (j.stage == 0 && j.next < DX.length && budget > 0) {
+        int n = j.cols.length / 2;
+        while (j.stage == 0 && j.next < n && budget > 0) {
             if ((j.next & 7) == 0 && System.nanoTime() - t0 > NANOS) return budget;
-            int dx = DX[j.next], dz = DZ[j.next];
+            int dx = j.cols[j.next * 2], dz = j.cols[j.next * 2 + 1];
             int x = j.cx + dx, z = j.cz + dz;
             // the ticket is still loading this chunk: carry on next tick
             if (!level.hasChunk(x >> 4, z >> 4)) return budget;
             double d = Math.sqrt(dx * dx + dz * dz);
-            if (d > j.r + RIM) { j.next++; continue; }
-            budget -= d <= j.r ? bowl(j, x, z, d / j.r) : rim(j, x, z, (d - j.r) / RIM);
+            if (d <= j.r) budget -= bowl(j, x, z, d / j.r);
+            else if (d <= j.r + j.rim) budget -= rim(j, x, z, (d - j.r) / j.rim);
+            else if (d <= j.scorch) budget -= scorch(j, x, z, (d - j.r - j.rim) / Math.max(1.0D, j.scorch - j.r - j.rim)) + ((j.next & 3) == 0 ? 1 : 0);
             j.next++;
         }
-        if (j.stage == 0 && j.next >= DX.length) j.stage = 1;
+        if (j.stage == 0 && j.next >= n) j.stage = 1;
         if (j.stage == 1 && budget > 0) {
             budget -= cracks(j);
             j.stage = 2;
@@ -142,7 +225,7 @@ public final class Crater {
 
     private static boolean breakable(ServerLevel level, BlockPos p, BlockState st) {
         return !st.hasBlockEntity() && st.getFluidState().isEmpty() && st.getDestroySpeed(level, p) >= 0.0F
-                && !Monolith.protects(level, p);
+                && !st.is(Blocks.DRAGON_EGG) && !Monolith.protects(level, p);
     }
 
     /** One column of the bowl: everything from the bowl's floor up is blown out, the floor is scorched. */
@@ -211,7 +294,8 @@ public final class Crater {
             level.setBlock(p, Blocks.COARSE_DIRT.defaultBlockState(), FLAGS);
             changed++;
         }
-        int h = (int) Math.round(2.6D * Math.pow(1.0D - t, 1.6D) + (j.rnd.nextFloat() - 0.5F) * 0.9F);
+        double lip = 2.6D * Math.max(1.0D, j.r / (double) RADIUS);
+        int h = (int) Math.round(lip * Math.pow(1.0D - t, 1.6D) + (j.rnd.nextFloat() - 0.5F) * 0.9F);
         for (int k = 0; k < h; k++) {
             p.set(x, sy + k, z);
             BlockState st = level.getBlockState(p);
@@ -225,17 +309,59 @@ public final class Crater {
         return Math.max(1, changed);
     }
 
+    /** Natural ground only (never anyone's floor or wall): earth, sand, gravel, stone, snow, terracotta. */
+    private static boolean natural(BlockState st) {
+        return st.is(BlockTags.DIRT) || st.is(BlockTags.SAND) || st.is(BlockTags.BASE_STONE_OVERWORLD)
+                || st.is(BlockTags.TERRACOTTA) || st.is(Blocks.GRAVEL) || st.is(Blocks.SNOW_BLOCK)
+                || st.is(Blocks.CLAY) || st.is(Blocks.DIRT_PATH) || st.is(Blocks.FARMLAND);
+    }
+
+    /** The scorched ground past the rim: patchy, thinning out with distance (t = 0 at the rim, 1 at the edge). */
+    private static int scorch(Job j, int x, int z, double t) {
+        if (j.rnd.nextDouble() > 0.9D * Math.pow(1.0D - t, 0.6D)) return 0;
+        ServerLevel level = j.level;
+        int sy = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z);
+        BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos(x, sy, z);
+        int changed = 0;
+        // grass and flowers burn away
+        BlockState plant = level.getBlockState(p);
+        if (!plant.isAir() && plant.canBeReplaced() && plant.getFluidState().isEmpty() && breakable(level, p, plant)) {
+            level.setBlock(p, Blocks.AIR.defaultBlockState(), FLAGS);
+            changed++;
+        }
+        p.set(x, sy - 1, z);
+        BlockState st = level.getBlockState(p);
+        if (st.isAir() || !natural(st) || !breakable(level, p, st)) return changed;
+        double r = j.rnd.nextDouble();
+        Block to = t < 0.3D && r < 0.14D ? Blocks.MAGMA_BLOCK
+                : t < 0.6D ? (r < 0.55D ? Blocks.COBBLED_DEEPSLATE : Blocks.BASALT)
+                : (r < 0.75D ? Blocks.COARSE_DIRT : Blocks.COBBLED_DEEPSLATE);
+        level.setBlock(p, to.defaultBlockState(), FLAGS);
+        changed++;
+        j.scorched++;
+        if (t < 0.5D && j.rnd.nextBoolean()) {
+            p.set(x, sy - 2, z);
+            BlockState below = level.getBlockState(p);
+            if (!below.isAir() && natural(below) && breakable(level, p, below)) {
+                level.setBlock(p, (j.rnd.nextBoolean() ? Blocks.COBBLED_DEEPSLATE : Blocks.BASALT).defaultBlockState(), FLAGS);
+                changed++;
+            }
+        }
+        return changed;
+    }
+
     /** Cracks running out from the rim, glowing at the bottom here and there. */
     private static int cracks(Job j) {
         int n = Platform.ANDROID ? 5 : 7, changed = 0;
+        if (j.r > RADIUS) n += Platform.ANDROID ? 2 : 4;
         for (int i = 0; i < n; i++) {
             double a = (i + j.rnd.nextDouble() * 0.6D) * Math.PI * 2.0D / n;
             double ca = Math.cos(a), sa = Math.sin(a), wob = j.rnd.nextDouble() * 10.0D;
-            int len = 7 + j.rnd.nextInt(7);
+            int len = 7 + j.r / 3 + j.rnd.nextInt(7);
             for (int s = 0; s <= len; s++) {
                 double d = j.r - 1 + s, off = Math.sin(s * 0.7D + wob) * 0.9D;
                 int x = j.cx + (int) Math.round(ca * d - sa * off), z = j.cz + (int) Math.round(sa * d + ca * off);
-                int deep = Math.max(1, (int) Math.round(3.5D * (1.0D - s / (double) (len + 1))));
+                int deep = Math.max(1, (int) Math.round((3.5D + j.r / 12.0D) * (1.0D - s / (double) (len + 1))));
                 changed += crack(j, x, z, deep);
             }
         }
@@ -273,6 +399,115 @@ public final class Crater {
         return changed;
     }
 
+    // ------------------------------------------------------------------ the rift
+
+    private static int riftStep(Job j, int budget, long t0) {
+        ServerLevel level = j.level;
+        BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos();
+        int n = j.rx.length;
+        while (j.next < n && budget > 0) {
+            if ((j.next & 7) == 0 && System.nanoTime() - t0 > NANOS) return budget;
+            int x = j.rx[j.next], z = j.rz[j.next];
+            if (!level.hasChunk(x >> 4, z >> 4)) return budget;
+            int floor = j.cy - j.rd[j.next];
+            double off = j.rl[j.next] / 100.0D;
+            j.next++;
+            int top = Math.min(j.cy + ABOVE, Math.max(j.cy, level.getHeight(Heightmap.Types.MOTION_BLOCKING, x, z)));
+            // it goes deep: through caves, aquifers and lava lakes. Columns with any fluid in them stay as they are
+            boolean wet = false;
+            for (int y = top; y >= floor - 2 && !wet; y--) wet = !level.getFluidState(p.set(x, y, z)).isEmpty();
+            if (wet || floor <= level.getMinBuildHeight() + 2) { budget--; continue; }
+            int changed = 0;
+            for (int y = top; y >= floor; y--) {
+                p.set(x, y, z);
+                BlockState st = level.getBlockState(p);
+                if (st.isAir() || !breakable(level, p, st)) continue;
+                level.setBlock(p, Blocks.AIR.defaultBlockState(), FLAGS);
+                changed++;
+                j.carved++;
+                eject(j, p, st);
+            }
+            p.set(x, floor - 1, z);
+            BlockState under = level.getBlockState(p);
+            if (!under.isAir() && breakable(level, p, under)) {
+                float f = j.rnd.nextFloat();
+                Block b = off < 0.35D ? (f < 0.5F ? Blocks.MAGMA_BLOCK : f < 0.8F ? Blocks.BLACKSTONE : Blocks.GILDED_BLACKSTONE)
+                        : (f < 0.4F ? Blocks.BLACKSTONE : f < 0.7F ? Blocks.BASALT : f < 0.9F ? Blocks.COBBLED_DEEPSLATE : Blocks.MAGMA_BLOCK);
+                level.setBlock(p, b.defaultBlockState(), FLAGS);
+                changed++;
+                j.lined++;
+            }
+            budget -= Math.max(1, changed);
+        }
+        if (j.next >= n) j.stage = 2;
+        return budget;
+    }
+
+    // ------------------------------------------------------------------ thrown blocks, rain pits
+
+    /**
+     * Blocks torn out of the ground around (x, z) and flung outwards as real falling blocks (they land where they
+     * land and drop nothing if they can't). Only natural ground, never anything protected.
+     */
+    public static void fling(ServerLevel level, double x, double z, double rMin, double rMax, int count, long seed) {
+        RandomSource rnd = RandomSource.create(seed * 131L + 17L);
+        BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos();
+        for (int i = 0; i < count; i++) {
+            double th = rnd.nextDouble() * Math.PI * 2.0D, r = rMin + (rMax - rMin) * Math.sqrt(rnd.nextDouble());
+            int bx = (int) Math.floor(x + Math.cos(th) * r), bz = (int) Math.floor(z + Math.sin(th) * r);
+            if (!level.hasChunk(bx >> 4, bz >> 4)) continue;
+            int sy = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, bx, bz) - 1;
+            p.set(bx, sy, bz);
+            BlockState st = level.getBlockState(p);
+            if (st.isAir() || !natural(st) || !breakable(level, p, st)) continue;
+            if (!level.getFluidState(p.above()).isEmpty()) continue;
+            FallingBlockEntity fb = FallingBlockEntity.fall(level, p.immutable(), st);
+            fb.dropItem = false;
+            double out = 0.35D + 0.9D * rnd.nextDouble() * (1.0D - r / (rMax + 1.0D) * 0.5D), up = 0.7D + 1.1D * rnd.nextDouble();
+            fb.setDeltaMovement(Math.cos(th) * out, up, Math.sin(th) * out);
+        }
+    }
+
+    /** A small pit where a sword of the rain lands: a little bowl of radius r at the top of the ground at (x, z). */
+    public static void pit(ServerLevel level, int x, int z, int r, RandomSource rnd) {
+        if (!level.hasChunk(x >> 4, z >> 4)) return;
+        int cy = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z) - 1;
+        BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos(x, cy, z);
+        BlockState centre = level.getBlockState(p);
+        if (centre.isAir() || !natural(centre)) return;
+        double depth = r * 0.6D;
+        int lower = (int) Math.ceil(depth);
+        for (int dx = -r; dx <= r; dx++) {
+            for (int dz = -r; dz <= r; dz++) {
+                for (int dy = -lower - 1; dy <= r; dy++) {
+                    if (!level.getFluidState(p.set(x + dx, cy + dy, z + dz)).isEmpty()) return;
+                }
+            }
+        }
+        level.levelEvent(2001, new BlockPos(x, cy, z), Block.getId(centre));
+        for (int dx = -r; dx <= r; dx++) {
+            for (int dz = -r; dz <= r; dz++) {
+                int bottom = Integer.MAX_VALUE;
+                for (int dy = r; dy >= -lower; dy--) {
+                    double v = dy < 0 ? dy / depth : dy / (double) r;
+                    if ((dx * dx + dz * dz) / (double) (r * r) + v * v > 1.0D) continue;
+                    p.set(x + dx, cy + dy, z + dz);
+                    BlockState st = level.getBlockState(p);
+                    bottom = cy + dy;
+                    if (st.isAir() || !breakable(level, p, st)) continue;
+                    if (!natural(st) && !st.canBeReplaced()) continue;
+                    level.setBlock(p, Blocks.AIR.defaultBlockState(), FLAGS);
+                }
+                if (bottom == Integer.MAX_VALUE || rnd.nextFloat() > 0.45F) continue;
+                p.set(x + dx, bottom - 1, z + dz);
+                BlockState st = level.getBlockState(p);
+                if (!st.isAir() && natural(st) && breakable(level, p, st)) {
+                    level.setBlock(p, (rnd.nextFloat() < 0.6F ? Blocks.COARSE_DIRT : Blocks.BLACKSTONE).defaultBlockState(), FLAGS);
+                }
+            }
+        }
+    }
+
     // ------------------------------------------------------------------ debris for the clients
 
     private static void eject(Job j, BlockPos p, BlockState st) {
@@ -295,28 +530,45 @@ public final class Crater {
 
     // ------------------------------------------------------------------ CI smoke test
 
-    public static int smokeState;
-    public static String smokeReport = "";
-    private static Job smokeJob;
+    public static int smokeState, riftSmokeState;
+    public static String smokeReport = "", riftSmokeReport = "";
+    private static Job smokeJob, riftSmokeJob;
 
-    /** TOA_SMOKE: blast a crater into dry ground away from spawn and check it afterwards. */
-    public static void startSmoke(MinecraftServer server) {
-        ServerLevel level = server.overworld();
-        BlockPos spawn = level.getSharedSpawnPos();
+    private static BlockPos dryGround(ServerLevel level, int ox, int oz) {
         BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos();
         for (int i = 0; i < 25; i++) {
-            int x = spawn.getX() + 240 + (i % 5) * 40, z = spawn.getZ() + 240 + (i / 5) * 40;
+            int x = ox + (i % 5) * 40, z = oz + (i / 5) * 40;
             level.getChunk(x >> 4, z >> 4);
             int y = level.getHeight(Heightmap.Types.OCEAN_FLOOR, x, z);
             if (!level.getFluidState(p.set(x, y, z)).isEmpty() || !level.getFluidState(p.set(x, y + 1, z)).isEmpty()) continue;
             if (!level.getBlockState(p.set(x, y - 1, z)).blocksMotion()) continue;
-            start(level, x, y, z, 1234L + i);
+            return new BlockPos(x, y, z);
+        }
+        return null;
+    }
+
+    /** TOA_SMOKE: blast a crater and tear a short rift into dry ground away from spawn, and check them afterwards. */
+    public static void startSmoke(MinecraftServer server) {
+        ServerLevel level = server.overworld();
+        BlockPos spawn = level.getSharedSpawnPos();
+        BlockPos at = dryGround(level, spawn.getX() + 240, spawn.getZ() + 240);
+        if (at != null) {
+            start(level, at.getX(), at.getY(), at.getZ(), 1234L);
             smokeJob = JOBS.get(JOBS.size() - 1);
             smokeState = 1;
-            return;
+        } else {
+            smokeState = 3;
+            smokeReport = "no dry ground found";
         }
-        smokeState = 3;
-        smokeReport = "no dry ground found";
+        BlockPos rat = dryGround(level, spawn.getX() - 440, spawn.getZ() + 240);
+        if (rat != null) {
+            rift(level, rat.getX() - 30.0D, rat.getZ(), rat.getX(), rat.getY(), rat.getZ(), 40, 4321L);
+            riftSmokeJob = JOBS.get(JOBS.size() - 1);
+            riftSmokeState = 1;
+        } else {
+            riftSmokeState = 3;
+            riftSmokeReport = "no dry ground found";
+        }
     }
 
     private static void checkSmoke(Job j) {
@@ -327,5 +579,14 @@ public final class Crater {
         smokeState = ok ? 2 : 3;
         smokeReport = "carved=" + j.carved + " lined=" + j.lined + " hollow=" + hollow + " at " + j.cx + "," + j.cy + "," + j.cz
                 + " lining=" + j.level.getBlockState(floor.below()).getBlock() + " ticks=" + j.age;
+    }
+
+    private static void checkRiftSmoke(Job j) {
+        riftSmokeJob = null;
+        // the middle column is carved at least a few blocks down (unless it hit water, then others carry it)
+        boolean ok = j.stage >= 2 && j.carved > 400 && j.lined > 40;
+        riftSmokeState = ok ? 2 : 3;
+        riftSmokeReport = "carved=" + j.carved + " lined=" + j.lined + " columns=" + j.rx.length + " at " + j.cx + "," + j.cy + "," + j.cz
+                + " ticks=" + j.age;
     }
 }

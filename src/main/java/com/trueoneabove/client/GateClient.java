@@ -570,7 +570,8 @@ public final class GateClient {
                     G f = new G(g.caster, g.casterId, g.start, g.seed, g.ox, g.oy, g.oz, g.fx, g.fz, false);
                     f.ax = f.pax = p[0]; f.az = f.paz = p[1];
                     f.ay = f.pay = groundAt(p[0], p[1], g.ay);
-                    f.craterR = g.craterR > 0 ? 10 : 0; f.craterD = g.craterR > 0 ? 5 : 0;
+                    f.craterR = g.craterR > 0 ? Math.round(g.craterR * (float) com.trueoneabove.Crater.FLANK / com.trueoneabove.Crater.BIG) : 0;
+                    f.craterD = f.craterR > 0 ? com.trueoneabove.Crater.depthFor(f.craterR) : 0;
                     f.finaleSet = true;
                     g.flank[k] = f;
                 }
@@ -672,8 +673,10 @@ public final class GateClient {
     }
 
     /** A strike of one of the giant swords at (px, py, pz); sc scales the flash (the flanking swords are smaller). */
-    private static void impactAt(G g, double px, double py, double pz, float cr, int age, RandomSource rnd, float sc) {
+    private static void impactAt(G g, double px, double py, double pz, float crater, int age, RandomSource rnd, float sc) {
         double x = px, y = py + 0.2D, z = pz;
+        // the light and rings stay a sensible size however big the crater is
+        float cr = Math.min(crater, 16f);
         add(g, new Bit(FLASH, x, y + 3.0D, z, 0f, 0f, 0f, 60f * sc, age, 18, 0f));
         add(g, new Bit(RING, x, y + 3.0D, z, 0f, 0f, 0f, 40f * sc, age, 20, 0f));
         add(g, new Bit(GROUND_RING, x, y, z, 0f, 0f, 0f, cr * 3.6f, age, 34, 0f));
@@ -700,7 +703,7 @@ public final class GateClient {
                     0.6f, age, 40 + rnd.nextInt(40), 0f));
         }
         // blades stuck in the ground where the crater opens are blown away
-        double rr = (cr + 2.0D) * (cr + 2.0D);
+        double rr = (crater + 2.0D) * (crater + 2.0D);
         g.stuck.removeIf(st -> (st.x - x) * (st.x - x) + (st.z - z) * (st.z - z) < rr);
         play(SoundEvents.GENERIC_EXPLODE, x, y, z, 3.0f, 0.6f);
         play(SoundEvents.LIGHTNING_BOLT_THUNDER, x, y, z, 2.5f, 0.8f);

@@ -360,7 +360,7 @@ public class ServerEvents {
     private static void smokeTick(net.minecraft.server.MinecraftServer server) {
         if (smokeTicks <= 0) return;
         smokeTicks++;
-        if ((Will.smokeState >= 2 && Monolith.done() && Crater.smokeState >= 2) || smokeTicks > 2400) {
+        if ((Will.smokeState >= 2 && Monolith.done() && Crater.smokeState >= 2 && Crater.riftSmokeState >= 2) || smokeTicks > 2400) {
             var log = com.mojang.logging.LogUtils.getLogger();
             if (Will.smokeState == 2) log.info("TOA_SMOKE_WILL_OK " + Will.smokeReport + " ticks=" + smokeTicks);
             else log.error("TOA_SMOKE_WILL_FAIL state=" + Will.smokeState + " " + Will.smokeReport);
@@ -368,6 +368,8 @@ public class ServerEvents {
             else log.error("TOA_SMOKE_MONOLITH_FAIL placed=" + Monolith.placed());
             if (Crater.smokeState == 2) log.info("TOA_SMOKE_CRATER_OK " + Crater.smokeReport);
             else log.error("TOA_SMOKE_CRATER_FAIL state=" + Crater.smokeState + " " + Crater.smokeReport);
+            if (Crater.riftSmokeState == 2) log.info("TOA_SMOKE_RIFT_OK " + Crater.riftSmokeReport);
+            else log.error("TOA_SMOKE_RIFT_FAIL state=" + Crater.riftSmokeState + " " + Crater.riftSmokeReport);
             smokeTicks = 0;
             server.halt(false);
         }
