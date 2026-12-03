@@ -12,7 +12,7 @@ import net.minecraftforge.network.simple.SimpleChannel;
 @Mod(TrueOneAboveMod.MODID)
 public class TrueOneAboveMod {
     public static final String MODID = "trueoneabove";
-    private static final String PROTOCOL_VERSION = "15";
+    private static final String PROTOCOL_VERSION = "16";
     public static final SimpleChannel PACKET_HANDLER = NetworkRegistry.newSimpleChannel(
             new ResourceLocation(MODID, "main"),
             () -> PROTOCOL_VERSION,
@@ -29,11 +29,11 @@ public class TrueOneAboveMod {
     }
 
     /**
-     * Holds TheTrueOneAbove's power right now: the account itself, or someone it granted with /below while they
-     * wear any Flarial or Atlas armor.
+     * Holds TheTrueOneAbove's power right now: the account itself once it has said "Let there be light" in this
+     * world, or someone it granted with /below while they wear any Flarial or Atlas armor.
      */
     public static boolean isTheOne(net.minecraft.world.entity.player.Player p) {
-        return p != null && (isTheAccount(p) || (Below.granted(p) && Armor.pieces(p) > 0));
+        return p != null && ((isTheAccount(p) && Below.awake(p)) || (Below.granted(p) && Armor.pieces(p) > 0));
     }
 
     /** Anyone with any power: the account, or someone holding the Power of JayRSky (Flarial / Atlas). */

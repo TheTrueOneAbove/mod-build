@@ -65,8 +65,8 @@ final class GateMusic extends AbstractTickableSoundInstance {
     @Override
     public void tick() {
         float t = GateClient.story(g, 0f);
-        // it ends as the last sword lands (the second flanking sword, if there is one): a second's fade
-        int last = GateClient.FINALE_HIT + (g.flank[1] != null ? com.trueoneabove.Gate.FLANK_2 : 0);
+        // it ends as the last sword lands (the last of the ring, if there is one): a second's fade
+        int last = GateClient.FINALE_HIT + (g.flank[com.trueoneabove.Gate.RING - 1] != null ? com.trueoneabove.Gate.FLANK_LAST : 0);
         float fade = 1f - Fx.smooth((t - last) / 20f);
         if (g.end >= 0 && !g.finaleHit) fade = Math.min(fade, 1f - (ClientState.tick - g.end) / 30f);
         if (fade <= 0.001f) {

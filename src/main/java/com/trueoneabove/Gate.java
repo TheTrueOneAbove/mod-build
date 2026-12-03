@@ -59,6 +59,8 @@ public final class Gate {
      * to unleash it, or gateWaitTicks run out. The story clock stands still meanwhile.
      */
     public static final int WAIT_AT = FIRE_START - 1;
+    /** waitMax for a Gate that waits until its caster lets the swords go, however long that takes. */
+    public static final int FOREVER = 1_000_000_000;
     /** How far from where the last sword strikes everything else is hit too. */
     private static final double BLAST = 16.0D;
     /** What the last sword does to the opponent (the swords before it do nothing but hold them). */
@@ -98,9 +100,15 @@ public final class Gate {
     private record Flank(ServerLevel level, UUID caster, double x, double z, long due, long seed) {}
 
     private static final java.util.List<Flank> FLANKS = new java.util.ArrayList<>();
-    /** Ticks after the main strike, and how far to each side of it, the two flanking swords land. */
-    public static final int FLANK_1 = 25, FLANK_2 = 50;
-    public static final double FLANK_SIDE = 46.0D;
+    /**
+     * After the main strike a ring of swords comes down round it, one after another round the circle: how many, the
+     * ticks after the main strike the first lands, the ticks between them, and the ring's radius.
+     */
+    public static final int RING = 10, FLANK_FIRST = 12, FLANK_STEP = 6;
+    public static final double FLANK_SIDE = 62.0D;
+    /** Ticks after the main strike that ring sword k (0..RING-1) lands. */
+    public static int flankDelay(int k) { return FLANK_FIRST + k * FLANK_STEP; }
+    public static final int FLANK_LAST = FLANK_FIRST + (RING - 1) * FLANK_STEP;
 
     private static final Map<UUID, Active> ACTIVE = new HashMap<>();
     private static final Map<UUID, Long> COOLDOWN = new HashMap<>();
@@ -160,7 +168,7 @@ public final class Gate {
         sp.getAbilities().flying = true;
         sp.onUpdateAbilities();
         a.origin = sp.position();
-        a.waitMax = TOAServerConfig.GATE_WAIT.get();
+        a.waitMax = TOAServerConfig.GATE_WAIT_FOREVER.get() ? FOREVER : TOAServerConfig.GATE_WAIT.get();
         a.target = pick(sp, null, true);
         a.aim = aimOf(a, sp);
         ACTIVE.put(sp.getUUID(), a);
@@ -381,19 +389,19 @@ public final class Gate {
         }
         if (a.finale != null && a.origin != null) {
             long now = a.level.getServer().getTickCount();
-            for (int k = 1; k <= 2; k++) {
+            for (int k = 0; k < RING; k++) {
                 double[] p = flankPoint(a.origin, a.finale, k);
-                FLANKS.add(new Flank(a.level, a.caster, p[0], p[1], now + (k == 1 ? FLANK_1 : FLANK_2), a.seed + k));
+                FLANKS.add(new Flank(a.level, a.caster, p[0], p[1], now + flankDelay(k), a.seed + k + 1));
             }
         }
     }
 
-    /** Where flanking sword k (1: left, 2: right) lands: beside the main strike, across the line from the caster to it. */
+    /** Where ring sword k (0..RING-1) lands: on a circle round the main strike, starting beside the line back to the caster. */
     public static double[] flankPoint(Vec3 origin, Vec3 strike, int k) {
-        double dx = strike.x - origin.x, dz = strike.z - origin.z, d = Math.hypot(dx, dz);
-        if (d < 1.0E-6D) { dx = 0.0D; dz = 1.0D; d = 1.0D; }
-        double side = k == 1 ? -FLANK_SIDE : FLANK_SIDE;
-        return new double[]{strike.x - dz / d * side, strike.z + dx / d * side};
+        double dx = origin.x - strike.x, dz = origin.z - strike.z;
+        if (dx * dx + dz * dz < 1.0E-12D) { dx = 0.0D; dz = -1.0D; }
+        double ang = Math.atan2(dz, dx) + Math.PI / RING + k * (2.0D * Math.PI / RING);
+        return new double[]{strike.x + Math.cos(ang) * FLANK_SIDE, strike.z + Math.sin(ang) * FLANK_SIDE};
     }
 
     private static void flanks(MinecraftServer server) {
