@@ -207,7 +207,7 @@ public final class GateClient {
         int[] haloN = new int[0];
         float ink;
         boolean inkInvert;
-        /** The ring of giant swords round the main one: pseudo-gates drawn by the same model, striking a little after it. */
+        /** The two flanking giant swords: pseudo-gates drawn by the same model, striking a little after the main one. */
         G[] flank = new G[Gate.RING];
         /** A curved wall of swords behind the caster (x, y, z each), and a ceiling of dark cloud (x, z, size). */
         float[] wall = new float[0], cloud = new float[0];
@@ -516,6 +516,11 @@ public final class GateClient {
         Iterator<G> it = GATES.values().iterator();
         while (it.hasNext()) {
             G g = it.next();
+            // the people in the scene are never hidden by an occlusion culler (Entity Culling): the swords themselves
+            // are drawn by this mod's own renderer, not as entities, so no culler can touch them
+            Entity cullCaster = mc.level.getEntity(g.casterId), cullTarget = g.targetId >= 0 ? mc.level.getEntity(g.targetId) : null;
+            if (cullCaster != null) cullCaster.noCulling = true;
+            if (cullTarget != null) cullTarget.noCulling = true;
             if (g.holding) {
                 g.held++;
                 // never stuck: if the word from the server never comes, it goes on its own
@@ -722,7 +727,7 @@ public final class GateClient {
             g.finaleHit = true;
             megaImpact(g, age, rnd);
         }
-        // the ring of swords round it: they fall one after another a little after the first
+        // the two flanking swords: they fall a little after the first
         if (g.finaleSet && age >= DROP_FROM - 10) {
             for (int k = 0; k < Gate.RING; k++) {
                 int delay = Gate.flankDelay(k);

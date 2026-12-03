@@ -120,7 +120,7 @@ Client visuals can't be tested by CI (dedicated server only), so expect to tune 
 
 Also from the God Wand Sword Rain idea list (re-made, nothing copied): a ceiling of dark cloud over the fight, a curved wall of swords hanging behind the caster that joins the swirl into the giant sword, and falling speed lines as the sword drops.
 
-The sky wall is now the hex lattice from God Wand's Sword Rain (760 / 460 / 220 swords), and a **ring of 10 giant swords** falls round the main one, 62 blocks out, one after another round the circle starting 0.6 s after it (0.3 s apart), each with its own crater and 100 damage within 12 blocks. See THIRD_PARTY_NOTICES.md.
+The sky wall is now the hex lattice from God Wand's Sword Rain (760 / 460 / 220 swords), and two **flanking giant swords** fall 46 blocks to each side of the main one, 1.25 and 2.5 seconds after it, each with its own smaller crater and 100 damage within 12 blocks. See THIRD_PARTY_NOTICES.md.
 
 ## Gate of Babylon, the full God Wand treatment
 
@@ -135,8 +135,8 @@ The sky wall is now the hex lattice from God Wand's Sword Rain (760 / 460 / 220 
   The giant sword is the same sword made enormous: each pixel a block of gold, forming pixel by pixel from the tip up.
 - **Terrain** (gateCrater=true): a huge crater where the last sword lands (radius 38, or 24 on phones), a deep
   rift torn across the strike (160 blocks long, about 40 deep, glowing at the bottom; gateRift=false turns it
-  off), scorched ground well past the rim, blocks flung out of the blast, smaller craters under each sword of
-  the ring, and small pits where the rain of swords lands. All of it is carved a few hundred blocks a tick within a
+  off), scorched ground well past the rim, blocks flung out of the blast, smaller craters under the flanking
+  swords, and small pits where the rain of swords lands. All of it is carved a few hundred blocks a tick within a
   few milliseconds, never touches water or lava columns, chests or anything unbreakable, and tells Distant
   Horizons to back off while it works.
 - **Camera**: the shot list is ported from God Wand and re-timed. The shots, in order:
@@ -150,6 +150,6 @@ The sky wall is now the hex lattice from God Wand's Sword Rain (760 / 460 / 220 
   - the sword coming down;
   - ink impact frames;
   - skimming away from the crater;
-  - looking up as the ring of swords falls.
+  - looking up as the flanking swords fall.
 
-  The Gate now runs 32 seconds so the ring of swords is in the film.
+  The Gate now runs 32 seconds so the flanking swords are in the film.

@@ -101,12 +101,12 @@ public final class Gate {
 
     private static final java.util.List<Flank> FLANKS = new java.util.ArrayList<>();
     /**
-     * After the main strike a ring of swords comes down round it, one after another round the circle: how many, the
-     * ticks after the main strike the first lands, the ticks between them, and the ring's radius.
+     * After the main strike two flanking giant swords come down, one each side of it: how many, the ticks after the
+     * main strike the first lands, the ticks between them, and how far to each side they land.
      */
-    public static final int RING = 10, FLANK_FIRST = 12, FLANK_STEP = 6;
-    public static final double FLANK_SIDE = 62.0D;
-    /** Ticks after the main strike that ring sword k (0..RING-1) lands. */
+    public static final int RING = 2, FLANK_FIRST = 25, FLANK_STEP = 25;
+    public static final double FLANK_SIDE = 46.0D;
+    /** Ticks after the main strike that flanking sword k (0: left, 1: right) lands. */
     public static int flankDelay(int k) { return FLANK_FIRST + k * FLANK_STEP; }
     public static final int FLANK_LAST = FLANK_FIRST + (RING - 1) * FLANK_STEP;
 
@@ -396,12 +396,12 @@ public final class Gate {
         }
     }
 
-    /** Where ring sword k (0..RING-1) lands: on a circle round the main strike, starting beside the line back to the caster. */
+    /** Where flanking sword k (0: left, 1: right) lands: beside the main strike, across the line from the caster to it. */
     public static double[] flankPoint(Vec3 origin, Vec3 strike, int k) {
-        double dx = origin.x - strike.x, dz = origin.z - strike.z;
-        if (dx * dx + dz * dz < 1.0E-12D) { dx = 0.0D; dz = -1.0D; }
-        double ang = Math.atan2(dz, dx) + Math.PI / RING + k * (2.0D * Math.PI / RING);
-        return new double[]{strike.x + Math.cos(ang) * FLANK_SIDE, strike.z + Math.sin(ang) * FLANK_SIDE};
+        double dx = strike.x - origin.x, dz = strike.z - origin.z, d = Math.hypot(dx, dz);
+        if (d < 1.0E-6D) { dx = 0.0D; dz = 1.0D; d = 1.0D; }
+        double side = k == 0 ? -FLANK_SIDE : FLANK_SIDE;
+        return new double[]{strike.x - dz / d * side, strike.z + dx / d * side};
     }
 
     private static void flanks(MinecraftServer server) {
