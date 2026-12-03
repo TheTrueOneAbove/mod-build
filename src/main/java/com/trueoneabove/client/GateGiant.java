@@ -105,7 +105,7 @@ final class GateGiant {
         if (t >= GateClient.DISSOLVE_FROM) {
             formed = Math.min(formed, L * (1f - Fx.smooth((t - GateClient.DISSOLVE_FROM) / (float) (GateClient.SWORD_GONE - GateClient.DISSOLVE_FROM))));
         }
-        if (g.end >= 0 && !g.finaleHit) formed = Math.min(formed, L * (1f - Fx.smooth((t - (g.end - g.start)) / 20f)));
+        if (g.end >= 0 && !g.finaleHit) formed = Math.min(formed, L * (1f - Fx.smooth((t - (g.end - g.start - g.held)) / 20f)));
         return Math.max(0f, formed);
     }
 

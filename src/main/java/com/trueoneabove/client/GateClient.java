@@ -29,6 +29,9 @@ import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.client.event.ViewportEvent;
 import org.joml.Matrix3f;
@@ -134,7 +137,8 @@ public final class GateClient {
     static final class Stuck {
         final double x, y, z;
         final float dx, dy, dz, size;
-        final int variant, born, life;
+        final int variant, life;
+        int born;
 
         Stuck(double x, double y, double z, float dx, float dy, float dz, float size, int variant, int born, int life) {
             this.x = x; this.y = y; this.z = z; this.dx = dx; this.dy = dy; this.dz = dz; this.size = size;
@@ -159,7 +163,7 @@ public final class GateClient {
     static final class Bit {
         double x, y, z;
         float vx, vy, vz, size, spin;
-        final float born;
+        float born;
         final int life;
         final byte kind;
 
@@ -197,6 +201,13 @@ public final class GateClient {
         /** A curved wall of swords behind the caster (x, y, z each), and a ceiling of dark cloud (x, z, size). */
         float[] wall = new float[0], cloud = new float[0];
         float shake, flash;
+        /**
+         * The wait for the caster's word: the story clock stands at Gate.WAIT_AT while holding. held counts the ticks
+         * it stood still (so the story age is the time since the cast minus held); light and sparks live on the wall
+         * clock (story age + held), so they keep moving and fading while the story waits.
+         */
+        int waitMax, held;
+        boolean holding, released, commandSent;
         // the caster's own view when it all began (to cut away from and back to)
         Vec3 startEye, startLook;
         float startFov = 70f;
@@ -215,6 +226,18 @@ public final class GateClient {
     private static int filmW, filmH;
 
     public static boolean active() { return !GATES.isEmpty(); }
+
+    /** Ticks into the Gate's story (it stands still while the Gate waits for its caster). */
+    static float story(G g, float pt) {
+        if (g.holding) return Gate.WAIT_AT;
+        return ClientState.tick - g.start - g.held + pt;
+    }
+
+    /** Ticks since the cast, never stopping (light, sparks, spins). */
+    static float wall(G g, float pt) { return ClientState.tick - g.start + pt; }
+
+    /** While it waits, the gates still to open open anyway: by the time the swords fly, every gate is open. */
+    static float openAge(G g, float age) { return age + Math.min(g.held, OPEN_TO + 20 - Gate.WAIT_AT); }
 
     public static boolean localActive() { return localGate != null; }
 
@@ -235,13 +258,14 @@ public final class GateClient {
         G old = GATES.remove(m.caster);
         if (old != null && old == localGate) endLocal(old);
         // a sword still standing in its crater from the last Gate stays until it has burned away
-        if (old != null && old.finaleHit && ClientState.tick - old.start < SWORD_GONE) GATES.put(UUID.randomUUID(), old);
+        if (old != null && old.finaleHit && ClientState.tick - old.start - old.held < SWORD_GONE) GATES.put(UUID.randomUUID(), old);
         boolean local = mc.player.getUUID().equals(m.caster);
         float yaw = (float) Math.toRadians(m.yaw);
         G g = new G(m.caster, m.casterId, ClientState.tick, m.seed, m.x, m.y, m.z, -Mth.sin(yaw), Mth.cos(yaw), local);
         g.targetId = m.targetId;
         g.tx = g.ptx = m.ax; g.ty = g.pty = m.ay; g.tz = g.ptz = m.az;
         g.targetTick = ClientState.tick;
+        g.waitMax = m.waitTicks;
         buildPortals(g);
         GATES.put(m.caster, g);
         play(SoundEvents.BELL_RESONATE, m.x, m.y + 2, m.z, 1.6f, 0.6f);
@@ -275,6 +299,31 @@ public final class GateClient {
             play(SoundEvents.END_PORTAL_SPAWN, x, y + 40.0D, z, 2.0f, 0.6f);
             play(SoundEvents.BELL_RESONATE, x, y + 40.0D, z, 2.0f, 0.45f);
         }
+    }
+
+    /** The waiting Gate was unleashed. */
+    public static void onGo(UUID caster) {
+        G g = GATES.get(caster);
+        if (g == null) return;
+        g.released = true;
+        if (g.holding) {
+            g.holding = false;
+            g.flash = Math.max(g.flash, g.local ? 0.5f : 0f);
+            g.shake = Math.max(g.shake, g.local ? 1.2f : 0f);
+            Vec3 c = casterEye(g, 1f);
+            play(SoundEvents.TRIDENT_THUNDER, c.x, c.y, c.z, 1.4f, 0.8f);
+        }
+    }
+
+    /** Right-click or Alt from the caster while their Gate waits. Returns true if it was taken. */
+    public static boolean command() {
+        G g = localGate;
+        if (g == null) return false;
+        if (g.holding && !g.commandSent) {
+            g.commandSent = true;
+            TrueOneAboveMod.PACKET_HANDLER.sendToServer(new Packets.GateCommand());
+        }
+        return true;
     }
 
     public static void onEnd(UUID caster) {
@@ -422,7 +471,18 @@ public final class GateClient {
         Iterator<G> it = GATES.values().iterator();
         while (it.hasNext()) {
             G g = it.next();
-            int age = now - g.start;
+            if (g.holding) {
+                g.held++;
+                // never stuck: if the word from the server never comes, it goes on its own
+                if (g.held > g.waitMax + 60) { g.holding = false; g.released = true; }
+            }
+            int age = now - g.start - g.held;
+            if (!g.holding && !g.released && g.waitMax > 0 && age > Gate.WAIT_AT) {
+                g.holding = true;
+                g.held += age - Gate.WAIT_AT;
+                age = Gate.WAIT_AT;
+            }
+            if (g.end >= 0) g.holding = false;
             // the last sword outlives the Gate: it stands in its crater, then burns away
             boolean linger = g.finaleHit && age < SWORD_GONE + Gate.FLANK_2 + 6;
             if (!linger && (age > DURATION + 50 || (g.end >= 0 && now - g.end > 50))) {
@@ -437,6 +497,7 @@ public final class GateClient {
     }
 
     private static void add(G g, Bit b) {
+        b.born += g.held;
         if (g.bits.size() < capBits()) g.bits.add(b);
     }
 
@@ -453,7 +514,7 @@ public final class GateClient {
         // gates opening (each one rings)
         int chimes = 0;
         for (Portal p : g.portals) {
-            if (p.opened || age < p.open || !open) continue;
+            if (p.opened || openAge(g, age) < p.open || !open) continue;
             p.opened = true;
             if (chimes++ < 2) play(p.big ? SoundEvents.BELL_RESONATE : SoundEvents.AMETHYST_BLOCK_CHIME, p.x, p.y, p.z,
                     p.big ? 1.2f : 0.7f, p.big ? 1.3f : 0.6f + rnd.nextFloat() * 0.8f);
@@ -465,7 +526,7 @@ public final class GateClient {
             if (age == ALL_AT_ONCE) for (Portal p : g.portals) p.acc += 1f;
             int cap = capFlying(), throwsHeard = 0;
             for (Portal p : g.portals) {
-                if (!p.opened || age < p.open + 10) continue;
+                if (!p.opened || openAge(g, age) < p.open + 10) continue;
                 p.acc += rate * p.rate;
                 while (p.acc >= 1f) {
                     p.acc -= 1f;
@@ -489,7 +550,7 @@ public final class GateClient {
         // blades in the ground glow, then fade into motes of light
         while (!g.stuck.isEmpty()) {
             Stuck s = g.stuck.peekFirst();
-            if (g.stuck.size() <= capStuck() && age - s.born <= s.life) break;
+            if (g.stuck.size() <= capStuck() && age + g.held - s.born <= s.life) break;
             g.stuck.pollFirst();
             for (int i = 0; i < 3; i++) {
                 float f = rnd.nextFloat() * 2.4f * s.size;
@@ -504,7 +565,7 @@ public final class GateClient {
         int live = 0;
         for (int i = 0, n = bl.size(); i < n; i++) {
             Bit b = bl.get(i);
-            if (age - b.born > b.life) continue;
+            if (age + g.held - b.born > b.life) continue;
             bl.set(live++, b);
             b.x += b.vx; b.y += b.vy; b.z += b.vz;
             switch (b.kind) {
@@ -568,6 +629,8 @@ public final class GateClient {
                 if (g.flank[k] == null) {
                     double[] p = Gate.flankPoint(new Vec3(g.ox, g.oy, g.oz), new Vec3(g.ax, g.ay, g.az), k + 1);
                     G f = new G(g.caster, g.casterId, g.start, g.seed, g.ox, g.oy, g.oz, g.fx, g.fz, false);
+                    f.held = g.held;
+                    f.released = true;
                     f.ax = f.pax = p[0]; f.az = f.paz = p[1];
                     f.ay = f.pay = groundAt(p[0], p[1], g.ay);
                     f.craterR = g.craterR > 0 ? Math.round(g.craterR * (float) com.trueoneabove.Crater.FLANK / com.trueoneabove.Crater.BIG) : 0;
@@ -660,7 +723,7 @@ public final class GateClient {
         }
         if (s.ground) {
             float l = 2.6f * s.size;
-            g.stuck.addLast(new Stuck(ex, ey, ez, s.dx, s.dy, s.dz, s.size, s.variant, age, 70 + rnd.nextInt(50)));
+            g.stuck.addLast(new Stuck(ex, ey, ez, s.dx, s.dy, s.dz, s.size, s.variant, age + g.held, 70 + rnd.nextInt(50)));
             if (l > 0f && heard) play(SoundEvents.TRIDENT_HIT_GROUND, ex, ey, ez, 0.8f, 0.7f + rnd.nextFloat() * 0.6f);
         } else if (heard) {
             play(SoundEvents.TRIDENT_HIT, ex, ey, ez, 0.8f, 0.7f + rnd.nextFloat() * 0.6f);
@@ -748,7 +811,8 @@ public final class GateClient {
         p.setNoGravity(true);
         p.fallDistance = 0.0F;
         p.setDeltaMovement(dx, dy, dz);
-        face(p, g, 1f);
+        // while the Gate waits, the caster looks around and picks what to unleash it on
+        if (!g.holding) face(p, g, 1f);
     }
 
     /** Turns the caster to face the opponent (body, head and view). */
@@ -769,7 +833,7 @@ public final class GateClient {
     public static float pose(Player p, float pt) {
         for (G g : GATES.values()) {
             if (g.casterId != p.getId()) continue;
-            float age = ClientState.tick - g.start + pt;
+            float age = story(g, pt);
             float out = g.end >= 0 ? Fx.smooth((ClientState.tick - g.end + pt) / 10f) : Fx.smooth((age - (DURATION - 12f)) / 12f);
             return Fx.spring((age - 16f) / 20f) * (1f - out);
         }
@@ -787,7 +851,7 @@ public final class GateClient {
      * menu, a moment later (to see whether more presses come). Returns true to open the menu right away.
      */
     public static boolean onAlt(Minecraft mc) {
-        if (localGate != null) return false;
+        if (localGate != null) { command(); return false; }
         if (mc.player == null || Armor.atlasPieces(mc.player) <= 0) return true;
         long now = Util.getMillis();
         if (now - altFirst > 1000L) { altFirst = now; altCount = 0; }
@@ -887,7 +951,7 @@ public final class GateClient {
 
     private static void draw(G g, Matrix4f m, Matrix3f nm, VertexConsumer add, VertexConsumer blade, VertexConsumer smoke,
                              VertexConsumer solid, Vec3 c, float pt) {
-        float age = ClientState.tick - g.start + pt;
+        float age = story(g, pt), wallAge = wall(g, pt), oAge = openAge(g, age);
         float closing = g.end >= 0 ? Fx.smooth((ClientState.tick - g.end + pt) / 24f) : Fx.smooth((age - CLOSE_FROM) / 16f);
         float alive = 1f - Fx.easeInCubic(closing);
         Vec3 tgt = targetNow(g, pt);
@@ -916,7 +980,7 @@ public final class GateClient {
 
         // 3. the gates
         for (Portal p : g.portals) {
-            float o = age - p.open;
+            float o = oAge - p.open;
             if (o < 0f) continue;
             float k = Fx.easeOutBack(Fx.clamp01(o / 12f)) * alive;
             if (k < 0.01f) continue;
@@ -930,7 +994,7 @@ public final class GateClient {
             if (al < 1.0E-4f) { ax = 1f; az = 0f; } else { ax /= al; az /= al; }
             float bx = (float) (0f * nz - az * ny), by = (float) (az * nx - ax * nz), bz = (float) (ax * ny - 0f * nx);
             float s = p.size * k;
-            int fr = ((int) (age * 0.6f) + p.frame) & 15;
+            int fr = ((int) (wallAge * 0.6f) + p.frame) & 15;
             quad(add, m, px, py, pz, ax * s, 0f, az * s, bx * s, by * s, bz * s,
                     frameU(fr), frameV(fr), frameU(fr) + C128, frameV(fr) + C128, 1f, 0.98f, 0.92f, 0.95f);
             float d2 = px * px + py * py + pz * pz;
@@ -964,7 +1028,7 @@ public final class GateClient {
 
         // 5. the ground, bristling with blades
         for (Stuck s : g.stuck) {
-            float since = age - s.born;
+            float since = wallAge - s.born;
             float f = 1f - Fx.smooth((since - (s.life - 14f)) / 14f);
             if (f < 0.05f) continue;
             float len = 2.6f * s.size * (0.55f + 0.45f * f);
@@ -972,15 +1036,15 @@ public final class GateClient {
             float cx = (float) (s.x + s.dx * (tipOff - len * 0.5f) - c.x), cy = (float) (s.y + s.dy * (tipOff - len * 0.5f) - c.y),
                     cz = (float) (s.z + s.dz * (tipOff - len * 0.5f) - c.z);
             if (cx * lx + cy * ly + cz * lz < -len) continue;
-            float pulse = 0.18f + 0.1f * Mth.sin(age * 0.2f + s.born);
+            float pulse = 0.18f + 0.1f * Mth.sin(wallAge * 0.2f + s.born);
             weapon(blade, add, m, nm, cx, cy, cz, s.dx, s.dy, s.dz, len, s.variant, pulse * f * alive, 0f);
         }
 
         // 5b. the ceiling of cloud and the wall of swords
-        drawSky(g, age, m, nm, add, blade, smoke, c, tgt);
+        drawSky(g, wallAge, m, nm, add, blade, smoke, c, tgt);
 
         // 6. thousands of swords in rings round the caster
-        drawRings(g, age, pt, c, m, nm, add, blade);
+        drawRings(g, wallAge, pt, c, m, nm, add, blade);
 
         // 7a. swords swirling from the gates into the giant sword
         drawSwirl(g, age, c, m, nm, add, blade);
@@ -996,7 +1060,7 @@ public final class GateClient {
 
         // 8. light, sparks and dust
         for (Bit b : g.bits) {
-            float a = (age - b.born) / b.life;
+            float a = (wallAge - b.born) / b.life;
             if (a < 0f || a >= 1f) continue;
             float x = (float) (b.x + b.vx * pt - c.x), y = (float) (b.y + b.vy * pt - c.y), z = (float) (b.z + b.vz * pt - c.z);
             if (x * lx + y * ly + z * lz < -b.size * 3f && b.kind != GROUND_RING) continue;
@@ -1014,7 +1078,7 @@ public final class GateClient {
                 }
                 case SMOKE -> {
                     float s = b.size * (0.7f + 0.6f * a), f = Fx.smooth(a / 0.15f) * (1f - a) * 0.75f;
-                    float r = b.spin * (age - b.born), co = Mth.cos(r), si = Mth.sin(r);
+                    float r = b.spin * (wallAge - b.born), co = Mth.cos(r), si = Mth.sin(r);
                     float ax = (rx * co + ux * si) * s, ay = (ry * co + uy * si) * s, az = (rz * co + uz * si) * s;
                     float bx = (ux * co - rx * si) * s, by = (uy * co - ry * si) * s, bz = (uz * co - rz * si) * s;
                     float v0 = b.spin > 0f ? SMOKE2_V : GLOW_V;
@@ -1187,7 +1251,7 @@ public final class GateClient {
         Minecraft mc = Minecraft.getInstance();
         int w = mc.getWindow().getWidth(), h = mc.getWindow().getHeight();
         if (w != filmW || h != filmH) { filmW = w; filmH = h; film.resize(w, h); }
-        float age = ClientState.tick - g.start + pt;
+        float age = story(g, pt);
         float inten = Fx.smooth(age / 20f) * (1f - Fx.smooth((age - (DURATION - 18f)) / 18f));
         uniform("Intensity", 0.92f * inten);
         uniform("Flash", Math.min(1f, g.flash));
@@ -1214,8 +1278,9 @@ public final class GateClient {
     public static void overlay(GuiGraphics gg, int w, int h, float pt) {
         G g = localGate;
         if (g == null) return;
-        float age = ClientState.tick - g.start + pt;
+        float age = story(g, pt);
         float k = Fx.easeOutCubic(age / 18f) * (1f - Fx.smooth((age - (DURATION - 16f)) / 16f));
+        if (g.holding) k *= 1f - 0.75f * Fx.smooth((g.held + pt) / 12f);
         int bar = (int) (Math.max((h - w / 2.39f) * 0.5f, h * 0.09f) * k);
         if (bar > 0) {
             gg.fill(0, 0, w, bar, 0xFF000000);
@@ -1233,6 +1298,16 @@ public final class GateClient {
         if (film == null && g.flash > 0.02f) {
             int a = (int) (Math.min(1f, g.flash) * 255f);
             gg.fill(0, 0, w, h, (a << 24) | 0xFFF8EC);
+        }
+        if (g.holding) {
+            Minecraft mc = Minecraft.getInstance();
+            float in = Fx.smooth((g.held + pt) / 10f), pulse = 0.75f + 0.25f * Mth.sin((ClientState.tick + pt) * 0.25f);
+            String line1 = "Right-click to unleash the swords";
+            int left = Math.max(0, (g.waitMax - g.held + 19) / 20);
+            String line2 = "(or Alt)  -  they fly on their own in " + left + "s";
+            int a1 = (int) (255 * in * pulse), a2 = (int) (200 * in);
+            if (a1 > 8) gg.drawString(mc.font, line1, (w - mc.font.width(line1)) / 2, h - 64, (a1 << 24) | 0xFFF3D6, true);
+            if (a2 > 8) gg.drawString(mc.font, line2, (w - mc.font.width(line2)) / 2, h - 51, (a2 << 24) | 0xC9B98F, true);
         }
     }
 
@@ -1257,11 +1332,12 @@ public final class GateClient {
         long key = ((long) ClientState.tick << 32) ^ Float.floatToIntBits(pt);
         if (key == camKey) return camValid;
         camKey = key;
-        float t = ClientState.tick - g.start + pt;
+        float t = story(g, pt);
         if (t < 0f || t >= DURATION) { camValid = false; return false; }
         Vec3 P = mc.player.getPosition(pt).add(0.0D, 1.5D, 0.0D);
         Vec3 Tt = targetNow(g, pt);
         shot(g, t, P, Tt, pt);
+        if (g.holding) holdShot(g, mc, pt);
         // a little life in the hand-held camera
         camX += Math.sin(t * 0.21D) * 0.05D;
         camY += Math.sin(t * 0.17D + 1.3D) * 0.04D;
@@ -1278,6 +1354,28 @@ public final class GateClient {
     }
 
     private static double lerp(double t, double a, double b) { return a + (b - a) * t; }
+
+    /**
+     * While the Gate waits: over the caster's shoulder, looking wherever they look (that's what the swords will be
+     * unleashed on), eased in from the shot it was holding on.
+     */
+    private static void holdShot(G g, Minecraft mc, float pt) {
+        Vec3 eye = mc.player.getEyePosition(pt), look = mc.player.getViewVector(pt);
+        double yaw = Math.toRadians(mc.player.getViewYRot(pt));
+        double fx = -Math.sin(yaw), fz = Math.cos(yaw), rx2 = -fz, rz2 = fx;
+        double px = eye.x - fx * 3.6D + rx2 * 1.2D, py = eye.y + 0.9D, pz = eye.z - fz * 3.6D + rz2 * 1.2D;
+        // never through a wall between the caster and the camera
+        BlockHitResult hit = mc.level.clip(new ClipContext(eye, new Vec3(px, py, pz), ClipContext.Block.VISUAL, ClipContext.Fluid.NONE, mc.player));
+        if (hit.getType() == HitResult.Type.BLOCK) {
+            Vec3 h = hit.getLocation(), d = new Vec3(px, py, pz).subtract(eye);
+            double len = d.length(), keep = Math.max(0.05D, eye.distanceTo(h) - 0.45D) / Math.max(1.0E-3D, len);
+            px = eye.x + d.x * keep; py = eye.y + d.y * keep; pz = eye.z + d.z * keep;
+        }
+        double qx = eye.x + look.x * 40.0D, qy = eye.y + look.y * 40.0D, qz = eye.z + look.z * 40.0D;
+        float u = Fx.smoother(Fx.clamp01((g.held + pt) / 24f));
+        put(lerp(u, camX, px), lerp(u, camY, py), lerp(u, camZ, pz), lerp(u, lookX, qx), lerp(u, lookY, qy), lerp(u, lookZ, qz),
+                Mth.lerp(u, camFov, 64f), camRoll * (1f - u));
+    }
 
     /** The eleven shots. P: the caster's eye, T: the opponent, F/R: forward/right of the Gate. */
     private static void shot(G g, float t, Vec3 P, Vec3 T, float pt) {
@@ -1404,7 +1502,7 @@ public final class GateClient {
         event.setPitch(Mth.clamp(pitch, -89.9f, 89.9f));
         event.setRoll(camRoll + Mth.sin(t * 2.3f) * sh * 1.6f);
         Minecraft mc = Minecraft.getInstance();
-        if (g != null && mc.player != null) face(mc.player, g, pt);
+        if (g != null && mc.player != null && !g.holding) face(mc.player, g, pt);
         return true;
     }
 
