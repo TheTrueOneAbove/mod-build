@@ -79,6 +79,8 @@ public final class GateClient {
     static final int CLOSE_FROM = 582;
     /** The last sword: the swords gather and swirl into it, it is forged, drops, stands in its crater, then burns away. */
     static final int SWIRL_FROM = 484, FORGE_FROM = 494, FORGE_TO = 536, DROP_FROM = 542;
+    /** The camera is under the coil (looking up) from here: a few ticks before the swords start to swirl, so it is already in place. */
+    static final int CAM_COIL = SWIRL_FROM - 12;
     /** The last sword stands in its crater for a minute after it strikes, then burns away slowly (8 seconds). */
     static final int LINGER = 1200, DISSOLVE_FROM = Gate.FINALE_HIT + LINGER, SWORD_GONE = DISSOLVE_FROM + 160;
     /** The blades in the ground: they stay as long, then sink and fade over 4 seconds. */
@@ -89,7 +91,7 @@ public final class GateClient {
     /** Ticks a weapon takes to slide out of its gate before it flies. */
     static final int EMERGE = 7;
     /** Camera cuts (a quick flash of light on each). */
-    private static final int[] CUTS = {150, 225, 300, 350, 410, 484, 568};
+    private static final int[] CUTS = {150, 225, 300, 350, 410, CAM_COIL, 568};
 
     // ---------------------------------------------------------------- the sprite sheet (1024 px)
 
@@ -1852,22 +1854,23 @@ public final class GateClient {
                 camRoll = (float) (12.0D - 24.0D * s);
             }),
             // the king: circling them, the Gate blazing behind
-            new Cut(410, 470, 0.72, (r, u, t) -> {
+            new Cut(410, CAM_COIL - 12, 0.72, (r, u, t) -> {
                 double s = ease(u), ang = -0.95D + 1.9D * s, ca = Math.cos(ang), sa = Math.sin(ang);
                 double dx = r.fx * ca + r.rx * sa, dz = r.fz * ca + r.rz * sa;
                 look(r.ex + dx * 7.5D, r.ey + 0.2D + 0.6D * s, r.ez + dz * 7.5D, r.ex - r.fx * 1.5D, r.ey + 0.3D, r.ez - r.fz * 1.5D);
             }),
             // everything at once, wide
-            new Cut(470, 484, 1.06, (r, u, t) -> {
+            new Cut(CAM_COIL - 12, CAM_COIL, 1.06, (r, u, t) -> {
                 double s = ease(u), mx = (r.ex + r.tx) * 0.5D, my = (r.ey + r.ty) * 0.5D, mz = (r.ez + r.tz) * 0.5D;
                 double rt = 42.0D - 6.0D * s;
                 look(mx + r.rx * rt - r.fx * 6.0D * s, my + 12.0D + 4.0D * s, mz + r.rz * rt - r.fz * 6.0D * s, mx, my + 4.0D, mz);
             }),
             // A7 inside the coil: under the sword being forged, rising and turning, looking up as the swords spiral in
-            new Cut(SWIRL_FROM, FORGE_TO, 1.25, (r, u, t) -> {
+            new Cut(CAM_COIL, FORGE_TO, 1.25, (r, u, t) -> {
+                // it looks up almost at once: the swords spiral in high above, and a level camera never sees them
                 double k = ease(u), tip = GateGiant.tipY(r.g, (float) t);
                 double lift = Math.min(2.5D + 45.0D * k * k, Math.max(2.5D, tip - r.py - 8.0D));
-                double pitch = Math.toRadians(8.0D + 81.0D * ease(Math.min(1.0D, u * 1.2D)));
+                double pitch = Math.toRadians(14.0D + 75.0D * ease(Math.min(1.0D, u * 2.4D)));
                 double turn = 2.6D * u * u + 0.3D * u;
                 double hx = r.hx * Math.cos(turn) - r.hz * Math.sin(turn), hz = r.hx * Math.sin(turn) + r.hz * Math.cos(turn);
                 double oy = above(r.py + lift, 2.5D);
