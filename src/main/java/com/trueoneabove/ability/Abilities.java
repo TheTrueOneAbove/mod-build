@@ -38,6 +38,10 @@ public final class Abilities {
     private static final Map<UUID, Held> HELD = new HashMap<>();
     private static final Map<UUID, long[]> COOLDOWN = new HashMap<>();
 
+    static {
+        register(Ability.SPATIAL_PATH, new SpatialPath());
+    }
+
     static void register(Ability a, Power p) { POWERS.put(a, p); }
 
     public static Power power(Ability a) { return POWERS.get(a); }
@@ -98,6 +102,17 @@ public final class Abilities {
         HELD.remove(id);
         COOLDOWN.remove(id);
         for (Power pw : POWERS.values()) pw.forget(id);
+    }
+
+    public static void stopping(MinecraftServer server) {
+        HELD.clear();
+        for (Power pw : POWERS.values()) {
+            try {
+                pw.stopping(server);
+            } catch (RuntimeException e) {
+                com.mojang.logging.LogUtils.getLogger().error("TheTrueOneAbove: ability cleanup failed", e);
+            }
+        }
     }
 
     public static void reset() {

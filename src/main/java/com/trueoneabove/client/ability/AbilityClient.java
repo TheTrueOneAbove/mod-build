@@ -22,7 +22,11 @@ public final class AbilityClient {
 
     private static final Map<Ability, Part> PARTS = new EnumMap<>(Ability.class);
 
+    /** Client ticks since the game started (the abilities' clock). */
+    public static int tick;
+
     static {
+        PARTS.put(Ability.SPATIAL_PATH, new SpatialPathClient());
     }
 
     public static Part part(Ability a) { return PARTS.get(a); }
@@ -84,6 +88,7 @@ public final class AbilityClient {
     }
 
     public static void tick(Minecraft mc) {
+        tick++;
         for (Part p : PARTS.values()) if (p.active()) p.tick(mc);
     }
 

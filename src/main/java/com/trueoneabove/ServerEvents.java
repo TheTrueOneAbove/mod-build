@@ -270,6 +270,12 @@ public class ServerEvents {
     public void onServerStarting(ServerStartingEvent event) { resetState(); }
 
     @SubscribeEvent
+    public void onServerStopping(net.minecraftforge.event.server.ServerStoppingEvent event) {
+        // worlds are still loaded: put back the ground the abilities took out of them
+        com.trueoneabove.ability.Abilities.stopping(event.getServer());
+    }
+
+    @SubscribeEvent
     public void onServerStopped(ServerStoppedEvent event) { resetState(); }
 
     @SubscribeEvent

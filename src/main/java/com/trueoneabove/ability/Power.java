@@ -27,6 +27,9 @@ public abstract class Power {
     /** The player left. */
     public void forget(UUID id) {}
 
+    /** The server is about to stop (worlds still loaded): put back anything taken out of them. */
+    public void stopping(MinecraftServer server) {}
+
     /** A world started or stopped: drop everything. */
     public void reset() {}
 }
