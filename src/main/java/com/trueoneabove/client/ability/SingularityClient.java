@@ -106,6 +106,7 @@ final class SingularityClient extends Part {
                 if (m.f.length >= 4 && m.n.length >= 1) orbs.put(m.n[0], new Orb(m.x, m.y, m.z, m.f[0], m.f[1], m.f[2], (int) m.f[3], t));
             }
             case Singularity.FX_LAND -> {
+                AbilityClient.punch(new Vec3(m.x, m.y, m.z), 0.9f, 0.25f, 110f, 0, 0.7f, 0.5f, 1f);
                 if (m.n.length < 2) return;
                 orbs.remove(m.n[0]);
                 if (m.n[1] < 0 || m.f.length < 4) return;
@@ -119,6 +120,7 @@ final class SingularityClient extends Part {
                 tasks.put(k.id, k);
             }
             case Singularity.FX_SNAP -> {
+                AbilityClient.punch(new Vec3(m.x, m.y, m.z), 1.1f, 0.3f, 130f, 0, 0.8f, 0.6f, 1f);
                 if (m.n.length < 1) return;
                 Task k = tasks.get(m.n[0]);
                 if (k != null && k.snap < 0) { k.snap = t; k.early = m.f.length > 0 && m.f[0] > 0.5f; }

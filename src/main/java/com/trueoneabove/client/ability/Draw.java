@@ -100,6 +100,44 @@ final class Draw {
         }
     }
 
+    /**
+     * Streaks of light thrown out of a point (relative to the camera): u runs 0..1 as they fly out to reach, the tails
+     * trailing at a fraction of the head's distance; up limits them to the upper half-sphere.
+     */
+    static void streaks(VertexConsumer vc, Matrix4f m, float x, float y, float z, int count, float reach, float u, float w, boolean up,
+                        long seed, float r, float g, float b, float a) {
+        if (u <= 0f || u >= 1f || a <= 0.004f) return;
+        if (com.trueoneabove.Platform.ANDROID) count = (count + 1) / 2;
+        float e = 1f - (1f - u) * (1f - u) * (1f - u);
+        float fade = a * (1f - u * u);
+        for (int i = 0; i < count; i++) {
+            float th = hash(seed + i * 3L) * Mth.TWO_PI, vy = hash(seed + i * 3L + 1L) * 2f - 1f;
+            if (up) vy = Math.abs(vy) * 0.9f + 0.05f;
+            float hr = Mth.sqrt(Math.max(0f, 1f - vy * vy));
+            float len = reach * (0.45f + 0.55f * hash(seed + i * 3L + 2L));
+            float head = len * e, tail = head * (0.55f + 0.4f * u);
+            float dx = Mth.cos(th) * hr, dz = Mth.sin(th) * hr;
+            line(vc, m, x + dx * tail, y + vy * tail, z + dz * tail, x + dx * head, y + vy * head, z + dz * head, w * (1f - 0.5f * u), r, g, b, fade);
+        }
+    }
+
+    /** A jagged bolt from p to q (relative to the camera): segs kinks of up to jitter blocks, a white core in a coloured glow. */
+    static void bolt(VertexConsumer vc, Matrix4f m, float px, float py, float pz, float qx, float qy, float qz, int segs, float jitter,
+                     long seed, float w, float r, float g, float b, float a) {
+        if (a <= 0.004f) return;
+        float ax = px, ay = py, az = pz;
+        for (int k = 1; k <= segs; k++) {
+            float u = k / (float) segs;
+            float j = k == segs ? 0f : jitter;
+            float bx = px + (qx - px) * u + (hash(seed + k * 3L) - 0.5f) * 2f * j;
+            float by = py + (qy - py) * u + (hash(seed + k * 3L + 1L) - 0.5f) * 2f * j;
+            float bz = pz + (qz - pz) * u + (hash(seed + k * 3L + 2L) - 0.5f) * 2f * j;
+            line(vc, m, ax, ay, az, bx, by, bz, w * 0.35f, 1f, 1f, 1f, a);
+            line(vc, m, ax, ay, az, bx, by, bz, w, r, g, b, a * 0.55f);
+            ax = bx; ay = by; az = bz;
+        }
+    }
+
     static float hash(long v) {
         v ^= v >>> 33;
         v *= 0xff51afd7ed558ccdL;

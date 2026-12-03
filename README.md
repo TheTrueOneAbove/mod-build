@@ -110,6 +110,8 @@ These are the God Wand mod's skills, rebuilt for Forge 1.20.1 from its MIT-licen
   - Keep holding Red past 5 s and Blue folds back into your hand; let go and a **purple shot** bores 90 blocks straight through everything. 30 s cooldown.
 - **Block Dominion**: hold Alt and the ground within 7 blocks tears loose, block by block (up to 48; 32 on phones), and circles you. Let go and they fire, two at a time, at whatever you look at (locking on to a mob near your crosshair). Each bursts for 45 damage within 2.5 blocks and leaves a small pit. 4 s cooldown.
 
+Sound and feel: every ability uses its own sound effects, synthesised from scratch by `tools/gen_sfx.py` (booms, cracks, thunder, risers, chimes, zaps, fire; nothing sampled, regenerate with `python3 tools/gen_sfx.py`), and big hits shake the screen and flash it, less the further away you are (the shake follows the Shake slider in the Config tab).
+
 Not ported: God Wand's camera cinematics for Atomic, Fuga and Purple, and most of Block Dominion (wings, the sky pillar, cages, the meteor dive, the earthen surge). Silent Gate's layout is simplified and it only fires on hostile mobs. Supernova's crater is radius 72, 31 deep, instead of God Wand's 120 and 52.
 
 ## The Gate of Babylon

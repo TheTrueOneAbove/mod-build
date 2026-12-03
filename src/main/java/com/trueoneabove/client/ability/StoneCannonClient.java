@@ -101,6 +101,7 @@ final class StoneCannonClient extends Part {
                 if (m.f.length < 5 || m.f[4] < 0.5f) return;
                 int stage = Mth.clamp((int) m.f[3], 1, 4);
                 impacts.add(new Impact((float) m.x, (float) m.y, (float) m.z, m.f[0], m.f[1], m.f[2], stage, t));
+                AbilityClient.punch(new Vec3(m.x, m.y, m.z), 0.25f + 0.3f * stage, 0f, 40f + 30f * stage, 0, 1f, 1f, 1f);
                 // the ground it tore out, thrown back out of the hole
                 var rnd = net.minecraft.util.RandomSource.create(t * 31L + m.n[0]);
                 for (int i = 0; i < m.l.length && i + 1 < m.n.length && bits.size() < 400; i++) {
@@ -220,6 +221,7 @@ final class StoneCannonClient extends Part {
             float f = 1f - u;
             float reach = 2.5f + i.stage * 2.2f;
             Draw.flare(add, m, x, y, z, (1.5f + i.stage) * f * f + 0.2f, 1f, 0.95f, 0.85f, f * f);
+            Draw.streaks(add, m, x, y, z, 8 + 3 * i.stage, reach * 1.4f, u, 0.35f + 0.1f * i.stage, false, 53L + (long) (i.x * 7f), 1f, 0.9f, 0.7f, 0.9f);
             Draw.glow(add, m, x, y, z, reach * 1.2f, 1f, 0.8f, 0.55f, 0.5f * f * f);
             Draw.ring(add, m, x, y, z, i.nx, i.ny, i.nz, 0.6f + reach * Fx.easeOutCubic(u), u, 1f, 0.92f, 0.75f, 0.9f * f);
             Draw.ring(add, m, x, y, z, i.nx, i.ny, i.nz, 0.4f + reach * 1.8f * Fx.easeOutCubic(Fx.clamp01((t - i.start) / 26f)), -u,
