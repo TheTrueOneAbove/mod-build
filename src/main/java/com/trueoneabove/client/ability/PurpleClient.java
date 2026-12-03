@@ -164,15 +164,23 @@ final class PurpleClient extends Part {
             }
             case Purple.FX_RED_END -> {
                 flights.remove(m.entity);
-                if (m.f.length >= 1 && m.f[0] > 0f) bursts.add(new Burst((float) m.x, (float) m.y, (float) m.z, m.f[0], t, false));
+                if (m.f.length >= 1 && m.f[0] > 0f) {
+                    bursts.add(new Burst((float) m.x, (float) m.y, (float) m.z, m.f[0], t, false));
+                    AbilityClient.punch(new Vec3(m.x, m.y, m.z), 0.7f + 0.3f * (m.f.length > 1 ? m.f[1] : 0f), 0.3f, 90f, 0, 1f, 0.6f, 0.5f);
+                }
             }
             case Purple.FX_SMALL -> {
+                AbilityClient.punch(new Vec3(m.x, m.y, m.z), 1.1f, 0.5f, 150f, Purple.SMALL_BOOM, 0.85f, 0.6f, 1f);
                 if (m.f.length >= 5) {
                     hollows.add(new Hollow(m.entity, t, false, (float) m.x, (float) m.y, (float) m.z, m.f[0], m.f[1],
                             (float) m.x, (float) m.y, (float) m.z, m.f[2], m.f[3], m.f[4]));
                 }
             }
             case Purple.FX_PURPLE -> {
+                Vec3 pc = new Vec3(m.x, m.y, m.z);
+                AbilityClient.rumble(pc, 0.5f, 170f, Purple.MERGE, Purple.DETONATE - Purple.MERGE);
+                AbilityClient.punch(pc, 2.7f, 1f, 300f, Purple.DETONATE, 0.9f, 0.7f, 1f);
+                AbilityClient.rumble(pc, 1.2f, 320f, Purple.DETONATE, 130);
                 if (m.f.length >= 7) {
                     hollows.add(new Hollow(m.entity, t, true, (float) m.x, (float) m.y, (float) m.z, m.f[0], 1f,
                             m.f[1], m.f[2], m.f[3], m.f[4], m.f[5], m.f[6]));
@@ -192,6 +200,7 @@ final class PurpleClient extends Part {
                 }
             }
             case Purple.FX_SHOT_FIRE -> {
+                AbilityClient.punch(new Vec3(m.x, m.y, m.z), 1.0f, 0.4f, 120f, 0, 0.8f, 0.6f, 1f);
                 charges.remove(m.entity);
                 if (m.f.length >= 3) shots.put(m.entity, new ShotV(new Vec3(m.x, m.y, m.z), new Vec3(m.f[0], m.f[1], m.f[2]), t));
             }
@@ -371,6 +380,7 @@ final class PurpleClient extends Part {
             float u = Fx.clamp01((t - b.at) / 22f), e = Fx.easeOutCubic(u);
             float x = b.x - (float) cp.x, y = b.y - (float) cp.y, z = b.z - (float) cp.z;
             float[] in = b.violet ? VIO_IN : RED_IN, out = b.violet ? VIO_OUT : RED_OUT;
+            Draw.streaks(add, m, x, y, z, 16, b.r * 3.5f, u, 0.5f, false, 2713L + (long) b.at, in[0], in[1], in[2], 0.9f);
             Draw.flare(add, m, x, y, z, b.r * (1.5f + 1.5f * e), 1f, 0.9f, 0.85f, 1f - u);
             Draw.glow(add, m, x, y, z, b.r * (2.5f + 3f * e), in[0], in[1], in[2], 0.8f * (1f - u));
             Draw.glow(add, m, x, y, z, b.r * (5f + 5f * e), out[0], out[1], out[2], 0.4f * (1f - u));
@@ -419,6 +429,7 @@ final class PurpleClient extends Part {
         }
         float b = a - Purple.SMALL_BOOM, u = Fx.clamp01(b / 12f), e = Fx.easeOutExpo(u), fade = 1f - Fx.clamp01(b / (Purple.SMALL_END - Purple.SMALL_BOOM));
         float reach = h.r * 1.5f * e;
+        Draw.streaks(add, m, x, y, z, 30, h.r * 1.6f, Fx.clamp01(b / 24f), 1.6f, false, 1201L, 0.8f, 0.5f, 1f, 0.9f);
         Draw.flare(add, m, x, y, z, h.r * 2f * (1f - u) + 1f, 1f, 0.95f, 1f, 1f - u);
         Draw.glow(add, m, x, y, z, reach * 1.6f + 2f, VIO_IN[0], VIO_IN[1], VIO_IN[2], 0.7f * fade);
         Draw.glow(add, m, x, y, z, reach * 3f + 4f, VIO_OUT[0], VIO_OUT[1], VIO_OUT[2], 0.35f * fade);
@@ -545,6 +556,15 @@ final class PurpleClient extends Part {
         float e = Fx.easeOutExpo(b / 18f), reach = h.r * e;
         float fl = 1f - Fx.clamp01(b / 16f);
         float fade = 1f - Fx.smooth((a - Purple.CINEMATIC) / (Purple.END - Purple.CINEMATIC));
+        Draw.streaks(add, m, x, y, z, 60, h.r * 2.2f, Fx.clamp01(b / 46f), 3.2f, false, 8101L, 0.85f, 0.55f, 1f, 0.95f);
+        Draw.streaks(add, m, x, y, z, 30, h.r * 1.5f, Fx.clamp01(b / 30f), 1.8f, false, 3307L, 1f, 0.9f, 1f, 0.9f);
+        for (int k = 0; k < 6; k++) {
+            if (b > 14f + k * 2f) break;
+            float th = Draw.hash(500L + k) * Mth.TWO_PI, ph = (Draw.hash(600L + k) - 0.5f) * 1.6f;
+            float len = h.r * (0.9f + 0.5f * Draw.hash(700L + k));
+            Draw.bolt(add, m, x, y, z, x + Mth.cos(th) * Mth.cos(ph) * len, y + Mth.sin(ph) * len, z + Mth.sin(th) * Mth.cos(ph) * len,
+                    9, 3f, 900L + k * 31L + (long) (b * 0.5f), 1.2f, VIO_IN[0], VIO_IN[1], VIO_IN[2], 1f - b / 20f);
+        }
         if (fl > 0f) {
             Draw.flare(add, m, x, y, z, h.r * 2.5f * (0.4f + 0.6f * (1f - fl)), 1f, 0.95f, 1f, fl);
             Draw.glow(add, m, x, y, z, h.r * 4f, 1f, 0.8f, 1f, 0.8f * fl);

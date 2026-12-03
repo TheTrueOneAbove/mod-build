@@ -100,6 +100,7 @@ final class SupernovaClient extends Part {
             case Supernova.FX_CAST -> {
                 charges.remove(m.entity);
                 if (m.n.length >= 1 && m.f.length >= 2) casts.put(m.n[0], new Cast(m.n[0], t, (float) m.x, (float) m.y, (float) m.z, m.f[0], m.f[1]));
+                AbilityClient.rumble(new Vec3(m.x, m.y, m.z), 0.55f, 160f, 0, Supernova.IMPACT);
             }
             case Supernova.FX_PEEL -> {
                 if (m.n.length < 1) return;
@@ -118,6 +119,8 @@ final class SupernovaClient extends Part {
                 }
             }
             case Supernova.FX_BOOM -> {
+                AbilityClient.punch(new Vec3(m.x, m.y, m.z), 2.6f, 1f, 300f, 0, 0.9f, 0.8f, 1f);
+                AbilityClient.rumble(new Vec3(m.x, m.y, m.z), 1.2f, 320f, 0, 160);
                 Cast c = m.n.length >= 1 ? casts.get(m.n[0]) : null;
                 if (c == null) {
                     booms.add(new Boom(t, (float) m.x, (float) m.y, (float) m.z, m.f.length > 0 ? m.f[0] : 96f));
@@ -283,6 +286,8 @@ final class SupernovaClient extends Part {
         Draw.flare(add, m, x, y, z, 30f + 80f * u, 1f, 0.95f, 0.85f, f * f);
         Draw.glow(add, m, x, y, z, blast * 1.6f * (0.3f + 0.7f * u), 1f, 0.6f, 0.3f, 0.7f * f);
         Draw.glow(add, m, x, y, z, blast * 2.6f * u, 0.6f, 0.2f, 1f, 0.35f * f);
+        Draw.streaks(add, m, x, y, z, 56, blast * 1.5f, Fx.clamp01(b / 50f), 3.5f, false, 9157L, 1f, 0.85f, 0.65f, 0.9f);
+        Draw.streaks(add, m, x, y, z, 28, blast * 1.1f, Fx.clamp01(b / 36f), 2.2f, false, 4411L, 0.7f, 0.5f, 1f, 0.8f);
         Draw.ring(add, m, x, y, z, 0f, 1f, 0f, blast * 1.3f * u, b * 0.02f, 1f, 0.8f, 0.6f, 0.9f * f);
         Draw.ring(add, m, x, y, z, 1f, 0f, 0f, blast * u, -b * 0.02f, 1f, 0.6f, 0.4f, 0.6f * f);
         Draw.ring(add, m, x, y, z, 0f, 0f, 1f, blast * u, b * 0.015f, 1f, 0.6f, 0.4f, 0.6f * f);

@@ -94,6 +94,7 @@ final class BlockDominionClient extends Part {
             case BlockDominion.FX_HIT -> {
                 if (m.n.length > 0) shots.removeIf(s -> s.entity == m.entity && s.slot == m.n[0]);
                 bits.add(new Bit(null, (float) m.x, (float) m.y, (float) m.z, t));
+                AbilityClient.punch(new Vec3(m.x, m.y, m.z), 0.12f, 0f, 36f, 0, 1f, 1f, 1f);
             }
             case BlockDominion.FX_DROP -> {
                 Ring r = rings.remove(m.entity);
@@ -170,6 +171,7 @@ final class BlockDominionClient extends Part {
         for (Bit b : bits) {
             if (b.state != null) continue;
             float u = Fx.clamp01((t - b.at) / 14f), x = b.x - (float) cp.x, y = b.y - (float) cp.y, z = b.z - (float) cp.z;
+            Draw.streaks(add, m, x, y, z, 8, 3.5f, u, 0.2f, false, 131L + (long) (b.x * 3f + b.z), 1f, 0.8f, 0.5f, 0.9f);
             Draw.flare(add, m, x, y, z, 1.5f + 3f * u, 1f, 0.85f, 0.6f, 1f - u);
             Draw.glow(add, m, x, y, z, 3f + 4f * u, 1f, 0.55f, 0.2f, 0.6f * (1f - u));
             Draw.ring(add, m, x, y, z, Draw.lx, Draw.ly, Draw.lz, 1f + 4f * Fx.easeOutCubic(u), 0f, 1f, 0.7f, 0.4f, 0.7f * (1f - u));

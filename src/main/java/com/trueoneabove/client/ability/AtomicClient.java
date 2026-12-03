@@ -45,7 +45,10 @@ final class AtomicClient extends Part {
         int t = now();
         Cast c = casts.get(m.entity);
         switch (m.kind) {
-            case Atomic.FX_CHARGE -> casts.put(m.entity, new Cast((float) m.x, (float) m.y, (float) m.z, t));
+            case Atomic.FX_CHARGE -> {
+                casts.put(m.entity, new Cast((float) m.x, (float) m.y, (float) m.z, t));
+                AbilityClient.rumble(new Vec3(m.x, m.y, m.z), 0.3f, 70f, 40, 340);
+            }
             case Atomic.FX_ARM -> {
                 if (c == null) { c = new Cast((float) m.x, (float) m.y, (float) m.z, t); casts.put(m.entity, c); }
                 c.started = t - Atomic.CHARGE;
@@ -59,6 +62,8 @@ final class AtomicClient extends Part {
                 if (c == null) { c = new Cast((float) m.x, (float) m.y, (float) m.z, t - Atomic.WAIT); casts.put(m.entity, c); }
                 // line the clock up with the server's: the blast is at 414
                 c.released = t - (Atomic.DETONATION - Atomic.WAIT);
+                AbilityClient.punch(new Vec3(m.x, m.y, m.z), 2.6f, 1f, 260f, 0, 1f, 1f, 1f);
+                AbilityClient.rumble(new Vec3(m.x, m.y, m.z), 1.2f, 280f, 0, 380);
             }
             case Atomic.FX_CANCEL -> casts.remove(m.entity);
             default -> { }
@@ -200,6 +205,8 @@ final class AtomicClient extends Part {
             Draw.flare(add, m, x, y + 2f, z, 20f + 90f * (1f - fl), 1f, 1f, 1f, fl);
             Draw.glow(add, m, x, y + 2f, z, 40f + 160f * (1f - fl), 0.75f, 0.8f, 1f, 0.8f * fl);
         }
+        Draw.streaks(add, m, x, y + 2f, z, 48, 160f, Fx.clamp01(b / 40f), 3f, true, 7311L, 0.8f, 0.9f, 1f, 0.9f);
+        Draw.streaks(add, m, x, y + 2f, z, 24, 90f, Fx.clamp01(b / 26f), 2f, true, 1913L, 1f, 1f, 1f, 0.9f);
         if (r > 0.2f && h > 0.5f) {
             float bottom = y - Atomic.BEAM_DEPTH, top = y + h;
             // the column: a wall of light, an inner shell and a white-hot heart

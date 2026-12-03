@@ -13,7 +13,12 @@ import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.MultiBufferSource;
 
+import net.minecraft.util.Mth;
+import net.minecraft.world.phys.Vec3;
+
+import java.util.ArrayList;
 import java.util.EnumMap;
+import java.util.List;
 import java.util.Map;
 
 /** The Alt bind for the abilities other than the Gate, and every ability's effects on this client. */
@@ -96,8 +101,60 @@ public final class AbilityClient {
         if (p != null) p.fx(m);
     }
 
+    // ------------------------------------------------------------------ camera: rumble and punch
+
+    /** Ground shaking (every tick for a while) or a single punch of shake and flash, felt less the further you are. */
+    private static final class Shock {
+        final double x, y, z;
+        final float shake, flash, range, r, g, b;
+        final int start, end;
+        final boolean once;
+
+        Shock(Vec3 at, float shake, float flash, float range, int start, int end, boolean once, float r, float g, float b) {
+            this.x = at.x; this.y = at.y; this.z = at.z; this.shake = shake; this.flash = flash; this.range = range;
+            this.start = start; this.end = end; this.once = once; this.r = r; this.g = g; this.b = b;
+        }
+    }
+
+    private static final List<Shock> SHOCKS = new ArrayList<>();
+
+    /** The ground trembles for dur ticks (after delay), power ~0.3 (a hum) to ~1.2 (the world ending). */
+    public static void rumble(Vec3 at, float power, float range, int delay, int dur) {
+        if (SHOCKS.size() < 64) SHOCKS.add(new Shock(at, power, 0f, range, tick + delay, tick + delay + dur, false, 1f, 1f, 1f));
+    }
+
+    /** One blow (after delay): shake up to ~2.5, a flash of that strength, both fading with distance. */
+    public static void punch(Vec3 at, float shake, float flash, float range, int delay, float r, float g, float b) {
+        if (SHOCKS.size() < 64) SHOCKS.add(new Shock(at, shake, flash, range, tick + delay, tick + delay + 1, true, r, g, b));
+    }
+
+    private static void shocks(Minecraft mc) {
+        if (SHOCKS.isEmpty()) return;
+        if (mc.player == null) { SHOCKS.clear(); return; }
+        Vec3 me = mc.player.position();
+        java.util.Iterator<Shock> it = SHOCKS.iterator();
+        while (it.hasNext()) {
+            Shock s = it.next();
+            if (tick >= s.end) { it.remove(); continue; }
+            if (tick < s.start) continue;
+            double dx = me.x - s.x, dy = me.y - s.y, dz = me.z - s.z;
+            float f = 1f - Mth.clamp((float) Math.sqrt(dx * dx + dy * dy + dz * dz) / s.range, 0f, 1f);
+            f *= f;
+            if (f < 0.01f) continue;
+            if (s.once) {
+                com.trueoneabove.client.ClientState.addShake(s.shake * f);
+                if (s.flash > 0f) com.trueoneabove.client.ClientState.flash(Math.min(1f, s.flash * f * 1.4f), s.r, s.g, s.b);
+            } else {
+                // the shake decays 12% a tick, so this holds it near power * 0.6
+                float fade = Math.min(1f, (s.end - tick) / 20f) * Math.min(1f, (tick - s.start + 1) / 10f);
+                com.trueoneabove.client.ClientState.addShake(s.shake * f * 0.075f * fade);
+            }
+        }
+    }
+
     public static void tick(Minecraft mc) {
         tick++;
+        shocks(mc);
         for (Part p : PARTS.values()) if (p.active()) p.tick(mc);
     }
 
@@ -118,6 +175,7 @@ public final class AbilityClient {
     }
 
     public static void clear() {
+        SHOCKS.clear();
         sent = null;
         waitUp = false;
         for (Part p : PARTS.values()) p.clear();

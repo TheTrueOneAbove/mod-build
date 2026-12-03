@@ -70,6 +70,10 @@ final class SilentGateClient extends Part {
         Cast c = casts.get(m.entity);
         switch (m.kind) {
             case SilentGate.FX_START -> {
+                Vec3 gc = new Vec3(m.x, m.y, m.z);
+                AbilityClient.rumble(gc, 0.4f, 260f, SilentGate.DESCENT_START, SilentGate.SHOCK - SilentGate.DESCENT_START);
+                AbilityClient.punch(gc, 1.4f, 0.6f, 320f, SilentGate.SHOCK, 1f, 0.95f, 0.8f);
+                AbilityClient.rumble(gc, 0.7f, 300f, SilentGate.SHOCK, 90);
                 if (m.f.length >= 1 && m.l.length >= 1) casts.put(m.entity, new Cast(new Vec3(m.x, m.y, m.z), m.f[0], m.l[0], t));
             }
             case SilentGate.FX_COMMAND -> { if (c != null) c.commandAt = t; }

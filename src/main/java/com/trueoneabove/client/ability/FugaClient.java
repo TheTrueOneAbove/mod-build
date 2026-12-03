@@ -96,6 +96,10 @@ final class FugaClient extends Part {
                 flights.remove(m.entity);
                 if (m.f.length >= 4) {
                     impacts.add(new Impact((float) m.x, (float) m.y, (float) m.z, m.f[0], m.f[1], m.f[2], m.f[3], t + Fuga.TRANSITION));
+                    Vec3 at = new Vec3(m.x, m.y, m.z);
+                    AbilityClient.punch(at, 0.9f, 0.5f, 140f, Fuga.TRANSITION, 1f, 0.8f, 0.5f);
+                    AbilityClient.punch(at, 2.0f, 1f, 220f, Fuga.TRANSITION + Fuga.ORB, 1f, 0.85f, 0.6f);
+                    AbilityClient.rumble(at, 1.0f, 240f, Fuga.TRANSITION + Fuga.ORB, 200);
                 }
             }
             default -> { }
@@ -210,6 +214,7 @@ final class FugaClient extends Part {
         // the column of fire
         float rc = Fuga.columnRadius(a), h = Fuga.COLUMN_HEIGHT * Fx.smooth((a - Fuga.ORB) / 14f);
         float burst = 1f - Fx.clamp01((a - Fuga.ORB) / 24f);
+        Draw.streaks(add, m, x, y + 4f, z, 44, i.r * 2.4f, Fx.clamp01((a - Fuga.ORB) / 40f), 3f, true, 6203L, 1f, 0.6f, 0.2f, 0.9f);
         if (burst > 0f) {
             Draw.flare(add, m, x, y + 6f, z, 20f + 60f * (1f - burst), 1f, 0.95f, 0.8f, burst);
             Draw.glow(add, m, x, y + 6f, z, 40f + 120f * (1f - burst), 1f, 0.55f, 0.15f, 0.8f * burst);
