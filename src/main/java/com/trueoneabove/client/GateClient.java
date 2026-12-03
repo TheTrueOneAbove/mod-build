@@ -192,6 +192,8 @@ public final class GateClient {
         float[] ringR = new float[0], ringW = new float[0], ringPh = new float[0], ringAx = new float[0];
         int[] ringN = new int[0];
         float ink;
+        /** The two flanking giant swords: pseudo-gates drawn by the same model, striking a little after the main one. */
+        G[] flank = new G[2];
         /** A curved wall of swords behind the caster (x, y, z each), and a ceiling of dark cloud (x, z, size). */
         float[] wall = new float[0], cloud = new float[0];
         float shake, flash;
@@ -323,18 +325,13 @@ public final class GateClient {
 
     /** A wall of swords hanging in the sky behind the caster, all pointing at the opponent, and a ceiling of cloud. */
     private static void buildWall(G g, Random r, double hx, double hy, double hz) {
-        int cols = q() == 2 ? 26 : q() == 1 ? 20 : 14, rows = q() == 2 ? 14 : q() == 1 ? 10 : 6;
-        g.wall = new float[cols * rows * 3];
-        int i = 0;
-        for (int row = 0; row < rows; row++) {
-            for (int col = 0; col < cols; col++) {
-                double ang = ((col + 0.5D) / cols - 0.5D) * Math.toRadians(140.0D) + (r.nextDouble() - 0.5D) * 0.03D;
-                double dx = -g.fx * Math.cos(ang) + (-g.fz) * Math.sin(ang), dz = -g.fz * Math.cos(ang) + g.fx * Math.sin(ang);
-                double rad = 40.0D + (r.nextDouble() - 0.5D) * 3.0D;
-                g.wall[i++] = (float) (hx + dx * rad);
-                g.wall[i++] = (float) (hy + 12.0D + row * (30.0D / rows) + r.nextDouble() * 1.5D);
-                g.wall[i++] = (float) (hz + dz * rad);
-            }
+        int n = q() == 2 ? 760 : q() == 1 ? 460 : 220;
+        double[][] cells = GateWall.grid(n);
+        g.wall = new float[n * 4];
+        for (int i = 0; i < n; i++) {
+            Vec3 w = GateWall.point(g.ox, g.oy + RISE, g.oz, g.fx, g.fz, cells[i][0], cells[i][1]);
+            g.wall[i * 4] = (float) w.x; g.wall[i * 4 + 1] = (float) w.y; g.wall[i * 4 + 2] = (float) w.z;
+            g.wall[i * 4 + 3] = (float) cells[i][2];
         }
         int nc = q() == 2 ? 70 : q() == 1 ? 44 : 26;
         g.cloud = new float[nc * 3];
@@ -427,7 +424,7 @@ public final class GateClient {
             G g = it.next();
             int age = now - g.start;
             // the last sword outlives the Gate: it stands in its crater, then burns away
-            boolean linger = g.finaleHit && age < SWORD_GONE + 6;
+            boolean linger = g.finaleHit && age < SWORD_GONE + Gate.FLANK_2 + 6;
             if (!linger && (age > DURATION + 50 || (g.end >= 0 && now - g.end > 50))) {
                 if (g == localGate) endLocal(g);
                 it.remove();
@@ -535,7 +532,7 @@ public final class GateClient {
             markFinale(g, tgt.x, grounded ? groundT : tgt.y - 1.0D, tgt.z, 0, 0);
         }
         if (age == SWIRL_FROM && g.wall.length > 0) {
-            for (int i = 0; i + 2 < g.wall.length && g.swirl.size() < capSwirl() + g.wall.length / 3; i += 3) {
+            for (int i = 0; i + 3 < g.wall.length && g.swirl.size() < capSwirl() + g.wall.length / 4; i += 4) {
                 g.swirl.add(new Swirl(g.wall[i], g.wall[i + 1], g.wall[i + 2], age, 26 + rnd.nextInt(14),
                         (rnd.nextBoolean() ? 1f : -1f) * (2.5f + rnd.nextFloat() * 3f), 4f + rnd.nextFloat() * 10f,
                         rnd.nextFloat() * GateGiant.L * 0.96f, 2.2f, rnd.nextInt(8)));
@@ -563,6 +560,26 @@ public final class GateClient {
         if (!g.finaleHit && age >= FINALE_HIT && g.finaleSet) {
             g.finaleHit = true;
             megaImpact(g, age, rnd);
+        }
+        // the two flanking swords: they fall a little after the first
+        if (g.finaleSet && age >= DROP_FROM - 10) {
+            for (int k = 0; k < 2; k++) {
+                int delay = k == 0 ? Gate.FLANK_1 : Gate.FLANK_2;
+                if (g.flank[k] == null) {
+                    double[] p = Gate.flankPoint(new Vec3(g.ox, g.oy, g.oz), new Vec3(g.ax, g.ay, g.az), k + 1);
+                    G f = new G(g.caster, g.casterId, g.start, g.seed, g.ox, g.oy, g.oz, g.fx, g.fz, false);
+                    f.ax = f.pax = p[0]; f.az = f.paz = p[1];
+                    f.ay = f.pay = groundAt(p[0], p[1], g.ay);
+                    f.craterR = g.craterR > 0 ? 10 : 0; f.craterD = g.craterR > 0 ? 5 : 0;
+                    f.finaleSet = true;
+                    g.flank[k] = f;
+                }
+                G f = g.flank[k];
+                if (!f.finaleHit && age >= FINALE_HIT + delay) {
+                    f.finaleHit = true;
+                    impactAt(g, f.ax, f.ay, f.az, f.craterR > 0 ? f.craterR : 8f, age, rnd, 0.6f);
+                }
+            }
         }
         // the sword burning away from the pommel down, into embers
         if (g.finaleHit && age >= DISSOLVE_FROM && age <= SWORD_GONE) {
@@ -651,10 +668,14 @@ public final class GateClient {
     }
 
     private static void megaImpact(G g, int age, RandomSource rnd) {
-        double x = g.ax, y = g.ay + 0.2D, z = g.az;
-        float cr = g.craterR > 0 ? g.craterR : 9f;
-        add(g, new Bit(FLASH, x, y + 3.0D, z, 0f, 0f, 0f, 60f, age, 18, 0f));
-        add(g, new Bit(RING, x, y + 3.0D, z, 0f, 0f, 0f, 40f, age, 20, 0f));
+        impactAt(g, g.ax, g.ay, g.az, g.craterR > 0 ? g.craterR : 9f, age, rnd, 1f);
+    }
+
+    /** A strike of one of the giant swords at (px, py, pz); sc scales the flash (the flanking swords are smaller). */
+    private static void impactAt(G g, double px, double py, double pz, float cr, int age, RandomSource rnd, float sc) {
+        double x = px, y = py + 0.2D, z = pz;
+        add(g, new Bit(FLASH, x, y + 3.0D, z, 0f, 0f, 0f, 60f * sc, age, 18, 0f));
+        add(g, new Bit(RING, x, y + 3.0D, z, 0f, 0f, 0f, 40f * sc, age, 20, 0f));
         add(g, new Bit(GROUND_RING, x, y, z, 0f, 0f, 0f, cr * 3.6f, age, 34, 0f));
         add(g, new Bit(GROUND_RING, x, y + 0.1D, z, 0f, 0f, 0f, cr * 2.0f, age, 24, 0f));
         add(g, new Bit(GROUND_RING, x, y + 0.2D, z, 0f, 0f, 0f, cr * 1.1f, age, 16, 0f));
@@ -684,7 +705,7 @@ public final class GateClient {
         play(SoundEvents.GENERIC_EXPLODE, x, y, z, 3.0f, 0.6f);
         play(SoundEvents.LIGHTNING_BOLT_THUNDER, x, y, z, 2.5f, 0.8f);
         play(SoundEvents.WARDEN_SONIC_BOOM, x, y, z, 2.0f, 0.6f);
-        if (g.local) { g.flash = 1.0f; g.shake = 2.8f; g.ink = 1f; }
+        if (g.local) { g.flash = Math.max(g.flash, sc); g.shake = Math.max(g.shake, 2.8f * sc); if (sc >= 1f) g.ink = 1f; }
     }
 
     // ---------------------------------------------------------------- the caster: rise, hover, face the opponent
@@ -963,6 +984,12 @@ public final class GateClient {
 
         // 7b. the giant sword (it has its own life: it outlasts the Gate)
         GateGiant.draw(g, age, pt, c, m, solid, add);
+        for (int k = 0; k < 2; k++) {
+            G f = g.flank[k];
+            if (f == null) continue;
+            float tf = age - (k == 0 ? Gate.FLANK_1 : Gate.FLANK_2);
+            if (tf >= DROP_FROM - 6) GateGiant.draw(f, tf, pt, c, m, solid, add);
+        }
 
         // 8. light, sparks and dust
         for (Bit b : g.bits) {
@@ -1019,15 +1046,16 @@ public final class GateClient {
             }
         }
         if (g.wall.length == 0 || age < 88f || age >= SWIRL_FROM) return;
-        int n = g.wall.length / 3;
+        int n = g.wall.length / 4;
         for (int i = 0; i < n; i++) {
-            float k = Fx.smooth((age - (88f + i * 0.16f)) / 10f);
+            // the middle appears first and it spreads outward
+            float k = Fx.smooth((age - (88f + g.wall[i * 4 + 3] * 90f)) / 10f);
             if (k < 0.02f) continue;
-            float cx = (float) (g.wall[i * 3] - c.x), cy = (float) (g.wall[i * 3 + 1] + Mth.sin(age * 0.05f + i) * 0.25f - c.y), cz = (float) (g.wall[i * 3 + 2] - c.z);
+            float cx = (float) (g.wall[i * 4] - c.x), cy = (float) (g.wall[i * 4 + 1] + Mth.sin(age * 0.05f + i) * 0.25f - c.y), cz = (float) (g.wall[i * 4 + 2] - c.z);
             if (cx * lx + cy * ly + cz * lz < -4f) continue;
-            double dx = tgt.x - g.wall[i * 3], dy = tgt.y - g.wall[i * 3 + 1], dz = tgt.z - g.wall[i * 3 + 2];
+            double dx = tgt.x - g.wall[i * 4], dy = tgt.y - g.wall[i * 4 + 1], dz = tgt.z - g.wall[i * 4 + 2];
             double dl = Math.sqrt(dx * dx + dy * dy + dz * dz) + 1.0E-6D;
-            weapon(blade, add, m, nm, cx, cy, cz, (float) (dx / dl), (float) (dy / dl), (float) (dz / dl), 5.2f * k, (i * 5) & 7, 0.4f * k, 0f);
+            weapon(blade, add, m, nm, cx, cy, cz, (float) (dx / dl), (float) (dy / dl), (float) (dz / dl), 6.4f * k, (i * 5) & 7, 0.4f * k, 0f);
         }
     }
 

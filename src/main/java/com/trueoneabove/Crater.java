@@ -71,9 +71,9 @@ public final class Crater {
         final int[] ejectState = new int[48];
         int ejectN;
 
-        Job(ServerLevel level, int cx, int cy, int cz, long seed) {
+        Job(ServerLevel level, int cx, int cy, int cz, long seed, int r) {
             this.level = level; this.cx = cx; this.cy = cy; this.cz = cz;
-            this.r = RADIUS; this.depth = DEPTH;
+            this.r = r; this.depth = Math.max(3, Math.round(DEPTH * (float) r / RADIUS));
             this.rnd = RandomSource.create(seed);
         }
     }
@@ -81,8 +81,11 @@ public final class Crater {
     private static final List<Job> JOBS = new ArrayList<>();
 
     /** A crater centred on (x, z) whose rim is level with y (the top of the ground there). */
-    public static void start(ServerLevel level, int x, int y, int z, long seed) {
-        Job j = new Job(level, x, y, z, seed);
+    public static void start(ServerLevel level, int x, int y, int z, long seed) { start(level, x, y, z, seed, RADIUS); }
+
+    /** A smaller crater (the two flanking swords). */
+    public static void start(ServerLevel level, int x, int y, int z, long seed, int radius) {
+        Job j = new Job(level, x, y, z, seed, Math.min(radius, RADIUS));
         int chunks = ((RADIUS + RIM + 16) >> 4) + 1;
         ChunkPos c = new ChunkPos(x >> 4, z >> 4);
         level.getChunkSource().addRegionTicket(TICKET, c, chunks, c);
@@ -125,6 +128,7 @@ public final class Crater {
             // the ticket is still loading this chunk: carry on next tick
             if (!level.hasChunk(x >> 4, z >> 4)) return budget;
             double d = Math.sqrt(dx * dx + dz * dz);
+            if (d > j.r + RIM) { j.next++; continue; }
             budget -= d <= j.r ? bowl(j, x, z, d / j.r) : rim(j, x, z, (d - j.r) / RIM);
             j.next++;
         }

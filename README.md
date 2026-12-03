@@ -112,3 +112,5 @@ On Android the built-in server gets smaller budgets (it shares the phone's CPU w
 Client visuals can't be tested by CI (dedicated server only), so expect to tune them after a look in game.
 
 Also from the God Wand Sword Rain idea list (re-made, nothing copied): a ceiling of dark cloud over the fight, a curved wall of swords hanging behind the caster that joins the swirl into the giant sword, and falling speed lines as the sword drops.
+
+The sky wall is now the hex lattice from God Wand's Sword Rain (760 / 460 / 220 swords), and two **flanking giant swords** fall 46 blocks to each side of the main one, 1.25 and 2.5 seconds after it, each with its own smaller crater and 100 damage within 12 blocks. See THIRD_PARTY_NOTICES.md.

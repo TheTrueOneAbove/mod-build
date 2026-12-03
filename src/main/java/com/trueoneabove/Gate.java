@@ -70,11 +70,20 @@ public final class Gate {
         /** Where the last sword strikes (the ground under the opponent), and whether it leaves a crater there. */
         Vec3 finale;
         boolean crater;
+        Vec3 origin;
 
         Active(UUID caster, ServerLevel level, long seed) {
             this.caster = caster; this.level = level; this.seed = seed;
         }
     }
+
+    /** A flanking sword's strike, a little after the main one. */
+    private record Flank(ServerLevel level, UUID caster, double x, double z, long due, long seed) {}
+
+    private static final java.util.List<Flank> FLANKS = new java.util.ArrayList<>();
+    /** Ticks after the main strike, and how far to each side of it, the two flanking swords land. */
+    public static final int FLANK_1 = 25, FLANK_2 = 50;
+    public static final double FLANK_SIDE = 46.0D;
 
     private static final Map<UUID, Active> ACTIVE = new HashMap<>();
     private static final Map<UUID, Long> COOLDOWN = new HashMap<>();
@@ -106,6 +115,7 @@ public final class Gate {
         sp.getAbilities().mayfly = true;
         sp.getAbilities().flying = true;
         sp.onUpdateAbilities();
+        a.origin = sp.position();
         a.target = pick(sp, null, true);
         a.aim = aimOf(a, sp);
         ACTIVE.put(sp.getUUID(), a);
@@ -251,11 +261,58 @@ public final class Gate {
         sound(a.level, c, SoundEvents.LIGHTNING_BOLT_THUNDER, 4.0F, 0.8F);
         sound(a.level, c, SoundEvents.WARDEN_SONIC_BOOM, 3.0F, 0.7F);
         if (a.crater && a.finale != null) Crater.start(a.level, Mth.floor(c.x), Mth.floor(c.y), Mth.floor(c.z), a.seed);
+        if (a.finale != null && a.origin != null) {
+            long now = a.level.getServer().getTickCount();
+            for (int k = 1; k <= 2; k++) {
+                double[] p = flankPoint(a.origin, a.finale, k);
+                FLANKS.add(new Flank(a.level, a.caster, p[0], p[1], now + (k == 1 ? FLANK_1 : FLANK_2), a.seed + k));
+            }
+        }
+    }
+
+    /** Where flanking sword k (1: left, 2: right) lands: beside the main strike, across the line from the caster to it. */
+    public static double[] flankPoint(Vec3 origin, Vec3 strike, int k) {
+        double dx = strike.x - origin.x, dz = strike.z - origin.z, d = Math.hypot(dx, dz);
+        if (d < 1.0E-6D) { dx = 0.0D; dz = 1.0D; d = 1.0D; }
+        double side = k == 1 ? -FLANK_SIDE : FLANK_SIDE;
+        return new double[]{strike.x - dz / d * side, strike.z + dx / d * side};
+    }
+
+    private static void flanks(MinecraftServer server) {
+        long now = server.getTickCount();
+        for (Iterator<Flank> it = FLANKS.iterator(); it.hasNext(); ) {
+            Flank f = it.next();
+            if (f.due() > now) continue;
+            it.remove();
+            int x = Mth.floor(f.x()), z = Mth.floor(f.z());
+            if (!f.level().hasChunk(x >> 4, z >> 4)) continue;
+            int y = f.level().getHeight(Heightmap.Types.OCEAN_FLOOR, x, z);
+            Vec3 c = new Vec3(f.x(), y, f.z());
+            ServerPlayer sp = server.getPlayerList().getPlayer(f.caster());
+            if (sp != null && sp.serverLevel() == f.level()) {
+                for (LivingEntity e : f.level().getEntitiesOfClass(LivingEntity.class, new AABB(c, c).inflate(12.0D, 18.0D, 12.0D), e -> valid(e, sp))) {
+                    strike(e, sp, 100.0F);
+                    Vec3 away = e.position().subtract(c);
+                    if (away.lengthSqr() > 1.0E-4D) {
+                        Vec3 push = away.normalize().scale(1.2D);
+                        e.setDeltaMovement(push.x, 0.5D, push.z);
+                        e.hurtMarked = true;
+                    }
+                }
+            }
+            f.level().playSound(null, c.x, c.y, c.z, SoundEvents.GENERIC_EXPLODE, SoundSource.PLAYERS, 3.0F, 0.7F);
+            f.level().playSound(null, c.x, c.y, c.z, SoundEvents.LIGHTNING_BOLT_THUNDER, SoundSource.PLAYERS, 3.0F, 0.9F);
+            if (TOAServerConfig.GATE_CRATER.get()
+                    && f.level().getFluidState(new BlockPos(x, y, z)).isEmpty() && f.level().getFluidState(new BlockPos(x, y - 1, z)).isEmpty()) {
+                Crater.start(f.level(), x, y, z, f.seed(), 10);
+            }
+        }
     }
 
     // ------------------------------------------------------------------ every tick
 
     public static void tick(MinecraftServer server) {
+        if (!FLANKS.isEmpty()) flanks(server);
         if (ACTIVE.isEmpty()) return;
         Iterator<Active> it = ACTIVE.values().iterator();
         while (it.hasNext()) {
@@ -308,6 +365,7 @@ public final class Gate {
     public static void forget(UUID id) { COOLDOWN.remove(id); }
 
     public static void reset() {
+        FLANKS.clear();
         ACTIVE.clear();
         COOLDOWN.clear();
     }
