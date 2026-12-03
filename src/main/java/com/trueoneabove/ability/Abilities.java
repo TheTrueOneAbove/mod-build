@@ -42,6 +42,7 @@ public final class Abilities {
         register(Ability.SPATIAL_PATH, new SpatialPath());
         register(Ability.STONE_CANNON, new StoneCannon());
         register(Ability.SINGULARITY, new Singularity());
+        register(Ability.EARTH_DRILL, new EarthDrill());
     }
 
     static void register(Ability a, Power p) { POWERS.put(a, p); }
