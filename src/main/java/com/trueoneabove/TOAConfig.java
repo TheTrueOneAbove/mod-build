@@ -23,6 +23,8 @@ public final class TOAConfig {
     public static final ForgeConfigSpec.BooleanValue NO_PAUSE_SAVE_ON_TRAVEL;
     public static final ForgeConfigSpec.BooleanValue GATE_CAMERA;
     public static final ForgeConfigSpec.BooleanValue GATE_FILM;
+    public static final ForgeConfigSpec.BooleanValue GATE_MUSIC, GATE_MUSIC_OTHERS;
+    public static final ForgeConfigSpec.DoubleValue GATE_MUSIC_VOLUME;
 
     /** Phones and other ARM devices default to Medium effects. */
     private static boolean isMobile() {
@@ -75,6 +77,13 @@ public final class TOAConfig {
         GATE_FILM = b.comment("Film look while your Gate is open: bloom, golden lens streaks, colour grade, vignette, grain.",
                         "Heavy on the graphics card; turn off if it stutters.")
                 .define("filmGrade", true);
+        GATE_MUSIC = b.comment("Play the Gate's music (the sound event trueoneabove:gate_music, from a resource pack) from the cast",
+                        "until the last sword has burned away. Plays nothing if no pack supplies it.")
+                .define("music", true);
+        GATE_MUSIC_OTHERS = b.comment("Also play it when someone else's Gate opens near you (not only your own).")
+                .define("musicForOthersGates", true);
+        GATE_MUSIC_VOLUME = b.comment("Its volume (also scaled by the Jukebox/Note Blocks slider).")
+                .defineInRange("musicVolume", 0.85D, 0.0D, 1.0D);
         b.pop();
         NO_PAUSE_SAVE_ON_TRAVEL = b.comment("Singleplayer: don't pause (and save all ~50 dimensions) every time you change dimension.",
                         "Vanilla 1.20.1 does that for the split second the loading screen shows; autosave still runs as normal.")
