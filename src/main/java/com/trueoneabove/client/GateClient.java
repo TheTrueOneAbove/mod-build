@@ -79,7 +79,10 @@ public final class GateClient {
     static final int CLOSE_FROM = 582;
     /** The last sword: the swords gather and swirl into it, it is forged, drops, stands in its crater, then burns away. */
     static final int SWIRL_FROM = 484, FORGE_FROM = 494, FORGE_TO = 536, DROP_FROM = 542;
-    static final int DISSOLVE_FROM = 662, SWORD_GONE = 700;
+    /** The last sword stands in its crater for a minute after it strikes, then burns away slowly (8 seconds). */
+    static final int LINGER = 1200, DISSOLVE_FROM = Gate.FINALE_HIT + LINGER, SWORD_GONE = DISSOLVE_FROM + 160;
+    /** The blades in the ground: they stay as long, then sink and fade over 4 seconds. */
+    static final int STUCK_FADE = 80;
     /** Ticks before a gate that has fired shows its next blade. */
     static final int RELOAD = 8;
     static final double RISE = 22.0D;
@@ -136,12 +139,14 @@ public final class GateClient {
     static final class Stuck {
         final double x, y, z;
         final float dx, dy, dz, size;
-        final int variant, life;
+        final int variant;
         int born;
+        /** When (wall time) it starts to fade. */
+        int fadeAt;
 
-        Stuck(double x, double y, double z, float dx, float dy, float dz, float size, int variant, int born, int life) {
+        Stuck(double x, double y, double z, float dx, float dy, float dz, float size, int variant, int born, int fadeAt) {
             this.x = x; this.y = y; this.z = z; this.dx = dx; this.dy = dy; this.dz = dz; this.size = size;
-            this.variant = variant; this.born = born; this.life = life;
+            this.variant = variant; this.born = born; this.fadeAt = fadeAt;
         }
     }
 
@@ -251,7 +256,7 @@ public final class GateClient {
 
     private static int capFlying() { return q() == 2 ? 2600 : q() == 1 ? 1400 : 600; }
     private static int capSwirl() { return q() == 2 ? 1400 : q() == 1 ? 700 : 300; }
-    private static int capStuck() { return q() == 2 ? 520 : q() == 1 ? 260 : 120; }
+    private static int capStuck() { return q() == 2 ? 1400 : q() == 1 ? 700 : 260; }
     private static int capBits() { return q() == 2 ? 3200 : q() == 1 ? 1600 : 600; }
     private static int portalCount() { return q() == 2 ? 700 : q() == 1 ? 460 : 240; }
 
@@ -600,11 +605,30 @@ public final class GateClient {
         }
         if (keep < fl.size()) fl.subList(keep, fl.size()).clear();
 
-        // blades in the ground glow, then fade into motes of light
-        while (!g.stuck.isEmpty()) {
-            Stuck s = g.stuck.peekFirst();
-            if (g.stuck.size() <= capStuck() && age + g.held - s.born <= s.life) break;
-            g.stuck.pollFirst();
+        // blades in the ground stay a minute past the last sword's strike, then slowly sink and fade into motes of
+        // light; past the budget, the oldest start fading early (never just vanish)
+        int wallNow = age + g.held;
+        if (g.stuck.size() > capStuck()) {
+            int over = g.stuck.size() - capStuck();
+            for (Stuck s : g.stuck) {
+                if (over <= 0) break;
+                if (s.fadeAt > wallNow) { s.fadeAt = wallNow; over--; }
+            }
+        }
+        Iterator<Stuck> si = g.stuck.iterator();
+        while (si.hasNext()) {
+            Stuck s = si.next();
+            int into = wallNow - s.fadeAt;
+            if (into < 0) continue;
+            // motes drift up off it as it goes
+            if (into < STUCK_FADE && (into % 10) == (s.born & 7)) {
+                float f = rnd.nextFloat() * 2.4f * s.size;
+                add(g, new Bit(EMBER, s.x - s.dx * f, s.y - s.dy * f, s.z - s.dz * f,
+                        (rnd.nextFloat() - 0.5f) * 0.02f, 0.025f + rnd.nextFloat() * 0.03f, (rnd.nextFloat() - 0.5f) * 0.02f,
+                        0.3f, age, 30 + rnd.nextInt(20), 0f));
+            }
+            if (into < STUCK_FADE) continue;
+            si.remove();
             for (int i = 0; i < 3; i++) {
                 float f = rnd.nextFloat() * 2.4f * s.size;
                 add(g, new Bit(EMBER, s.x - s.dx * f, s.y - s.dy * f, s.z - s.dz * f,
@@ -794,7 +818,8 @@ public final class GateClient {
         }
         if (s.ground) {
             float l = 2.6f * s.size;
-            g.stuck.addLast(new Stuck(ex, ey, ez, s.dx, s.dy, s.dz, s.size, s.variant, age + g.held, 70 + rnd.nextInt(50)));
+            g.stuck.addLast(new Stuck(ex, ey, ez, s.dx, s.dy, s.dz, s.size, s.variant, age + g.held,
+                    FINALE_HIT + LINGER + g.held + rnd.nextInt(120)));
             if (l > 0f && heard) play(SoundEvents.TRIDENT_HIT_GROUND, ex, ey, ez, 0.8f, 0.7f + rnd.nextFloat() * 0.6f);
         } else if (heard) {
             play(SoundEvents.TRIDENT_HIT, ex, ey, ez, 0.8f, 0.7f + rnd.nextFloat() * 0.6f);
@@ -1264,16 +1289,16 @@ public final class GateClient {
 
         // 5. the ground, bristling with blades
         for (Stuck s : g.stuck) {
-            float since = wallAge - s.born;
-            float f = 1f - Fx.smooth((since - (s.life - 14f)) / 14f);
-            if (f < 0.05f) continue;
-            float len = 2.6f * s.size * (0.55f + 0.45f * f);
-            float tipOff = len * 0.32f;
+            // fading: it sinks slowly into the ground as it dims and narrows
+            float f = 1f - Fx.smoother((wallAge - s.fadeAt) / STUCK_FADE);
+            if (f < 0.02f) continue;
+            float full = 2.6f * s.size, len = full * (0.7f + 0.3f * f);
+            float tipOff = full * 0.32f + full * 0.5f * (1f - f);
             float cx = (float) (s.x + s.dx * (tipOff - len * 0.5f) - c.x), cy = (float) (s.y + s.dy * (tipOff - len * 0.5f) - c.y),
                     cz = (float) (s.z + s.dz * (tipOff - len * 0.5f) - c.z);
             if (cx * lx + cy * ly + cz * lz < -len) continue;
             float pulse = 0.18f + 0.1f * Mth.sin(wallAge * 0.2f + s.born);
-            weapon(blade, add, m, nm, cx, cy, cz, s.dx, s.dy, s.dz, len, s.variant, pulse * f * alive, 0f);
+            weapon(blade, add, m, nm, cx, cy, cz, s.dx, s.dy, s.dz, len, s.variant, pulse * f, 0f);
         }
 
         // 5b. the ceiling of cloud and the wall of swords
