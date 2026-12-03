@@ -96,6 +96,9 @@ public final class Crater {
         int[] rx, rz, rd, rl;
         final RandomSource rnd;
         int next, stage, carved, lined, scorched, age;
+        /** The region ticket holding its chunks loaded (centre chunk, radius in chunks). */
+        ChunkPos ticketAt;
+        int ticketR;
         final long[] ejectPos = new long[48];
         final int[] ejectState = new int[48];
         int ejectN;
@@ -113,11 +116,27 @@ public final class Crater {
 
     private static final List<Job> JOBS = new ArrayList<>();
 
-    private static void ticket(ServerLevel level, int x, int z, int reach) {
+    private static void ticket(Job j, int x, int z, int reach) {
         int chunks = Math.min(12, ((reach + 16) >> 4) + 1);
         ChunkPos c = new ChunkPos(x >> 4, z >> 4);
-        level.getChunkSource().addRegionTicket(TICKET, c, chunks, c);
+        j.level.getChunkSource().addRegionTicket(TICKET, c, chunks, c);
+        j.ticketAt = c;
+        j.ticketR = chunks;
         com.trueoneabove.compat.DistantHorizonsCompat.busy(120);
+    }
+
+    /**
+     * A finished job lets its chunks go at once (instead of when the ticket times out), unless another job still
+     * holds the same ticket: chunks out of everyone's view then unload and save, and Distant Horizons rebuilds their
+     * distant terrain from the save, crater and all.
+     */
+    private static void release(Job j) {
+        if (j.ticketAt == null) return;
+        for (Job o : JOBS) {
+            if (o != j && o.level == j.level && j.ticketAt.equals(o.ticketAt) && o.ticketR == j.ticketR) return;
+        }
+        j.level.getChunkSource().removeRegionTicket(TICKET, j.ticketAt, j.ticketR, j.ticketAt);
+        j.ticketAt = null;
     }
 
     /** The small crater, centred on (x, z), its rim level with y (the top of the ground there). */
@@ -126,7 +145,7 @@ public final class Crater {
     /** A crater of the given radius (up to {@link #BIG}). */
     public static void start(ServerLevel level, int x, int y, int z, long seed, int radius) {
         Job j = new Job(level, x, y, z, seed, Mth.clamp(radius, 3, BIG), false);
-        ticket(level, x, z, Math.max(j.scorch, j.r + j.rim));
+        ticket(j, x, z, Math.max(j.scorch, j.r + j.rim));
         JOBS.add(j);
     }
 
@@ -165,7 +184,7 @@ public final class Crater {
         int n = cells.size(), i = 0;
         j.rx = new int[n]; j.rz = new int[n]; j.rd = new int[n]; j.rl = new int[n];
         for (int[] c : cells.values()) { j.rx[i] = c[0]; j.rz[i] = c[1]; j.rd[i] = c[2]; j.rl[i] = c[3]; i++; }
-        ticket(level, x, z, half + 16);
+        ticket(j, x, z, half + 16);
         JOBS.add(j);
     }
 
@@ -182,6 +201,7 @@ public final class Crater {
             flushEject(j);
             if (j.stage >= 2 || j.age > MAX_AGE) {
                 it.remove();
+                release(j);
                 if (j == smokeJob) checkSmoke(j);
                 if (j == riftSmokeJob) checkRiftSmoke(j);
             }
