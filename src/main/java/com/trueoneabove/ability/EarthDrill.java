@@ -48,7 +48,6 @@ public final class EarthDrill extends Power {
     private static final int[] PIT_R = {8, 13, 18, 23};
     private static final int[] PIT_D = {19, 28, 41, 54};
     private static final float[] MULT = {1.2F, 1.8F, 2.8F, 3.8F};
-    private static final int CARVE_PER_TICK = Platform.ANDROID ? 1500 : 4000;
     private static final Vector3f RED = new Vector3f(1.0F, 0.05F, 0.12F);
 
     /** How high above the target the boulder gathers. */
@@ -71,9 +70,6 @@ public final class EarthDrill extends Power {
         final BlockPos target;
         final Vec3 core;
         int age;
-        /** The pit's columns, nearest the middle first: x, z, top y, depth. */
-        int[] cols;
-        int col, colY = Integer.MIN_VALUE;
 
         Task(ServerLevel level, UUID owner, int lvl, BlockPos target, Vec3 core) {
             this.level = level; this.owner = owner; this.lvl = lvl; this.target = target; this.core = core;
@@ -222,8 +218,7 @@ public final class EarthDrill extends Power {
             return false;
         }
         if (t.age == IMPACT) impact(t, owner, c, mult);
-        if (t.cols != null && t.col < t.cols.length / 4) carve(t);
-        return t.age >= END && (t.cols == null || t.col >= t.cols.length / 4);
+        return t.age >= END;
     }
 
     private void impact(Task t, ServerPlayer owner, Vec3 c, float mult) {
@@ -245,50 +240,14 @@ public final class EarthDrill extends Power {
                 if (Spell.hurt(e, owner, dmg)) Spell.knock(e, c, Math.min(4.0D, 0.6D * mult), 0.85D);
             }
         }
-        // the pit's columns, nearest the middle first
-        List<int[]> cols = new ArrayList<>();
-        for (int dx = -pr; dx <= pr; dx++) {
-            for (int dz = -pr; dz <= pr; dz++) {
-                int depth = pitDepth(dx, dz, pr, pd);
-                if (depth <= 0) continue;
-                int x = t.target.getX() + dx, z = t.target.getZ() + dz;
-                int top = lvl.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z) - 1;
-                top = Math.min(top, t.target.getY() + 8);
-                cols.add(new int[]{x, z, top, Math.max(1, top - t.target.getY() + depth), dx * dx + dz * dz});
-            }
-        }
-        cols.sort((a, b) -> Integer.compare(a[4], b[4]));
-        t.cols = new int[cols.size() * 4];
-        for (int i = 0; i < cols.size(); i++) System.arraycopy(cols.get(i), 0, t.cols, i * 4, 4);
+        // the pit: hollowed out over the next few ticks, its floor seared
+        Carve.pit(lvl, t.target.getX(), t.target.getY(), t.target.getZ(), pr, 8, (dx, dz) -> pitDepth(dx, dz, pr, pd), SEARED);
     }
 
-    /** Hollows out the pit a few thousand blocks a tick (quietly; the changes go out by section). */
-    private void carve(Task t) {
-        ServerLevel lvl = t.level;
-        BlockPos.MutableBlockPos mp = new BlockPos.MutableBlockPos();
-        int budget = CARVE_PER_TICK;
-        int bottomLimit = lvl.getMinBuildHeight() + 1;
-        while (budget > 0 && t.col < t.cols.length / 4) {
-            int x = t.cols[t.col * 4], z = t.cols[t.col * 4 + 1], top = t.cols[t.col * 4 + 2], depth = t.cols[t.col * 4 + 3];
-            int bottom = Math.max(bottomLimit, top - depth + 1);
-            if (t.colY == Integer.MIN_VALUE) t.colY = top;
-            if (!lvl.hasChunk(x >> 4, z >> 4)) { t.col++; t.colY = Integer.MIN_VALUE; continue; }
-            while (budget > 0 && t.colY >= bottom) {
-                mp.set(x, t.colY, z);
-                BlockState st = lvl.getBlockState(mp);
-                if (!st.isAir() && Spell.breakable(lvl, mp, st)) {
-                    // the bottom and walls are seared
-                    boolean floor = t.colY == bottom;
-                    Crater.setQuiet(lvl, mp, floor && lvl.random.nextInt(5) == 0 ? Blocks.MAGMA_BLOCK.defaultBlockState()
-                            : floor && lvl.random.nextInt(3) == 0 ? Blocks.BLACKSTONE.defaultBlockState() : Blocks.AIR.defaultBlockState());
-                    budget--;
-                }
-                t.colY--;
-                budget--;
-            }
-            if (t.colY < bottom) { t.col++; t.colY = Integer.MIN_VALUE; }
-        }
-    }
+    private static final Carve.Lining SEARED = (r, rr) -> {
+        float f = r.nextFloat();
+        return f < 0.2F ? Blocks.MAGMA_BLOCK.defaultBlockState() : f < 0.55F ? Blocks.BLACKSTONE.defaultBlockState() : null;
+    };
 
     @Override
     public void forget(UUID id) {

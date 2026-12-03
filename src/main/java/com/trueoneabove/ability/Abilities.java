@@ -43,6 +43,7 @@ public final class Abilities {
         register(Ability.STONE_CANNON, new StoneCannon());
         register(Ability.SINGULARITY, new Singularity());
         register(Ability.EARTH_DRILL, new EarthDrill());
+        register(Ability.SUPERNOVA, new Supernova());
     }
 
     static void register(Ability a, Power p) { POWERS.put(a, p); }
@@ -88,6 +89,7 @@ public final class Abilities {
             }
         }
         for (Power pw : POWERS.values()) pw.tick(server);
+        Carve.tick();
     }
 
     /** Ticks Alt has been down with this ability (0 = not held). */
@@ -122,6 +124,7 @@ public final class Abilities {
         HELD.clear();
         COOLDOWN.clear();
         for (Power pw : POWERS.values()) pw.reset();
+        Carve.reset();
     }
 
     // ------------------------------------------------------------------ helpers for the powers

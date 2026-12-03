@@ -13,7 +13,7 @@ public enum Ability {
     STONE_CANNON("Stone Cannon", "Hold Alt to charge a boulder, let go to fire it.", true),
     SINGULARITY("Singularity", "Hold Alt, let go: a violet star tears up the ground and holds it. Tap Alt to slam it shut.", true),
     EARTH_DRILL("Earth Drill", "Hold Alt (four stages), let go: the ground where you look climbs into the sky, twists into a red-hot drill and drives a pit straight down.", true),
-    SUPERNOVA("Supernova", "Hold Alt to aim, let go: a star falls and leaves a crater.", false),
+    SUPERNOVA("Supernova", "Hold Alt 7 seconds, let go: a black star over your target peels up the ground, drags everything in and detonates.", true),
     ATOMIC("I am Atomic", "Hold Alt to gather, let go: an atomic blast all around you.", false),
     FUGA("Fuga", "Hold Alt to draw the flame arrow, let go to loose it.", false),
     SILENT_GATE("Silent Gate", "Hold Alt: a gate opens in the sky. Tap Alt to command it.", false),

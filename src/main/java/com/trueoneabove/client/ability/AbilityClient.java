@@ -30,6 +30,7 @@ public final class AbilityClient {
         PARTS.put(Ability.STONE_CANNON, new StoneCannonClient());
         PARTS.put(Ability.SINGULARITY, new SingularityClient());
         PARTS.put(Ability.EARTH_DRILL, new EarthDrillClient());
+        PARTS.put(Ability.SUPERNOVA, new SupernovaClient());
     }
 
     public static Part part(Ability a) { return PARTS.get(a); }
