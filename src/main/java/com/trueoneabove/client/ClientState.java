@@ -167,18 +167,13 @@ public final class ClientState {
         public final UUID puncher;
         /** Lesser rift (Power of JayRSky): smaller, shorter-lived. */
         public final boolean lesser;
-        /** Giant black hole left by a universe cut. */
-        public final boolean giant;
         public final int life;
         public final float scale;
-        /** For the giant hole: the slash's forward and blade axes, so its disc lies in the cut. Null otherwise. */
-        public float[] cutAxes;
 
         Hole(double x, double y, double z, int start, UUID puncher, int size, float scale) {
             this.x = x; this.y = y; this.z = z; this.start = start; this.puncher = puncher;
             this.lesser = size == 1;
-            this.giant = size == 2;
-            this.life = lesser ? 60 : giant ? 120 : 100;
+            this.life = lesser ? 60 : 100;
             this.scale = scale > 0f ? scale : lesser ? 0.62f : 1f;
         }
     }

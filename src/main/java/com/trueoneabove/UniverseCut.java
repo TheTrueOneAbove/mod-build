@@ -164,7 +164,7 @@ public final class UniverseCut {
         if (CARVES.isEmpty()) return;
         Iterator<Carve> it = CARVES.iterator();
         BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos();
-        int budget = BUDGET;
+        int budget = Load.budget(BUDGET);
         while (it.hasNext() && budget > 0) {
             Carve c = it.next();
             // sweeps outward at up to 8 blocks a tick, one full row across the blade at a time

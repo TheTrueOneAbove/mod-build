@@ -30,7 +30,7 @@ Every push builds it in GitHub Actions. Download it from the **Releases** page, 
 
 ## Wonderland link
 - **More Wonderland mobs:** while you wear any Flarial / Atlas armor (or a Ward), every natural Wonderland (wonderland.jar) mob spawn within 64 blocks brings 9 more: ten times the spawns. Capped at 90 Wonderland mobs in the area.
-- **Every slash is giant** (twice the old reach and height) **and opens a giant black hole** partway along the cut. It sits in the middle of the cut, sized to fit it (its spinning disc lies in the slash's plane and spans the cut's height), pulls in everything within 64 blocks, tears the ground loose so blocks stream into it the whole time it's open, the slasher and TheTrueOneAbove included, spaghettifies it and sends it to Wonderland (or home if you're already there).
+- **Slashes are giant** (twice the old reach and height) but leave no black hole behind.
 - **Spaghettification:** the tide grabs you (a shudder), then you're drawn out into a thinning, twisting strand. Light peels off in spirals that wind tighter near the hole, with shards flaking off your body.
 - **Mini Atlas / Flarial Shards** turn up in dungeon, temple, treasure, stronghold, mansion, bastion, end city and other chests, and more often in Wonderland's chests. Use one for 1 minute of **Protection of JayRSky**: 80% less damage, no fall / fire / lava / drowning / freezing damage. No powers.
 
@@ -42,8 +42,13 @@ Every push builds it in GitHub Actions. Download it from the **Releases** page, 
 ## Optimizations (and wonderland.jar)
 - **Wonderland mobs far from players** (40+ blocks, configurable) only tick every 4th tick, like an entity activation range. Bosses, ridden, leashed, burning and just-hurt mobs always tick. `wonderlandOptimizations` / `wonderlandActiveRange` in `trueoneabove-common.toml`.
 - **Wonderland mobs past 96 blocks (48 on phones) aren't drawn.** `wonderlandRenderDistance` in `trueoneabove-client.toml` (0 = off).
-- Giant cuts carve at most 2500 blocks a tick, spread over more ticks instead of lag spikes; carving uses primitive sets; Wonderland mob checks are cached.
-- The reality break and the slash's black hole both pull from **64 blocks** away. Slashes are drawn super thick.
+- Giant cuts carve at most 700 blocks a tick (280 on phones), spread over more ticks instead of lag spikes; carving uses primitive sets; Wonderland mob checks are cached.
+- **Adaptive load** (`adaptiveLoad`, on by default): when the server's average tick gets close to 50 ms, the Wonderland spawn multiplier pauses, craters and cuts shrink their per-tick block budget to a third, and far-away Wonderland mobs are put to sleep from 40% closer. It lets go once the server has caught up.
+- **Black holes are cheap to draw:** one pre-rendered sprite sheet, a few quads a hole (it used to be hundreds of ring segments).
+- **Rifts send victims through a few a tick** and a hole holds at most 40 non-player mobs (24 on phones), so a big black hole no longer freezes the server generating chunks for everything it swallows.
+- **Gate craters reach clients as small section updates** (`craterSync = sections`) instead of re-sent chunks: no more `Missing Palette entry` errors from Sound Physics / Entity Culling threads, and far less to send.
+- `/trueoneabove perf` shows what each part of the mod costs per tick / frame; if the mod stays over budget a line goes to `latest.log`.
+- The reality break pulls from **64 blocks** away. Slashes are drawn super thick.
 
 ## Distant Horizons
 If Distant Horizons is installed, the mod tunes it through DH's own API (nothing is written to DH's config file, and every override is given back when it's no longer needed). All of it is under `[distantHorizons]` in `trueoneabove-client.toml`:
@@ -55,9 +60,8 @@ If Distant Horizons is installed, the mod tunes it through DH's own API (nothing
 Also (with or without DH): changing dimension in singleplayer no longer pauses the game for a split second, which in 1.20.1 saves all ~50 dimensions on every rift (`noSaveOnDimensionChange`), and the Alt menu no longer pauses (same full save).
 
 ## Quasars and mountain-size slashes
-- **Every black hole is a quasar:** the reality break, the lesser rifts and the slash's black hole all blast twin jets of light out of their poles, along the axis of their spinning disc. Each jet has a white-hot spine, a widening sheath, magnetic strands spiralling round it, knots of plasma racing outward and a glowing lobe at the end, and the whole thing outshines everything around it. Jets reach ~67 blocks on TheTrueOneAbove's rift and up to ~700 on the slash's.
+- **Black holes are ray-traced.** The reality break and the lesser rifts are drawn from a sprite sheet baked by tracing light round a real (Schwarzschild) black hole: a black shadow, a thin photon ring, and an accretion disc whose far side is bent over the top and under the bottom of the hole, the side swinging towards you brighter and whiter. It is rendered for six viewing angles and twelve disc turns and blended between them, so it changes as you walk round it. Thin blue-white jets still leave the poles.
 - **Mountain-size slashes:** cuts are ~128 blocks tall with full armor (192 for TheTrueOneAbove, up to 320 with Sunder). Three huge crescent blades sweep the cut's full height one after another, and the burst of cleave slashes scales up with it.
-- **Mountain-size slash hole:** sized so its disc spans the cut (event horizon up to ~58 blocks across). It opens far enough out that the one who swung starts outside it and gets dragged in; its pull reaches past 64 blocks when its own horizon is that big.
 
 ## Teto and YuyoUru
 - **YuyoUru**, a dimension dedicated to Teto: rolling hills of Teto stone under pink Teto grass, a pink sunset sky that never ends, cherry trees, Teto's twin drills (red and crimson spirals up to ~30 blocks tall) rising out of the ground, and baguettes lying around. The biome is Teto Territory.

@@ -64,6 +64,20 @@ public final class FxRenderTypes extends RenderType {
                     .setWriteMaskState(COLOR_WRITE)
                     .createCompositeState(false));
 
+    public static final net.minecraft.resources.ResourceLocation BLACKHOLE_TEX =
+            new net.minecraft.resources.ResourceLocation(com.trueoneabove.TrueOneAboveMod.MODID, "textures/fx/blackhole.png");
+
+    /** The ray-traced black hole sprites ({@link BlackHoleSprites}): textured and additive. */
+    public static final RenderType BLACKHOLE = create("trueoneabove_blackhole",
+            DefaultVertexFormat.POSITION_COLOR_TEX, VertexFormat.Mode.QUADS, 4096, false, false,
+            RenderType.CompositeState.builder()
+                    .setShaderState(POS_COL_TEX)
+                    .setTextureState(new TextureStateShard(BLACKHOLE_TEX, true, false))
+                    .setTransparencyState(LIGHTNING_TRANSPARENCY)
+                    .setCullState(NO_CULL)
+                    .setWriteMaskState(COLOR_WRITE)
+                    .createCompositeState(false));
+
     /** Dust and smoke: textured and translucent. */
     public static final RenderType GATE_SMOKE = create("trueoneabove_gate_smoke",
             DefaultVertexFormat.POSITION_COLOR_TEX, VertexFormat.Mode.QUADS, 131072, false, false,
