@@ -18,7 +18,7 @@ public enum Ability {
     FUGA("Fuga", "Hold Alt 10 seconds (rooted, untouchable) to draw the flame arrow, let go to loose it: a column of fire where it strikes.", true),
     SILENT_GATE("Silent Gate", "Tap Alt: circles fill the sky and a vast gate comes down and opens (24s, rooted). Tap Alt again: every circle fires on hostile mobs.", true),
     PURPLE("Purple", "Hold Alt: Blue (let go and it stays). Hold Alt again for Red, let go to fire it into Blue: Hollow Purple. Hold Red past full: a purple shot.", true),
-    BLOCK_DOMINION("Block Dominion", "Hold Alt: blocks around you lift and orbit. Tap Alt to fire them.", false);
+    BLOCK_DOMINION("Block Dominion", "Hold Alt: the ground round you tears loose, block by block, and circles you. Let go: they fire one after another where you look.", true);
 
     public final String title, help;
     /** Built in this version (the menu only offers these). */
