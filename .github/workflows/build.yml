@@ -31,6 +31,7 @@ jobs:
           grep -q "TOA_SMOKE_MONOLITH_OK" smoke.log || (tail -120 smoke.log; exit 1)
           grep -q "TOA_SMOKE_YUYOURU_OK" smoke.log || (grep -E "YUYOURU|yuyouru|teto" smoke.log | head -40; tail -120 smoke.log; exit 1)
           grep -q "TOA_SMOKE_CRATER_OK" smoke.log || (grep -E "CRATER|Crater|crater" smoke.log | head -40; tail -120 smoke.log; exit 1)
+          grep -q "TOA_SMOKE_RIFT_OK" smoke.log || (grep -E "RIFT|Rift|rift" smoke.log | head -40; tail -120 smoke.log; exit 1)
           if grep -E "Couldn.t (load|parse).*trueoneabove|trueoneabove.*(Unknown|Failed to parse|Parsing error)" smoke.log; then exit 1; fi
       - name: Publish jar as a release
         env:
