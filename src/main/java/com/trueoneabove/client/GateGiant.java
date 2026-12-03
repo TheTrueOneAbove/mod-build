@@ -73,6 +73,11 @@ final class GateGiant {
     }
 
     static void draw(GateClient.G g, float t, float pt, Vec3 cam, Matrix4f m, VertexConsumer solid, VertexConsumer add) {
+        draw(g, t, pt, cam, m, solid, add, true);
+    }
+
+    /** {@code main}: the Gate's own sword (a phone gives only it the fine mesh; the flanking two get the lighter one). */
+    static void draw(GateClient.G g, float t, float pt, Vec3 cam, Matrix4f m, VertexConsumer solid, VertexConsumer add, boolean main) {
         if (!g.finaleSet || t < GateClient.SWIRL_FROM) return;
         double ax = Mth.lerp(pt, g.pax, g.ax), ay = Mth.lerp(pt, g.pay, g.ay), az = Mth.lerp(pt, g.paz, g.az);
         double tip = tipY(g, t);
@@ -86,7 +91,7 @@ final class GateGiant {
         // 1. the body, up to `top` (the last row still forming, or burning, glows molten)
         if (top > 0.01f) {
             // up close its own fine, smoothly shaded mesh; far off (a phone sooner) the lighter one
-            float far = (Device.phone() ? 2.2f : 4f) * L;
+            float far = (Device.phone() ? (main ? 2.2f : 0f) : 4f) * L;
             if (tx * tx + (ty + L * 0.5f) * (ty + L * 0.5f) + tz * tz < far * far) {
                 GateModel.drawGiant(solid, m, tx, ty, tz, 0f, 1f, 0f, wx, 0f, wz, kx, 0f, kz, L, Math.min(1f, top / L));
             } else {

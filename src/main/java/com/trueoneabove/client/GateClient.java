@@ -1317,7 +1317,7 @@ public final class GateClient {
             G f = g.flank[k];
             if (f == null) continue;
             float tf = age - (k == 0 ? Gate.FLANK_1 : Gate.FLANK_2);
-            if (tf >= DROP_FROM - 6) GateGiant.draw(f, tf, pt, c, m, solid, add);
+            if (tf >= DROP_FROM - 6) GateGiant.draw(f, tf, pt, c, m, solid, add, false);
         }
 
         // 8. light, sparks and dust

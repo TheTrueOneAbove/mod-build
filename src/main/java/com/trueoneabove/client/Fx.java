@@ -616,7 +616,8 @@ public final class Fx {
     private static void helix(VertexConsumer add, Matrix4f m, float R, float jr0, float jl, int sd,
                               float byx, float byy, float byz, float bxx, float bxy, float bxz,
                               float bzx, float bzy, float bzz, float age, float fade, int steps) {
-        float turns = Math.max(2f, jl / (R * 5f));
+        // at least eight points a turn, or it reads as a zig-zag
+        float turns = Math.min(Math.max(2f, jl / (R * 5f)), steps / 8f);
         for (int strand = 0; strand < 2; strand++) {
             float px = 0f, py = 0f, pz = 0f, pa = 0f;
             for (int i = 0; i <= steps; i++) {
