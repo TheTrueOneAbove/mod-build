@@ -22,7 +22,9 @@ public final class Perf {
     // client sections
     public static final int C_TICK = CLIENT_TICK.slot("client tick (all)"), C_GATE = CLIENT_TICK.slot("gate simulation"),
             C_SIM = CLIENT_TICK.slot("gate: simulate()"), C_CTRL = CLIENT_TICK.slot("gate: camera / caster");
-    public static final int F_EFFECTS = CLIENT_FRAME.slot("world effects"), F_FILM = CLIENT_FRAME.slot("gate film grade");
+    public static final int F_EFFECTS = CLIENT_FRAME.slot("world effects"), F_FILM = CLIENT_FRAME.slot("gate film grade"),
+            F_GATE = CLIENT_FRAME.slot("gate: build"), F_FLUSH = CLIENT_FRAME.slot("effects: draw / flush"),
+            F_HOLES = CLIENT_FRAME.slot("black holes");
 
     private static final int MAX = 16;
     private final String side, unit;
