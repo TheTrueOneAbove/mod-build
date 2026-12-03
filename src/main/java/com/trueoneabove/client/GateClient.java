@@ -194,6 +194,12 @@ public final class GateClient {
         /** Rings of swords round the caster: radius, orbit speed, plane (two axes), swords in it. */
         float[] ringR = new float[0], ringW = new float[0], ringPh = new float[0], ringAx = new float[0];
         int[] ringN = new int[0];
+        /**
+         * The halo: a giant ring of swords all the way round the caster, rows of it stacked into a crown, with a
+         * tighter ring inside and a wider one outside. Each row: radius, height, turn speed, phase, blade length, count.
+         */
+        float[] haloR = new float[0], haloY = new float[0], haloW = new float[0], haloPh = new float[0], haloLen = new float[0];
+        int[] haloN = new int[0];
         float ink;
         boolean inkInvert;
         /** The two flanking giant swords: pseudo-gates drawn by the same model, striking a little after the main one. */
@@ -372,6 +378,7 @@ public final class GateClient {
         }
         buildWall(g, r, hx, hy, hz);
         buildRings(g, r);
+        buildHalo(g, r);
     }
 
     /** A wall of swords hanging in the sky behind the caster, all pointing at the opponent, and a ceiling of cloud. */
@@ -396,7 +403,7 @@ public final class GateClient {
 
     /** Rings of swords turning round the caster, each in its own tilted plane. */
     private static void buildRings(G g, Random r) {
-        int nr = q() == 2 ? 28 : q() == 1 ? 18 : 10, per = q() == 2 ? 200 : q() == 1 ? 150 : 90;
+        int nr = q() == 2 ? 30 : q() == 1 ? 20 : 10, per = q() == 2 ? 300 : q() == 1 ? 220 : 110;
         g.ringR = new float[nr]; g.ringW = new float[nr]; g.ringPh = new float[nr]; g.ringAx = new float[nr * 6];
         g.ringN = new int[nr];
         float top = 3.5f + 1.05f * nr;
@@ -417,6 +424,36 @@ public final class GateClient {
             g.ringAx[i * 6] = (float) ux; g.ringAx[i * 6 + 1] = (float) uy; g.ringAx[i * 6 + 2] = (float) uz;
             g.ringAx[i * 6 + 3] = (float) vx; g.ringAx[i * 6 + 4] = (float) vy; g.ringAx[i * 6 + 5] = (float) vz;
         }
+    }
+
+    /** The giant ring of swords round the caster (see G.haloR): about 2000 swords, 1200 on Medium, 700 on Low. */
+    private static void buildHalo(G g, Random r) {
+        float dens = q() == 2 ? 1f : q() == 1 ? 0.6f : 0.33f;
+        // radius, height, blade length, spacing round the ring
+        float[][] rows = {
+                {26f, -1.6f, 2.2f, 1.1f}, {26f, 1.6f, 2.2f, 1.1f},
+                {43.2f, -6.4f, 3.0f, 1.1f}, {42.6f, -3.2f, 3.0f, 1.1f}, {42f, 0f, 3.2f, 1.1f}, {42.6f, 3.2f, 3.0f, 1.1f}, {43.2f, 6.4f, 3.0f, 1.1f},
+                {60f, -4.5f, 3.6f, 1.3f}, {60f, 5f, 3.6f, 1.3f},
+        };
+        int n = rows.length;
+        g.haloR = new float[n]; g.haloY = new float[n]; g.haloW = new float[n]; g.haloPh = new float[n]; g.haloLen = new float[n];
+        g.haloN = new int[n];
+        for (int i = 0; i < n; i++) {
+            float[] w = rows[i];
+            g.haloR[i] = w[0]; g.haloY[i] = w[1]; g.haloLen[i] = w[2];
+            // neighbouring rows turn opposite ways, slower the wider they are
+            g.haloW[i] = ((i & 1) == 0 ? 1f : -1f) * (0.12f / w[0]) * (0.8f + r.nextFloat() * 0.4f);
+            g.haloPh[i] = r.nextFloat() * 6.2832f;
+            g.haloN[i] = Math.max(24, (int) (6.2832f * w[0] / w[3] * dens));
+        }
+    }
+
+    /** Where halo sword j of row i is at wall time t, round the point (cx, cy, cz). */
+    private static void haloPos(G g, int i, int j, float t, double cx, double cy, double cz, double[] out) {
+        double a = g.haloPh[i] + g.haloW[i] * t + 6.283185307179586D * j / g.haloN[i];
+        out[0] = cx + Math.cos(a) * g.haloR[i];
+        out[1] = cy + g.haloY[i] + 0.35D * Math.sin(t * 0.04D + i * 1.7D + j * 0.21D);
+        out[2] = cz + Math.sin(a) * g.haloR[i];
     }
 
     // ---------------------------------------------------------------- where things are
@@ -613,6 +650,24 @@ public final class GateClient {
                 g.swirl.add(new Swirl(g.wall[i], g.wall[i + 1], g.wall[i + 2], age, 26 + rnd.nextInt(14),
                         (rnd.nextBoolean() ? 1f : -1f) * (2.5f + rnd.nextFloat() * 3f), 4f + rnd.nextFloat() * 10f,
                         rnd.nextFloat() * GateGiant.L * 0.96f, 2.2f, rnd.nextInt(8)));
+            }
+        }
+        if (age == SWIRL_FROM && g.haloR.length > 0) {
+            // the giant ring breaks and pours into the last sword
+            Vec3 ce = casterEye(g, 1f);
+            double[] hp = new double[3];
+            int total = 0;
+            for (int n : g.haloN) total += n;
+            int want = capSwirl() / 2, stride = Math.max(1, total / Math.max(1, want));
+            int idx = 0;
+            for (int i = 0; i < g.haloR.length; i++) {
+                for (int j = 0; j < g.haloN[i]; j++, idx++) {
+                    if (idx % stride != 0) continue;
+                    haloPos(g, i, j, age + g.held, ce.x, ce.y - 0.2D, ce.z, hp);
+                    g.swirl.add(new Swirl(hp[0], hp[1], hp[2], age, 24 + rnd.nextInt(16),
+                            (rnd.nextBoolean() ? 1f : -1f) * (2.5f + rnd.nextFloat() * 3f), 4f + rnd.nextFloat() * 10f,
+                            rnd.nextFloat() * GateGiant.L * 0.96f, g.haloLen[i] * 0.8f, (i + j) & 7));
+                }
             }
         }
         if (g.finaleSet && age >= SWIRL_FROM && age < DROP_FROM - 30 && !g.portals.isEmpty() && g.swirl.size() < capSwirl()) {
@@ -1226,6 +1281,7 @@ public final class GateClient {
 
         // 6. thousands of swords in rings round the caster
         drawRings(g, wallAge, pt, c, tgt, m, nm, add, blade);
+        drawHalo(g, age, wallAge, pt, c, tgt, m, nm, add, blade);
 
         // 7a. swords swirling from the gates into the giant sword
         drawSwirl(g, age, c, m, nm, add, blade);
@@ -1346,6 +1402,46 @@ public final class GateClient {
             GateGiant.flatQuad(add, m, p, 6.5f * dk, age * 0.02f, DIAL_U0, DIAL_V0, DIAL_U1, DIAL_V1, 1f, 0.97f, 0.88f, 0.8f * dk);
             p[1] = oy + 1.1f;
             GateGiant.flatQuad(add, m, p, 4.2f * dk, -age * 0.03f, DIAL_U0, DIAL_V0, DIAL_U1, DIAL_V1, 1f, 0.97f, 0.88f, 0.6f * dk);
+        }
+    }
+
+    private static final double[] HP = new double[3];
+
+    /**
+     * The giant ring: it closes round the caster as the gates burst open (a front sweeping from behind them round
+     * both sides to meet in front), turns slowly, every blade slanted at the opponent, and breaks into the swirl.
+     */
+    private static void drawHalo(G g, float age, float wallAge, float pt, Vec3 c, Vec3 tgt, Matrix4f m, Matrix3f nm,
+                                 VertexConsumer add, VertexConsumer blade) {
+        if (g.haloR.length == 0 || age < BANG) return;
+        float out = 1f - Fx.smooth((age - SWIRL_FROM) / 8f);
+        if (out < 0.02f) return;
+        float grow = Fx.smooth((age - BANG) / 50f);
+        Vec3 ce = casterEye(g, pt);
+        double cx = ce.x, cy = ce.y - 0.2D, cz = ce.z;
+        float gx = (float) (tgt.x - c.x), gy = (float) (tgt.y - c.y), gz = (float) (tgt.z - c.z);
+        for (int i = 0; i < g.haloR.length; i++) {
+            int n = g.haloN[i];
+            float dir = g.haloW[i] >= 0f ? 1f : -1f;
+            for (int j = 0; j < n; j++) {
+                haloPos(g, i, j, wallAge, cx, cy, cz, HP);
+                // the sweep: from behind the caster (at the bang) round to in front of them 40 ticks later
+                double ox = HP[0] - cx, oz = HP[2] - cz, ol = Math.sqrt(ox * ox + oz * oz) + 1.0E-6D;
+                double back = -(ox * g.fx + oz * g.fz) / ol; // 1 behind, -1 in front
+                float front = BANG + 40f * (float) (Math.acos(Mth.clamp(back, -1.0D, 1.0D)) / Math.PI);
+                float k = Fx.smooth((age - front) / 6f) * out;
+                if (k < 0.03f) continue;
+                // pulled in a little at first, out to full size
+                float sc = 0.85f + 0.15f * grow;
+                float px = (float) (cx + ox * sc - c.x), py = (float) (HP[1] - c.y), pz = (float) (cz + oz * sc - c.z);
+                float len = g.haloLen[i] * k;
+                if (px * lx + py * ly + pz * lz < -len) continue;
+                float tx = (float) (-oz / ol) * dir * 0.18f, ty = 0f, tz = (float) (ox / ol) * dir * 0.18f;
+                float ex = gx - px, ey = gy - py, ez = gz - pz, el = Mth.sqrt(ex * ex + ey * ey + ez * ez) + 1.0E-4f;
+                tx += ex / el; ty += ey / el; tz += ez / el;
+                float tl = Mth.sqrt(tx * tx + ty * ty + tz * tz) + 1.0E-4f;
+                weapon(blade, add, m, nm, px, py, pz, tx / tl, ty / tl, tz / tl, len, (i + j) & 7, (j & 3) == 0 ? 0.3f * k : 0f, 0f);
+            }
         }
     }
 
