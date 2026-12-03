@@ -81,6 +81,8 @@ public final class Reality {
             // TheTrueOneAbove's reality break pulls from 64 blocks away
             this.pullRange = this.lesser ? 9.0D : PULL;
             this.dest = lesser ? Wonderland.jayrskyFor(level) : Wonderland.destinationFor(level, who);
+            // start making the ground on the other side now, off the main thread, so nobody lands on a stall
+            Wonderland.preload(this.dest, pos.x, pos.z);
         }
     }
 
@@ -171,6 +173,7 @@ public final class Reality {
         if (h.captured.containsKey(e.getUUID())) return;
         if (!(e instanceof Player) && h.captured.size() + h.queue.size() >= MAX_CAPTURED) return;
         h.captured.put(e.getUUID(), new Capture(e));
+        if (e instanceof Player) Wonderland.preload(h.dest, e);
         TrueOneAboveMod.PACKET_HANDLER.send(PacketDistributor.TRACKING_ENTITY_AND_SELF.with(() -> e),
                 new Packets.Spaghetti(e.getId(), h.pos.x, h.pos.y, h.pos.z, spagTicks(h)));
         if (e instanceof LivingEntity) sound(h.level, e.position(), SoundEvents.ENDERMAN_TELEPORT, 1.2F, 0.45F);

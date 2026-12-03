@@ -1032,6 +1032,7 @@ public class ClientEvents {
             // the effects' own buffers (see FxBuffers: the shared one turned black cores into invisible glow)
             MultiBufferSource.BufferSource buf = FxBuffers.get();
 
+            long th = System.nanoTime();
             for (ClientState.Hole h : ClientState.HOLES) {
                 Vec3 pp = null;
                 if (h.puncher != null && ClientState.tick - h.start < 10) {
@@ -1040,6 +1041,7 @@ public class ClientEvents {
                 }
                 Fx.drawHole(ps, buf, cam, h, ClientState.tick - h.start + pt, pp);
             }
+            if (!ClientState.HOLES.isEmpty()) com.trueoneabove.Perf.CLIENT_FRAME.add(com.trueoneabove.Perf.F_HOLES, th);
             for (Map.Entry<UUID, ClientState.Ascension> e : ClientState.ASCENSIONS.entrySet()) {
                 ClientState.Ascension a = e.getValue();
                 if (!a.init) continue;
@@ -1096,7 +1098,10 @@ public class ClientEvents {
                     Fx.drawAura(ps, buf, cam, apos.x, apos.y, apos.z, ClientState.tick + pt, kind == null ? -1 : kind, 1f);
                 }
             }
+            long tg = System.nanoTime();
             GateClient.render(ps, buf, cam, pt);
+            com.trueoneabove.Perf.CLIENT_FRAME.add(com.trueoneabove.Perf.F_GATE, tg);
+            long tf = System.nanoTime();
             if (GateClient.active()) {
                 // the far swords are drawn with the entity shader, which fogs: at the short render distances used
                 // with Distant Horizons the fog ends a few dozen blocks out and the swords vanish into the sky
@@ -1110,6 +1115,7 @@ public class ClientEvents {
             } else {
                 buf.endBatch();
             }
+            com.trueoneabove.Perf.CLIENT_FRAME.add(com.trueoneabove.Perf.F_FLUSH, tf);
             if (!ClientState.DEBRIS.isEmpty()) {
                 // the torn-up ground, tumbling into the hole and shrinking as it falls through the horizon
                 Vec3 cp = cam.getPosition();

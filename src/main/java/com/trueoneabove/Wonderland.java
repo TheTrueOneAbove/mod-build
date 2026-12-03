@@ -8,6 +8,8 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.level.TicketType;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
@@ -18,6 +20,7 @@ import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.common.util.ITeleporter;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -129,15 +132,8 @@ public final class Wonderland {
             e.stopRiding();
             return e.changeDimension(dest, new Spot(at)) != null;
         }
-        double x = e.getX(), z = e.getZ();
-        if (e instanceof ServerPlayer p && isOtherworld(p.level()) && !isOtherworld(dest)) {
-            // Leaving wonderland: go back to the player's bed/spawn, not the same coordinates.
-            BlockPos home = p.getRespawnPosition();
-            if (home == null) home = dest.getSharedSpawnPos();
-            x = home.getX() + 0.5D;
-            z = home.getZ() + 0.5D;
-        }
-        Vec3 spot = findSpot(dest, x, z);
+        double[] xz = arrivalXZ(e, dest);
+        Vec3 spot = findSpot(dest, xz[0], xz[1]);
         if (e instanceof ServerPlayer sp) {
             sp.stopRiding();
             sp.teleportTo(dest, spot.x, spot.y, spot.z, sp.getYRot(), sp.getXRot());
@@ -150,6 +146,38 @@ public final class Wonderland {
         if (!e.canChangeDimensions()) return false;
         e.stopRiding();
         return e.changeDimension(dest, new Spot(spot)) != null;
+    }
+
+    /** Where in {@code dest}'s x/z an entity that is sent there now would arrive. */
+    private static double[] arrivalXZ(Entity e, ServerLevel dest) {
+        double x = e.getX(), z = e.getZ();
+        if (e instanceof ServerPlayer p && isOtherworld(p.level()) && !isOtherworld(dest)) {
+            // Leaving wonderland: go back to the player's bed/spawn, not the same coordinates.
+            BlockPos home = p.getRespawnPosition();
+            if (home == null) home = dest.getSharedSpawnPos();
+            x = home.getX() + 0.5D;
+            z = home.getZ() + 0.5D;
+        }
+        return new double[]{x, z};
+    }
+
+    private static final TicketType<ChunkPos> ARRIVAL = TicketType.create("trueoneabove_arrival",
+            Comparator.comparingLong(ChunkPos::toLong), 400);
+
+    /**
+     * Asks the server to load (and, if need be, generate) the ground an arrival will use, off the main thread, so that
+     * when the rift opens its victims land in a chunk that is already there instead of the tick stalling to make it.
+     */
+    public static void preload(ServerLevel dest, double x, double z) {
+        if (dest == null) return;
+        dest.getChunkSource().addRegionTicket(ARRIVAL, new ChunkPos(BlockPos.containing(x, 0, z)), 1, new ChunkPos(BlockPos.containing(x, 0, z)));
+    }
+
+    /** As {@link #preload(ServerLevel, double, double)}, for where {@code e} would arrive. */
+    public static void preload(ServerLevel dest, Entity e) {
+        if (dest == null) return;
+        double[] xz = arrivalXZ(e, dest);
+        preload(dest, xz[0], xz[1]);
     }
 
     /** Finds floor with two free blocks above it near x/z; falls back to the world spawn. */
