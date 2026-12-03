@@ -1201,6 +1201,13 @@ public final class GateClient {
 
     /** Every client tick: holding Alt for half a second in Atlas armor opens the Gate of Babylon (once per hold). */
     public static void holdAlt(Minecraft mc) {
+        // the other abilities (chosen in the menu's Config tab) have their own Alt handling
+        com.trueoneabove.client.ability.AbilityClient.input(mc);
+        if (com.trueoneabove.client.ability.AbilityClient.selected() != com.trueoneabove.ability.Ability.GATE) {
+            altHeld = 0;
+            altFired = false;
+            return;
+        }
         if (mc.player == null || mc.screen != null || localGate != null || !ClientEvents.GATE_KEY.isDown()) {
             altHeld = 0;
             if (!ClientEvents.GATE_KEY.isDown()) altFired = false;

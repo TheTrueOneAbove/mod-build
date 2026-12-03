@@ -25,6 +25,7 @@ public final class TOAConfig {
     public static final ForgeConfigSpec.BooleanValue GATE_FILM;
     public static final ForgeConfigSpec.BooleanValue GATE_MUSIC, GATE_MUSIC_OTHERS;
     public static final ForgeConfigSpec.DoubleValue GATE_MUSIC_VOLUME;
+    public static final ForgeConfigSpec.EnumValue<com.trueoneabove.ability.Ability> ALT_ABILITY;
 
     /** Phones and other ARM devices default to Medium effects. */
     private static boolean isMobile() {
@@ -85,6 +86,10 @@ public final class TOAConfig {
         GATE_MUSIC_VOLUME = b.comment("Its volume (also scaled by the Jukebox/Note Blocks slider).")
                 .defineInRange("musicVolume", 0.85D, 0.0D, 1.0D);
         b.pop();
+        ALT_ABILITY = b.comment("What holding Alt casts (in Atlas armor). GATE is the Gate of Babylon; the others are the God Wand",
+                        "abilities (SPATIAL_PATH, STONE_CANNON, SINGULARITY, EARTH_DRILL, SUPERNOVA, ATOMIC, FUGA, SILENT_GATE,",
+                        "PURPLE, BLOCK_DOMINION). Also in the TheTrueOneAbove menu, Config tab.")
+                .defineEnum("altAbility", com.trueoneabove.ability.Ability.GATE);
         NO_PAUSE_SAVE_ON_TRAVEL = b.comment("Singleplayer: don't pause (and save all ~50 dimensions) every time you change dimension.",
                         "Vanilla 1.20.1 does that for the split second the loading screen shows; autosave still runs as normal.")
                 .define("noSaveOnDimensionChange", true);

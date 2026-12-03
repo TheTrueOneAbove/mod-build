@@ -1,0 +1,48 @@
+package com.trueoneabove.ability;
+
+/**
+ * What the Alt bind casts (chosen in the TheTrueOneAbove menu, Config tab). The Gate of Babylon keeps its own
+ * packets (Packets.GateCast and friends); every other ability goes through Packets.AbilityInput.
+ *
+ * The abilities after GATE are ports of the God Wand mod's skills (MIT-licensed code, see THIRD_PARTY_NOTICES.md),
+ * rebuilt for Forge 1.20.1 and drawn in this mod's own style.
+ */
+public enum Ability {
+    GATE("Gate of Babylon", "Hold Alt: golden gates rain swords on your target.", true),
+    SPATIAL_PATH("Spatial Path", "Hold Alt: toggle. Terrain parts around you, attacks and arrows can't touch you.", false),
+    STONE_CANNON("Stone Cannon", "Hold Alt to charge a boulder, let go to fire it.", false),
+    SINGULARITY("Singularity", "Hold Alt: a black star tears up the ground and swallows it. Tap to collapse it early.", false),
+    EARTH_DRILL("Earth Drill", "Hold Alt: boulders gather into a giant drill that bores into the ground ahead.", false),
+    SUPERNOVA("Supernova", "Hold Alt to aim, let go: a star falls and leaves a crater.", false),
+    ATOMIC("I am Atomic", "Hold Alt to gather, let go: an atomic blast all around you.", false),
+    FUGA("Fuga", "Hold Alt to draw the flame arrow, let go to loose it.", false),
+    SILENT_GATE("Silent Gate", "Hold Alt: a gate opens in the sky. Tap Alt to command it.", false),
+    PURPLE("Purple", "Hold Alt: Blue. Tap Alt while it's out: Red into it, Hollow Purple.", false),
+    BLOCK_DOMINION("Block Dominion", "Hold Alt: blocks around you lift and orbit. Tap Alt to fire them.", false);
+
+    public final String title, help;
+    /** Built in this version (the menu only offers these). */
+    public final boolean ready;
+
+    Ability(String title, String help, boolean ready) {
+        this.title = title;
+        this.help = help;
+        this.ready = ready;
+    }
+
+    public static Ability byId(int id) {
+        Ability[] v = values();
+        return id >= 0 && id < v.length ? v[id] : GATE;
+    }
+
+    /** The next (or previous) ability the menu offers, skipping ones not built yet. */
+    public Ability cycle(int dir) {
+        Ability[] v = values();
+        int i = ordinal();
+        for (int n = 0; n < v.length; n++) {
+            i = Math.floorMod(i + dir, v.length);
+            if (v[i].ready) return v[i];
+        }
+        return this;
+    }
+}

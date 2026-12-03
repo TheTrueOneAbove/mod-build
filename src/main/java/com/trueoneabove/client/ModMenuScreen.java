@@ -85,6 +85,7 @@ public class ModMenuScreen extends Screen {
     private boolean cSky;
     private float skyAnim;
     private boolean cBlur;
+    private com.trueoneabove.ability.Ability cAbility = com.trueoneabove.ability.Ability.GATE;
     private PostChain blur;
     /** Frost speckles: x fraction, y fraction, alpha (precomputed once). */
     private static final float[][] FROST = new float[56][3];
@@ -119,6 +120,10 @@ public class ModMenuScreen extends Screen {
         cQual = Mth.clamp(TOAConfig.QUALITY.get(), 0, 2);
         cBlur = TOAConfig.MENU_BLUR.get();
         cSky = TOAConfig.RIFT_TO_JAYRSKY.get();
+        try {
+            cAbility = TOAConfig.ALT_ABILITY.get();
+        } catch (RuntimeException ignored) { }
+        if (!cAbility.ready) cAbility = com.trueoneabove.ability.Ability.GATE;
         skyAnim = cSky ? 1f : 0f;
         dims.add("");
         var conn = Minecraft.getInstance().getConnection();
@@ -510,10 +515,12 @@ public class ModMenuScreen extends Screen {
 
     private int cfgX() { return px + 18; }
     private int cfgW() { return pw - 36; }
-    private int cfgY(int i) { return py + 78 + i * (CFG_H + 4) - Math.round(cfgScroll); }
+    /** Config rows: 0-7 as before, 8 = the Alt ability (shown first). */
+    private static final int CFG_ROWS = 9;
+    private int cfgY(int i) { return py + 78 + (i == 8 ? 0 : i + 1) * (CFG_H + 4) - Math.round(cfgScroll); }
     private int cfgTop() { return py + 72; }
     private int cfgBottom() { return py + ph - 8; }
-    private float maxCfgScroll() { return Math.max(0f, 8 * (CFG_H + 4) - (cfgBottom() - (py + 78))); }
+    private float maxCfgScroll() { return Math.max(0f, CFG_ROWS * (CFG_H + 4) - (cfgBottom() - (py + 78))); }
     private int sliderX() { return cfgX() + cfgW() - 14 - 150; }
 
     private static int lerpColor(int a, int b, float t) {
@@ -525,7 +532,7 @@ public class ModMenuScreen extends Screen {
 
     private void configFills(GuiGraphics g, int mx, int my, float e) {
         g.enableScissor(px, cfgTop(), px + pw, cfgBottom());
-        for (int i = 0; i < 8; i++) {
+        for (int i = 0; i < CFG_ROWS; i++) {
             int y = cfgY(i);
             if (y + CFG_H < cfgTop() || y > cfgBottom()) continue;
             boolean hov = my >= cfgTop() && my < cfgBottom() && mx >= cfgX() && mx < cfgX() + cfgW() && my >= y && my < y + CFG_H;
@@ -536,7 +543,7 @@ public class ModMenuScreen extends Screen {
                 rr(g, tx, ty, 34, 16, col(lerpColor(0x6B7A99, C_ACCENT, t), e));
                 rr(g, tx + 2 + Math.round(t * 18f), ty + 2, 12, 12, col(0xFFFFFF, e));
             } else if (i >= 5) {
-                int bw = i == 6 ? 150 : 84;
+                int bw = i == 6 || i == 8 ? 150 : 84;
                 int bx = cfgX() + cfgW() - 14 - bw, by = y + (CFG_H - 18) / 2;
                 rr(g, bx, by, bw, 18, col(C_ACCENT, (i == 7 && !cBlur ? 0.12f : 0.34f) * e));
             } else {
@@ -559,9 +566,18 @@ public class ModMenuScreen extends Screen {
 
     private void configText(GuiGraphics g, float e) {
         g.enableScissor(px, cfgTop(), px + pw, cfgBottom());
-        for (int i = 0; i < 8; i++) {
+        for (int i = 0; i < CFG_ROWS; i++) {
             int y = cfgY(i);
             if (y + CFG_H < cfgTop() || y > cfgBottom()) continue;
+            if (i == 8) {
+                g.drawString(font, "Alt ability", cfgX() + 14, y + 8, col(C_TEXT, e), false);
+                String hd = font.plainSubstrByWidth(cAbility.help, Math.max(40, cfgW() - 14 - 150 - 28));
+                g.drawString(font, hd, cfgX() + 14, y + 21, col(C_SUB, e), false);
+                String an = font.plainSubstrByWidth(cAbility.title, 140);
+                int bx = cfgX() + cfgW() - 14 - 150, by = y + (CFG_H - 18) / 2;
+                g.drawString(font, an, bx + (150 - font.width(an)) / 2, by + 5, col(0xFFFFFF, e), false);
+                continue;
+            }
             if (i == 7) {
                 g.drawString(font, "Frosted glass blur", cfgX() + 14, y + 8, col(C_TEXT, e), false);
                 g.drawString(font, "Blurs the game behind this menu. Costs a little GPU time.", cfgX() + 14, y + 21, col(C_SUB, e), false);
@@ -674,7 +690,7 @@ public class ModMenuScreen extends Screen {
                     return true;
                 }
             } else {
-                for (int i = 0; i < 8; i++) {
+                for (int i = 0; i < CFG_ROWS; i++) {
                     int y = cfgY(i);
                     if (my < cfgTop() || my >= cfgBottom()) break;
                     if (mx >= cfgX() && mx < cfgX() + cfgW() && my >= y && my < y + CFG_H) {
@@ -697,6 +713,12 @@ public class ModMenuScreen extends Screen {
                             }
                         }
                         else if (i == 5) { cQual = (cQual + 1) % 3; save(TOAConfig.QUALITY, cQual); flush(); }
+                        else if (i == 8) {
+                            // click: the next ability; Shift-click: the one before
+                            cAbility = cAbility.cycle(hasShiftDown() ? -1 : 1);
+                            save(TOAConfig.ALT_ABILITY, cAbility);
+                            flush();
+                        }
                         else if (mx >= sliderX() - 8) { draggingSlider = i; setSlider(i, mx); }
                         return true;
                     }

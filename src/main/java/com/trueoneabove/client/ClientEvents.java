@@ -206,6 +206,7 @@ public class ClientEvents {
         public static void onLogout(ClientPlayerNetworkEvent.LoggingOut event) {
             ClientState.clear();
             GateClient.clear();
+            com.trueoneabove.client.ability.AbilityClient.clear();
             com.trueoneabove.compat.DistantHorizonsCompat.leaveWorld();
         }
 
@@ -239,6 +240,7 @@ public class ClientEvents {
             }
             if (mc.level == null || mc.player == null) {
                 if (GateClient.active()) GateClient.clear();
+                if (com.trueoneabove.client.ability.AbilityClient.active()) com.trueoneabove.client.ability.AbilityClient.clear();
                 ClientState.destSent = false;
                 if (!ClientState.ASCENSIONS.isEmpty() || !ClientState.HOLES.isEmpty()) ClientState.clear();
                 return;
@@ -248,6 +250,7 @@ public class ClientEvents {
             ClientState.decay();
             GateClient.tick(mc);
             GateClient.holdAlt(mc);
+            com.trueoneabove.client.ability.AbilityClient.tick(mc);
 
             if (!ClientState.destSent && mc.getConnection() != null) {
                 ClientState.destSent = true;
@@ -1022,6 +1025,7 @@ public class ClientEvents {
                     && ClientState.EMPOWERS.isEmpty() && ClientState.auraCount == 0 && ClientState.SPAG.isEmpty()
                     && ClientState.WHITE_HOLES.isEmpty() && ClientState.WILL_CHUNKS.isEmpty() && ClientState.CUTS.isEmpty()
                     && ClientState.DEBRIS.isEmpty() && !GateClient.active()
+                    && !com.trueoneabove.client.ability.AbilityClient.active()
                     && !com.trueoneabove.ModContent.isJayRSky(Minecraft.getInstance().level)) return;
             Minecraft mc = Minecraft.getInstance();
             if (mc.level == null) return;
@@ -1101,6 +1105,7 @@ public class ClientEvents {
             long tg = System.nanoTime();
             GateClient.render(ps, buf, cam, pt);
             com.trueoneabove.Perf.CLIENT_FRAME.add(com.trueoneabove.Perf.F_GATE, tg);
+            com.trueoneabove.client.ability.AbilityClient.render(ps, buf, cam, pt);
             long tf = System.nanoTime();
             if (GateClient.active()) {
                 // the far swords are drawn with the entity shader, which fogs: at the short render distances used
@@ -1116,6 +1121,7 @@ public class ClientEvents {
                 buf.endBatch();
             }
             com.trueoneabove.Perf.CLIENT_FRAME.add(com.trueoneabove.Perf.F_FLUSH, tf);
+            com.trueoneabove.client.ability.AbilityClient.renderBlocks(ps, buf, cam, pt);
             if (!ClientState.DEBRIS.isEmpty()) {
                 // the torn-up ground, tumbling into the hole and shrinking as it falls through the horizon
                 Vec3 cp = cam.getPosition();
