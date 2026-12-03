@@ -22,11 +22,11 @@ final class GateGiant {
     static final float L = 96f, HOVER = 30f;
 
     /** Where the blade ends and the guard begins, the guard's middle and the pommel's (blocks from the tip). */
-    static final float BLADE = GateModel.BLADE_END * L, GUARD = GateModel.GUARD_MID * L, POMMEL = GateModel.POMMEL_MID * L;
+    static final float BLADE = GateGiantData.BLADE_END * L, GUARD = GateGiantData.GUARD_MID * L, POMMEL = GateGiantData.POMMEL_MID * L;
     /** Half the hilt's thickness. */
-    static final float TH = GateModel.GUARD_TH * L;
+    static final float TH = GateGiantData.GUARD_TH * L;
 
-    static float halfWidth(float s) { return GateModel.halfWidth(s / L) * L; }
+    static float halfWidth(float s) { return GateModel.giantHalfWidth(s / L) * L; }
 
     // ---------------------------------------------------------------- where it is
 
@@ -76,7 +76,7 @@ final class GateGiant {
         draw(g, t, pt, cam, m, solid, add, true);
     }
 
-    /** {@code main}: the Gate's own sword (a phone gives only it the fine mesh; the flanking two get the lighter one). */
+    /** {@code main}: the Gate's own sword (a phone gives only it the fine mesh; the flanking two get the lighter one of the same design). */
     static void draw(GateClient.G g, float t, float pt, Vec3 cam, Matrix4f m, VertexConsumer solid, VertexConsumer add, boolean main) {
         if (!g.finaleSet || t < GateClient.SWIRL_FROM) return;
         double ax = Mth.lerp(pt, g.pax, g.ax), ay = Mth.lerp(pt, g.pay, g.ay), az = Mth.lerp(pt, g.paz, g.az);
@@ -90,13 +90,10 @@ final class GateGiant {
 
         // 1. the body, up to `top` (the last row still forming, or burning, glows molten)
         if (top > 0.01f) {
-            // up close its own fine, smoothly shaded mesh; far off (a phone sooner) the lighter one
-            float far = (Device.phone() ? (main ? 2.2f : 0f) : 4f) * L;
-            if (tx * tx + (ty + L * 0.5f) * (ty + L * 0.5f) + tz * tz < far * far) {
-                GateModel.drawGiant(solid, m, tx, ty, tz, 0f, 1f, 0f, wx, 0f, wz, kx, 0f, kz, L, Math.min(1f, top / L));
-            } else {
-                GateModel.draw(solid, m, true, tx, ty, tz, 0f, 1f, 0f, wx, 0f, wz, kx, 0f, kz, L, Math.min(1f, top / L));
-            }
+            // up close its fine, smoothly shaded mesh; far off, and on a phone for the flanking two, the lighter one (same design)
+            float far = (Device.phone() ? (main ? 1.3f : 0f) : 4f) * L;
+            boolean fine = tx * tx + (ty + L * 0.5f) * (ty + L * 0.5f) + tz * tz < far * far;
+            GateModel.drawGiant(solid, m, fine, tx, ty, tz, 0f, 1f, 0f, wx, 0f, wz, kx, 0f, kz, L, Math.min(1f, top / L));
         }
 
         // 2. its light: edges, a glow along it, flares at the guard and the pommel
