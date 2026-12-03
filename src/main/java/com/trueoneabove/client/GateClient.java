@@ -207,8 +207,8 @@ public final class GateClient {
         int[] haloN = new int[0];
         float ink;
         boolean inkInvert;
-        /** The two flanking giant swords: pseudo-gates drawn by the same model, striking a little after the main one. */
-        G[] flank = new G[2];
+        /** The ring of giant swords round the main one: pseudo-gates drawn by the same model, striking a little after it. */
+        G[] flank = new G[Gate.RING];
         /** A curved wall of swords behind the caster (x, y, z each), and a ceiling of dark cloud (x, z, size). */
         float[] wall = new float[0], cloud = new float[0];
         float shake, flash;
@@ -530,7 +530,7 @@ public final class GateClient {
             }
             if (g.end >= 0) g.holding = false;
             // the last sword outlives the Gate: it stands in its crater, then burns away
-            boolean linger = g.finaleHit && age < SWORD_GONE + Gate.FLANK_2 + 6;
+            boolean linger = g.finaleHit && age < SWORD_GONE + Gate.FLANK_LAST + 6;
             if (!linger && (age > DURATION + 50 || (g.end >= 0 && now - g.end > 50))) {
                 if (g == localGate) endLocal(g);
                 it.remove();
@@ -723,12 +723,12 @@ public final class GateClient {
             g.finaleHit = true;
             megaImpact(g, age, rnd);
         }
-        // the two flanking swords: they fall a little after the first
+        // the ring of swords round it: they fall one after another a little after the first
         if (g.finaleSet && age >= DROP_FROM - 10) {
-            for (int k = 0; k < 2; k++) {
-                int delay = k == 0 ? Gate.FLANK_1 : Gate.FLANK_2;
+            for (int k = 0; k < Gate.RING; k++) {
+                int delay = Gate.flankDelay(k);
                 if (g.flank[k] == null) {
-                    double[] p = Gate.flankPoint(new Vec3(g.ox, g.oy, g.oz), new Vec3(g.ax, g.ay, g.az), k + 1);
+                    double[] p = Gate.flankPoint(new Vec3(g.ox, g.oy, g.oz), new Vec3(g.ax, g.ay, g.az), k);
                     G f = new G(g.caster, g.casterId, g.start, g.seed, g.ox, g.oy, g.oz, g.fx, g.fz, false);
                     f.held = g.held;
                     f.released = true;
@@ -1323,10 +1323,10 @@ public final class GateClient {
 
         // 7b. the giant sword (it has its own life: it outlasts the Gate)
         GateGiant.draw(g, age, pt, c, m, solid, add);
-        for (int k = 0; k < 2; k++) {
+        for (int k = 0; k < Gate.RING; k++) {
             G f = g.flank[k];
             if (f == null) continue;
-            float tf = age - (k == 0 ? Gate.FLANK_1 : Gate.FLANK_2);
+            float tf = age - Gate.flankDelay(k);
             if (tf >= DROP_FROM - 6) GateGiant.draw(f, tf, pt, c, m, solid, add, false);
         }
 
@@ -1631,7 +1631,7 @@ public final class GateClient {
             }
             String line1 = "Tap or right-click to unleash the swords";
             int left = Math.max(0, (g.waitMax - g.held + 19) / 20);
-            String line2 = "(or Alt)  -  they fly on their own in " + left + "s";
+            String line2 = g.waitMax >= Gate.FOREVER ? "(or Alt)  -  they wait for you" : "(or Alt)  -  they fly on their own in " + left + "s";
             int a1 = (int) (255 * in * pulse), a2 = (int) (200 * in);
             if (a1 > 8) gg.drawString(mc.font, line1, (w - mc.font.width(line1)) / 2, h - 64, (a1 << 24) | 0xFFF3D6, true);
             if (a2 > 8) gg.drawString(mc.font, line2, (w - mc.font.width(line2)) / 2, h - 51, (a2 << 24) | 0xC9B98F, true);
@@ -1736,7 +1736,7 @@ public final class GateClient {
         double ax, ay, az, ex, ey, ez, cx, cy, cz, tx, ty, tz, px, py, pz;
         /** Facing (towards the opponent) and right, flat; from the strike towards the caster, flat. */
         double fx, fz, rx, rz, hx, hz;
-        /** How far the opponent is (flat), and where the second flanking sword comes down. */
+        /** How far the opponent is (flat), and where the last sword of the ring comes down. */
         double dist, f2x, f2z;
         Entity target;
     }
@@ -1895,7 +1895,7 @@ public final class GateClient {
                 double k = thrown(t, FINALE_HIT + 8, 22.0D), d = 10.0D + 70.0D * k + 8.0D * u, sw = 10.0D * Math.sin(u * Math.PI);
                 look(r.px + r.hx * d + r.rx * sw, above(r.py, 8.0D), r.pz + r.hz * d + r.rz * sw, r.px, r.py + 40.0D + 30.0D * k, r.pz);
             }),
-            // F5 looking up: the second flanking sword hangs over the land
+            // F5 looking up: the last sword of the ring hangs over the land
             new Cut(FINALE_HIT + 32, FINALE_HIT + 46, 1.2, (r, u, t) -> {
                 look(r.px + r.hx * 24.0D - r.rx * 11.0D, above(r.py + 12.0D + 3.0D * u, 12.0D), r.pz + r.hz * 24.0D - r.rz * 11.0D,
                         r.f2x, r.py + 50.0D + 10.0D * u, r.f2z);
@@ -1923,7 +1923,7 @@ public final class GateClient {
         double hx = r.ax - r.px, hz = r.az - r.pz, hl = Math.hypot(hx, hz);
         if (hl < 1.0E-3D) { r.hx = -r.fx; r.hz = -r.fz; } else { r.hx = hx / hl; r.hz = hz / hl; }
         r.dist = Mth.clamp(Math.hypot(T.x - r.ax, T.z - r.az), 8.0D, 80.0D);
-        double[] f2 = Gate.flankPoint(new Vec3(g.ox, g.oy, g.oz), new Vec3(r.px, r.py, r.pz), 2);
+        double[] f2 = Gate.flankPoint(new Vec3(g.ox, g.oy, g.oz), new Vec3(r.px, r.py, r.pz), Gate.RING - 1);
         r.f2x = f2[0]; r.f2z = f2[1];
         Minecraft mc = Minecraft.getInstance();
         r.target = g.targetId >= 0 && mc.level != null ? mc.level.getEntity(g.targetId) : null;

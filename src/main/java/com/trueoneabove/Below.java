@@ -31,6 +31,9 @@ public final class Below {
     private Below() {}
 
     private static final Set<UUID> SERVER = new HashSet<>();
+    /** Whether TheTrueOneAbove's own account has said "Let there be light" in this world: until then it holds no power. */
+    private static final Set<UUID> AWAKE_SERVER = new HashSet<>();
+    private static final Set<UUID> AWAKE_CLIENT = ConcurrentHashMap.newKeySet();
     /** What the client was told. Separate from the server's set (singleplayer runs both in one game). */
     private static final Set<UUID> CLIENT = ConcurrentHashMap.newKeySet();
     /** Whether each granted player held the power last tick, to notice them putting the armor on or off. */
@@ -40,14 +43,20 @@ public final class Below {
         return p != null && (p.level().isClientSide ? CLIENT : SERVER).contains(p.getUUID());
     }
 
+    /** The account itself has been woken (by saying "Let there be light"). */
+    public static boolean awake(Player p) {
+        return p != null && (p.level().isClientSide ? AWAKE_CLIENT : AWAKE_SERVER).contains(p.getUUID());
+    }
+
     // ------------------------------------------------------------------ saved with the world
 
     private static final class Data extends SavedData {
-        final Set<UUID> ids = new HashSet<>();
+        final Set<UUID> ids = new HashSet<>(), awake = new HashSet<>();
 
         static Data load(CompoundTag tag) {
             Data d = new Data();
             for (Tag t : tag.getList("granted", Tag.TAG_INT_ARRAY)) d.ids.add(NbtUtils.loadUUID(t));
+            for (Tag t : tag.getList("awake", Tag.TAG_INT_ARRAY)) d.awake.add(NbtUtils.loadUUID(t));
             return d;
         }
 
@@ -56,6 +65,9 @@ public final class Below {
             ListTag list = new ListTag();
             for (UUID id : ids) list.add(NbtUtils.createUUID(id));
             tag.put("granted", list);
+            ListTag a = new ListTag();
+            for (UUID id : awake) a.add(NbtUtils.createUUID(id));
+            tag.put("awake", a);
             return tag;
         }
     }
@@ -67,10 +79,23 @@ public final class Below {
     public static void load(MinecraftServer server) {
         SERVER.clear();
         SERVER.addAll(data(server).ids);
+        AWAKE_SERVER.clear();
+        AWAKE_SERVER.addAll(data(server).awake);
+    }
+
+    /** Wakes the account's power in this world; false if it already was. */
+    public static boolean awaken(MinecraftServer server, UUID id) {
+        Data d = data(server);
+        if (!d.awake.add(id)) return false;
+        d.setDirty();
+        AWAKE_SERVER.add(id);
+        syncAll();
+        return true;
     }
 
     public static void reset() {
         SERVER.clear();
+        AWAKE_SERVER.clear();
         HAD.clear();
     }
 
@@ -99,17 +124,19 @@ public final class Below {
     // ------------------------------------------------------------------ syncing
 
     private static void syncAll() {
-        TrueOneAboveMod.PACKET_HANDLER.send(PacketDistributor.ALL.noArg(), new Packets.BelowSync(new ArrayList<>(SERVER)));
+        TrueOneAboveMod.PACKET_HANDLER.send(PacketDistributor.ALL.noArg(), new Packets.BelowSync(new ArrayList<>(SERVER), new ArrayList<>(AWAKE_SERVER)));
     }
 
     public static void syncTo(ServerPlayer sp) {
-        TrueOneAboveMod.PACKET_HANDLER.send(PacketDistributor.PLAYER.with(() -> sp), new Packets.BelowSync(new ArrayList<>(SERVER)));
+        TrueOneAboveMod.PACKET_HANDLER.send(PacketDistributor.PLAYER.with(() -> sp), new Packets.BelowSync(new ArrayList<>(SERVER), new ArrayList<>(AWAKE_SERVER)));
     }
 
     /** Client side: the server's list arrived. */
-    public static void setClient(List<UUID> ids) {
+    public static void setClient(List<UUID> ids, List<UUID> awake) {
         CLIENT.clear();
         CLIENT.addAll(ids);
+        AWAKE_CLIENT.clear();
+        AWAKE_CLIENT.addAll(awake);
     }
 
     // ------------------------------------------------------------------ putting the armor on and off

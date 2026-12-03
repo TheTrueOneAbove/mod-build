@@ -133,9 +133,11 @@ public class ServerEvents {
     @SubscribeEvent
     public void onChat(ServerChatEvent event) {
         String message = event.getRawText().trim();
-        if (!message.equalsIgnoreCase("Let there be light")) return;
+        if (!message.replaceAll("[^A-Za-z ]", "").trim().equalsIgnoreCase("Let there be light")) return;
 
         ServerPlayer player = event.getPlayer();
+        // the account holds no power in a world until it has said these words once
+        if (TrueOneAboveMod.isTheAccount(player)) Below.awaken(player.server, player.getUUID());
         if (!TrueOneAboveMod.isTheOne(player)) return;
         freezeTicks = LIGHT_TICKS;
         creativeTimers.put(player.getUUID(), LIGHT_TICKS);
@@ -158,7 +160,7 @@ public class ServerEvents {
     public void onCommands(RegisterCommandsEvent event) {
         // /below (player): grant TheTrueOneAbove's power while they wear Flarial or Atlas armor
         java.util.function.Predicate<net.minecraft.commands.CommandSourceStack> may = src -> src.hasPermission(2)
-                || (src.getEntity() instanceof Player pl && TrueOneAboveMod.isTheAccount(pl));
+                || (src.getEntity() instanceof Player pl && TrueOneAboveMod.isTheAccount(pl) && Below.awake(pl));
         var belowNode = event.getDispatcher().register(Commands.literal("below").requires(may)
                 .then(Commands.argument("players", net.minecraft.commands.arguments.GameProfileArgument.gameProfile())
                         .executes(ctx -> {

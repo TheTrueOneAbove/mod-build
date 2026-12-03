@@ -206,24 +206,28 @@ public final class Packets {
 
     /** Server -> client: who TheTrueOneAbove has granted their power to. */
     public static class BelowSync {
-        public final List<UUID> ids;
+        public final List<UUID> ids, awake;
 
-        public BelowSync(List<UUID> ids) { this.ids = ids; }
+        public BelowSync(List<UUID> ids, List<UUID> awake) { this.ids = ids; this.awake = awake; }
 
-        public static void encode(BelowSync m, FriendlyByteBuf b) {
-            b.writeVarInt(m.ids.size());
-            for (UUID id : m.ids) b.writeUUID(id);
+        private static void write(List<UUID> l, FriendlyByteBuf b) {
+            b.writeVarInt(l.size());
+            for (UUID id : l) b.writeUUID(id);
         }
 
-        public static BelowSync decode(FriendlyByteBuf b) {
+        private static List<UUID> read(FriendlyByteBuf b) {
             int n = Math.min(b.readVarInt(), 1024);
             List<UUID> ids = new ArrayList<>(n);
             for (int i = 0; i < n; i++) ids.add(b.readUUID());
-            return new BelowSync(ids);
+            return ids;
         }
 
+        public static void encode(BelowSync m, FriendlyByteBuf b) { write(m.ids, b); write(m.awake, b); }
+
+        public static BelowSync decode(FriendlyByteBuf b) { return new BelowSync(read(b), read(b)); }
+
         public static void handle(BelowSync m, Supplier<NetworkEvent.Context> ctx) {
-            ctx.get().enqueueWork(() -> Below.setClient(m.ids));
+            ctx.get().enqueueWork(() -> Below.setClient(m.ids, m.awake));
             ctx.get().setPacketHandled(true);
         }
     }

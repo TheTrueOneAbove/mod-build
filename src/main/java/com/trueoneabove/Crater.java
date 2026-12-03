@@ -48,9 +48,9 @@ public final class Crater {
     /** The small crater (the CI smoke test, and the size the damage is measured against). */
     public static final int RADIUS = Platform.ANDROID ? 11 : 14;
     public static final int DEPTH = Platform.ANDROID ? 6 : 7;
-    /** The last sword's crater, the flanking swords' craters, and the length of the rift. */
+    /** The last sword's crater, the craters of the ring of swords round it, and the length of the rift. */
     public static final int BIG = Platform.ANDROID ? 24 : 38;
-    public static final int FLANK = Platform.ANDROID ? 16 : 26;
+    public static final int FLANK = Platform.ANDROID ? 10 : 14;
     public static final int RIFT_LENGTH = Platform.ANDROID ? 96 : 160;
     /** How far past the crater the ground is scorched (times the radius). */
     public static final double SCORCH = 1.7D;
