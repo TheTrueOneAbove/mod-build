@@ -83,6 +83,23 @@ final class Draw {
         quad(vc, m, mx, my, mz, sx, sy, sz, dx * 0.5f, dy * 0.5f, dz * 0.5f, BEAM_U0, BEAM_V0, BEAM_U1, BEAM_V1, r, g, b, a);
     }
 
+    /** A solid ball (POSITION_COLOR quads, for FxRenderTypes.CORE), centred relative to the camera. */
+    static void ball(VertexConsumer vc, Matrix4f m, float cx, float cy, float cz, float r, float cr, float cg, float cb) {
+        final int st = 8, sl = 12;
+        for (int i = 0; i < st; i++) {
+            float p0 = Mth.PI * i / st, p1 = Mth.PI * (i + 1) / st;
+            float y0 = Mth.cos(p0) * r, y1 = Mth.cos(p1) * r, s0 = Mth.sin(p0) * r, s1 = Mth.sin(p1) * r;
+            for (int j = 0; j < sl; j++) {
+                float t0 = Mth.TWO_PI * j / sl, t1 = Mth.TWO_PI * (j + 1) / sl;
+                float c0 = Mth.cos(t0), n0 = Mth.sin(t0), c1 = Mth.cos(t1), n1 = Mth.sin(t1);
+                vc.vertex(m, cx + s0 * c0, cy + y0, cz + s0 * n0).color(cr, cg, cb, 1f).endVertex();
+                vc.vertex(m, cx + s0 * c1, cy + y0, cz + s0 * n1).color(cr, cg, cb, 1f).endVertex();
+                vc.vertex(m, cx + s1 * c1, cy + y1, cz + s1 * n1).color(cr, cg, cb, 1f).endVertex();
+                vc.vertex(m, cx + s1 * c0, cy + y1, cz + s1 * n0).color(cr, cg, cb, 1f).endVertex();
+            }
+        }
+    }
+
     static float hash(long v) {
         v ^= v >>> 33;
         v *= 0xff51afd7ed558ccdL;

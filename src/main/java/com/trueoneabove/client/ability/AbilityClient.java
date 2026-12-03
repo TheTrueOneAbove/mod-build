@@ -28,6 +28,7 @@ public final class AbilityClient {
     static {
         PARTS.put(Ability.SPATIAL_PATH, new SpatialPathClient());
         PARTS.put(Ability.STONE_CANNON, new StoneCannonClient());
+        PARTS.put(Ability.SINGULARITY, new SingularityClient());
     }
 
     public static Part part(Ability a) { return PARTS.get(a); }

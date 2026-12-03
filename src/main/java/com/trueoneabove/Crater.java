@@ -176,6 +176,9 @@ public final class Crater {
         j.tickets = null;
     }
 
+    /** For the abilities: set a block quietly (no neighbour updates, no drops); it goes to clients with its section. */
+    public static void setQuiet(ServerLevel level, BlockPos p, BlockState st) { set(level, p, st); }
+
     /** Sets a block quietly and notes it, to be sent with its section. */
     private static void set(ServerLevel level, BlockPos p, BlockState st) {
         if (!level.setBlock(p, st, FLAGS)) return;

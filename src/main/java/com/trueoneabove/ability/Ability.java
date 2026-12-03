@@ -11,7 +11,7 @@ public enum Ability {
     GATE("Gate of Babylon", "Hold Alt: golden gates rain swords on your target.", true),
     SPATIAL_PATH("Spatial Path", "Hold Alt: toggle. Terrain parts around you, attacks and arrows can't touch you.", true),
     STONE_CANNON("Stone Cannon", "Hold Alt to charge a boulder, let go to fire it.", true),
-    SINGULARITY("Singularity", "Hold Alt: a black star tears up the ground and swallows it. Tap to collapse it early.", false),
+    SINGULARITY("Singularity", "Hold Alt, let go: a violet star tears up the ground and holds it. Tap Alt to slam it shut.", true),
     EARTH_DRILL("Earth Drill", "Hold Alt: boulders gather into a giant drill that bores into the ground ahead.", false),
     SUPERNOVA("Supernova", "Hold Alt to aim, let go: a star falls and leaves a crater.", false),
     ATOMIC("I am Atomic", "Hold Alt to gather, let go: an atomic blast all around you.", false),
