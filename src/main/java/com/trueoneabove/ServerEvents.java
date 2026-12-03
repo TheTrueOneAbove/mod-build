@@ -125,7 +125,8 @@ public class ServerEvents {
     @SubscribeEvent
     public void onPlayerHurt(LivingAttackEvent event) {
         // TheTrueOneAbove can't be hurt; neither can anyone while their Gate of Babylon is open
-        if (event.getEntity() instanceof Player p && (TrueOneAboveMod.isTheOne(p) || Gate.isActive(p.getUUID()))) {
+        if (event.getEntity() instanceof Player p && (TrueOneAboveMod.isTheOne(p) || Gate.isActive(p.getUUID())
+                || com.trueoneabove.ability.Abilities.protects(p, event.getSource()))) {
             event.setCanceled(true);
         }
     }
@@ -283,6 +284,7 @@ public class ServerEvents {
         UniverseCut.forget(event.getEntity().getUUID());
         Below.forget(event.getEntity().getUUID());
         Gate.forget(event.getEntity().getUUID());
+        com.trueoneabove.ability.Abilities.forget(event.getEntity().getUUID());
         com.trueoneabove.teto.TetoCurse.forget(event.getEntity().getUUID());
     }
 
@@ -301,6 +303,7 @@ public class ServerEvents {
         Load.reset();
         Below.reset();
         Gate.reset();
+        com.trueoneabove.ability.Abilities.reset();
         Crater.reset();
         com.trueoneabove.teto.TetoCurse.reset();
         Monolith.reset();
@@ -402,7 +405,7 @@ public class ServerEvents {
         t = System.nanoTime(); Will.tick(server); perf.add(Perf.S_WILL, t);
         t = System.nanoTime(); UniverseCut.tick(); perf.add(Perf.S_CUTS, t);
         t = System.nanoTime(); WonderlandLink.tick(); perf.add(Perf.S_SPAWNS, t);
-        t = System.nanoTime(); Gate.tick(server); perf.add(Perf.S_GATE, t);
+        t = System.nanoTime(); Gate.tick(server); com.trueoneabove.ability.Abilities.tick(server); perf.add(Perf.S_GATE, t);
         t = System.nanoTime(); Crater.tick(); perf.add(Perf.S_CRATER, t);
         if (server.getTickCount() % 20 == 0) { Load.refresh(server); WonderlandOptimizer.refresh(); }
         t = System.nanoTime(); Monolith.tick(server); perf.add(Perf.S_MONOLITH, t);

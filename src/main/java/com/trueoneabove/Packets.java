@@ -71,6 +71,90 @@ public final class Packets {
                 Optional.of(NetworkDirection.PLAY_TO_SERVER));
         ch.registerMessage(6, Empower.class, Empower::encode, Empower::decode,
                 Empower::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT));
+        ch.registerMessage(26, AbilityInput.class, AbilityInput::encode, AbilityInput::decode, AbilityInput::handle,
+                Optional.of(NetworkDirection.PLAY_TO_SERVER));
+        ch.registerMessage(27, AbilityFx.class, AbilityFx::encode, AbilityFx::decode, AbilityFx::handle,
+                Optional.of(NetworkDirection.PLAY_TO_CLIENT));
+    }
+
+    // ------------------------------------------------------------ the other abilities (com.trueoneabove.ability)
+
+    /** Client -> server: Alt went down (action 0) or up (1) with this ability chosen in the menu. */
+    public static class AbilityInput {
+        public final int ability, action;
+
+        public AbilityInput(int ability, int action) { this.ability = ability; this.action = action; }
+
+        public static void encode(AbilityInput m, FriendlyByteBuf b) { b.writeVarInt(m.ability); b.writeVarInt(m.action); }
+
+        public static AbilityInput decode(FriendlyByteBuf b) { return new AbilityInput(b.readVarInt(), b.readVarInt()); }
+
+        public static void handle(AbilityInput m, Supplier<NetworkEvent.Context> ctx) {
+            ctx.get().enqueueWork(() -> {
+                ServerPlayer p = ctx.get().getSender();
+                if (p != null) com.trueoneabove.ability.Abilities.input(p, m.ability, m.action);
+            });
+            ctx.get().setPacketHandled(true);
+        }
+    }
+
+    /**
+     * Server -> clients: something for an ability to draw. What the numbers mean is up to each ability and kind
+     * (see the ability's client class); entity is usually the caster's id.
+     */
+    public static class AbilityFx {
+        public final int ability, kind, entity;
+        public final double x, y, z;
+        public final float[] f;
+        public final int[] n;
+        public final long[] l;
+
+        public AbilityFx(int ability, int kind, int entity, double x, double y, double z, float[] f, int[] n, long[] l) {
+            this.ability = ability; this.kind = kind; this.entity = entity;
+            this.x = x; this.y = y; this.z = z;
+            this.f = f == null ? new float[0] : f;
+            this.n = n == null ? new int[0] : n;
+            this.l = l == null ? new long[0] : l;
+        }
+
+        public AbilityFx(com.trueoneabove.ability.Ability a, int kind, int entity, net.minecraft.world.phys.Vec3 at, float... f) {
+            this(a.ordinal(), kind, entity, at.x, at.y, at.z, f, null, null);
+        }
+
+        public static void encode(AbilityFx m, FriendlyByteBuf b) {
+            b.writeVarInt(m.ability); b.writeVarInt(m.kind); b.writeVarInt(m.entity);
+            b.writeDouble(m.x); b.writeDouble(m.y); b.writeDouble(m.z);
+            b.writeVarInt(m.f.length);
+            for (float v : m.f) b.writeFloat(v);
+            b.writeVarInt(m.n.length);
+            for (int v : m.n) b.writeVarInt(v);
+            b.writeVarInt(m.l.length);
+            for (long v : m.l) b.writeLong(v);
+        }
+
+        public static AbilityFx decode(FriendlyByteBuf b) {
+            int ab = b.readVarInt(), kind = b.readVarInt(), ent = b.readVarInt();
+            double x = b.readDouble(), y = b.readDouble(), z = b.readDouble();
+            int nf = b.readVarInt();
+            if (nf < 0 || nf > 1024) throw new IllegalArgumentException("AbilityFx: " + nf + " floats");
+            float[] f = new float[nf];
+            for (int i = 0; i < nf; i++) f[i] = b.readFloat();
+            int nn = b.readVarInt();
+            if (nn < 0 || nn > 8192) throw new IllegalArgumentException("AbilityFx: " + nn + " ints");
+            int[] n = new int[nn];
+            for (int i = 0; i < nn; i++) n[i] = b.readVarInt();
+            int nl = b.readVarInt();
+            if (nl < 0 || nl > 8192) throw new IllegalArgumentException("AbilityFx: " + nl + " longs");
+            long[] l = new long[nl];
+            for (int i = 0; i < nl; i++) l[i] = b.readLong();
+            return new AbilityFx(ab, kind, ent, x, y, z, f, n, l);
+        }
+
+        public static void handle(AbilityFx m, Supplier<NetworkEvent.Context> ctx) {
+            ctx.get().enqueueWork(() -> DistExecutor.unsafeRunWhenOn(Dist.CLIENT,
+                    () -> () -> com.trueoneabove.client.ability.AbilityClient.onFx(m)));
+            ctx.get().setPacketHandled(true);
+        }
     }
 
     // ------------------------------------------------------------ the Gate of Babylon
