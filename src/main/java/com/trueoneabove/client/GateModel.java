@@ -23,31 +23,44 @@ final class GateModel {
     private static final float SX = 0.375f, SY = 0.85f, SZ = 0.375f;
 
     /** Where (as a fraction of the length from the tip) the blade ends, the lower guard's middle, the pommel's. */
-    static final float BLADE_END = 0.662f, GUARD_MID = 0.77f, POMMEL_MID = 0.975f;
+    static final float BLADE_END = 0.662f, GUARD_MID = 0.77f, POMMEL_MID = 0.975f;  // the small swords' (the giant's: GateGiantData)
     /** Half the guard's thickness, as a fraction of the length. */
     static final float GUARD_TH = 0.026f;
 
     private static final float[] FQ, FR, FE, LQ, LR, LE, HW;
     private static final int[] FC, LC;
     private static final float[] FMIN, FMAX, LMIN, LMAX;
-    /** The giant: per quad 4 x (s, w, k, normal s, w, k); colours, glow, and the span along s. */
-    private static final float[] GQ, GE, GMIN, GMAX;
-    private static final int[] GC;
+    /** The giant, as a fine and a lighter mesh: per quad 4 x (s, w, k, normal s, w, k); colours, glow, and the span along s. */
+    private static final class Giant {
+        final int n;
+        final float[] q, e, lo, hi;
+        final int[] c;
+
+        Giant(int n, String[] q, String e, String c) {
+            this.n = n;
+            this.q = floats(String.join(" ", q));
+            this.e = floats(e);
+            this.c = colours(c);
+            lo = new float[n]; hi = new float[n];
+            for (int i = 0; i < n; i++) {
+                float a = Float.MAX_VALUE, b = -Float.MAX_VALUE;
+                for (int k = 0; k < 4; k++) { float v = this.q[i * 24 + k * 6]; a = Math.min(a, v); b = Math.max(b, v); }
+                lo[i] = a; hi[i] = b;
+            }
+        }
+    }
+
+    private static final Giant FINE, LITE;
+    private static final float[] GHW;
 
     static {
         FQ = floats(GateModelData.FULL_Q); FR = floats(GateModelData.FULL_R); FE = floats(GateModelData.FULL_E);
         LQ = floats(GateModelData.LOW_Q); LR = floats(GateModelData.LOW_R); LE = floats(GateModelData.LOW_E);
         FC = colours(GateModelData.FULL_RGB); LC = colours(GateModelData.LOW_RGB);
         HW = floats(GateModelData.HW);
-        float[] g = floats(String.join(" ", GateGiantData.Q));
-        GQ = g;
-        GE = floats(GateGiantData.E); GC = colours(GateGiantData.RGB);
-        GMIN = new float[GateGiantData.N]; GMAX = new float[GateGiantData.N];
-        for (int i = 0; i < GateGiantData.N; i++) {
-            float a = Float.MAX_VALUE, b = -Float.MAX_VALUE;
-            for (int c = 0; c < 4; c++) { float v = g[i * 24 + c * 6]; a = Math.min(a, v); b = Math.max(b, v); }
-            GMIN[i] = a; GMAX[i] = b;
-        }
+        FINE = new Giant(GateGiantData.N, GateGiantData.Q, GateGiantData.E, GateGiantData.RGB);
+        LITE = new Giant(GateGiantLiteData.N, GateGiantLiteData.Q, GateGiantLiteData.E, GateGiantLiteData.RGB);
+        GHW = floats(GateGiantData.HW);
         FMIN = new float[GateModelData.FULL_N]; FMAX = new float[GateModelData.FULL_N];
         LMIN = new float[GateModelData.LOW_N]; LMAX = new float[GateModelData.LOW_N];
         span(FQ, FMIN, FMAX);
@@ -88,6 +101,9 @@ final class GateModel {
 
     /** Loads the meshes (called once at start-up, so the first Gate doesn't stutter parsing them). */
     static void warm() {}
+
+    /** The giant's half width at s (a fraction of its length from the tip). */
+    static float giantHalfWidth(float s) { return GHW[Mth.clamp(Math.round(s * (GHW.length - 1)), 0, GHW.length - 1)]; }
 
     /** Half the width at s (a fraction of the length from the tip). */
     static float halfWidth(float s) { return HW[Mth.clamp(Math.round(s * (HW.length - 1)), 0, HW.length - 1)]; }
@@ -133,10 +149,13 @@ final class GateModel {
     /**
      * Draws the giant (as {@link #draw}, its own fine mesh), smoothly shaded: each corner lit by its own normal.
      */
-    static void drawGiant(VertexConsumer vc, Matrix4f m, float tx, float ty, float tz,
+    static void drawGiant(VertexConsumer vc, Matrix4f m, boolean fine, float tx, float ty, float tz,
                           float dx, float dy, float dz, float wx, float wy, float wz, float kx, float ky, float kz,
                           float len, float top) {
-        int n = GateGiantData.N;
+        Giant mesh = fine ? FINE : LITE;
+        float[] GQ = mesh.q, GE = mesh.e, GMIN = mesh.lo, GMAX = mesh.hi;
+        int[] GC = mesh.c;
+        int n = mesh.n;
         boolean cut = top < 0.9999f;
         float molten = 0.012f;
         float ux = dx * len, uy = dy * len, uz = dz * len, vx = wx * len, vy = wy * len, vz = wz * len;
