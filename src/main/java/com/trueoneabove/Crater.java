@@ -61,7 +61,15 @@ public final class Crater {
     /** Give up on a job after this many ticks (a chunk that never loads). */
     private static final int MAX_AGE = 2400;
     /** Send to clients, keep exact shapes (no neighbour reactions: nothing pops off or starts falling), no drops. */
-    private static final int FLAGS = 2 | 16 | 32;
+    /**
+     * Set quietly: no block-by-block updates to clients (each one makes the client relight and re-mesh as it comes,
+     * thousands a second). The changed chunks go to the players watching them whole, every few ticks: see {@link #flushChunks}.
+     */
+    private static final int FLAGS = 16 | 32;
+    /** Ticks between sending the changed chunks. */
+    private static final int RESEND = Platform.ANDROID ? 8 : 4;
+    private static final Map<ServerLevel, it.unimi.dsi.fastutil.longs.LongOpenHashSet> DIRTY = new HashMap<>();
+    private static int resendClock;
 
     private static final TicketType<ChunkPos> TICKET =
             TicketType.create("trueoneabove_crater", Comparator.comparingLong(ChunkPos::toLong), MAX_AGE);
@@ -96,9 +104,8 @@ public final class Crater {
         int[] rx, rz, rd, rl;
         final RandomSource rnd;
         int next, stage, carved, lined, scorched, age;
-        /** The region ticket holding its chunks loaded (centre chunk, radius in chunks). */
-        ChunkPos ticketAt;
-        int ticketR;
+        /** The chunks it holds loaded (each with its own ticket, as ChunkPos longs). */
+        long[] tickets;
         final long[] ejectPos = new long[48];
         final int[] ejectState = new int[48];
         int ejectN;
@@ -116,27 +123,78 @@ public final class Crater {
 
     private static final List<Job> JOBS = new ArrayList<>();
 
-    private static void ticket(Job j, int x, int z, int reach) {
-        int chunks = Math.min(12, ((reach + 16) >> 4) + 1);
-        ChunkPos c = new ChunkPos(x >> 4, z >> 4);
-        j.level.getChunkSource().addRegionTicket(TICKET, c, chunks, c);
-        j.ticketAt = c;
-        j.ticketR = chunks;
+    /**
+     * Holds every chunk the job touches loaded, and only those: each at the plain loaded level (no entity or block
+     * ticking spreading out round it, which on a phone means hundreds of chunks of mobs waking up).
+     */
+    private static void ticket(Job j, long[] chunks) {
+        j.tickets = chunks;
+        for (long c : chunks) {
+            ChunkPos cp = new ChunkPos(c);
+            j.level.getChunkSource().addRegionTicket(TICKET, cp, 0, cp);
+        }
         com.trueoneabove.compat.DistantHorizonsCompat.busy(120);
     }
 
+    /** The chunks within {@code reach} of (x, z). */
+    private static long[] chunksRound(int x, int z, int reach) {
+        it.unimi.dsi.fastutil.longs.LongArrayList out = new it.unimi.dsi.fastutil.longs.LongArrayList();
+        int c0x = (x - reach) >> 4, c1x = (x + reach) >> 4, c0z = (z - reach) >> 4, c1z = (z + reach) >> 4;
+        for (int cx = c0x; cx <= c1x; cx++) {
+            for (int cz = c0z; cz <= c1z; cz++) {
+                // nearest point of the chunk to the centre
+                int nx = Mth.clamp(x, cx << 4, (cx << 4) + 15), nz = Mth.clamp(z, cz << 4, (cz << 4) + 15);
+                if ((long) (nx - x) * (nx - x) + (long) (nz - z) * (nz - z) <= (long) reach * reach) out.add(ChunkPos.asLong(cx, cz));
+            }
+        }
+        return out.toLongArray();
+    }
+
     /**
-     * A finished job lets its chunks go at once (instead of when the ticket times out), unless another job still
-     * holds the same ticket: chunks out of everyone's view then unload and save, and Distant Horizons rebuilds their
-     * distant terrain from the save, crater and all.
+     * A finished job lets its chunks go at once (instead of when the tickets time out), except those another job
+     * still holds: chunks out of everyone's view then unload and save, and Distant Horizons rebuilds their distant
+     * terrain from the save, crater and all.
      */
     private static void release(Job j) {
-        if (j.ticketAt == null) return;
-        for (Job o : JOBS) {
-            if (o != j && o.level == j.level && j.ticketAt.equals(o.ticketAt) && o.ticketR == j.ticketR) return;
+        if (j.tickets == null) return;
+        for (long c : j.tickets) {
+            boolean shared = false;
+            for (Job o : JOBS) {
+                if (o == j || o.level != j.level || o.tickets == null) continue;
+                for (long d : o.tickets) if (d == c) { shared = true; break; }
+                if (shared) break;
+            }
+            if (shared) continue;
+            ChunkPos cp = new ChunkPos(c);
+            j.level.getChunkSource().removeRegionTicket(TICKET, cp, 0, cp);
         }
-        j.level.getChunkSource().removeRegionTicket(TICKET, j.ticketAt, j.ticketR, j.ticketAt);
-        j.ticketAt = null;
+        j.tickets = null;
+    }
+
+    /** Sets a block quietly and notes its chunk, to be sent whole. */
+    private static void set(ServerLevel level, BlockPos p, BlockState st) {
+        if (level.setBlock(p, st, FLAGS)) DIRTY.computeIfAbsent(level, l -> new it.unimi.dsi.fastutil.longs.LongOpenHashSet()).add(ChunkPos.asLong(p));
+    }
+
+    /** Sends every chunk changed since last time, whole and lit, to the players watching it. */
+    private static void flushChunks() {
+        if (DIRTY.isEmpty()) return;
+        for (Map.Entry<ServerLevel, it.unimi.dsi.fastutil.longs.LongOpenHashSet> e : DIRTY.entrySet()) {
+            ServerLevel level = e.getKey();
+            var cache = level.getChunkSource();
+            it.unimi.dsi.fastutil.longs.LongIterator li = e.getValue().iterator();
+            while (li.hasNext()) {
+                long c = li.nextLong();
+                ChunkPos cp = new ChunkPos(c);
+                net.minecraft.world.level.chunk.LevelChunk ch = cache.getChunkNow(cp.x, cp.z);
+                if (ch == null) continue;
+                List<net.minecraft.server.level.ServerPlayer> watching = cache.chunkMap.getPlayers(cp, false);
+                if (watching.isEmpty()) continue;
+                var pkt = new net.minecraft.network.protocol.game.ClientboundLevelChunkWithLightPacket(ch, level.getLightEngine(), null, null);
+                for (net.minecraft.server.level.ServerPlayer sp : watching) sp.connection.send(pkt);
+            }
+        }
+        DIRTY.clear();
     }
 
     /** The small crater, centred on (x, z), its rim level with y (the top of the ground there). */
@@ -145,7 +203,7 @@ public final class Crater {
     /** A crater of the given radius (up to {@link #BIG}). */
     public static void start(ServerLevel level, int x, int y, int z, long seed, int radius) {
         Job j = new Job(level, x, y, z, seed, Mth.clamp(radius, 3, BIG), false);
-        ticket(j, x, z, Math.max(j.scorch, j.r + j.rim));
+        ticket(j, chunksRound(x, z, Math.max(j.scorch, j.r + j.rim) + 1));
         JOBS.add(j);
     }
 
@@ -184,11 +242,14 @@ public final class Crater {
         int n = cells.size(), i = 0;
         j.rx = new int[n]; j.rz = new int[n]; j.rd = new int[n]; j.rl = new int[n];
         for (int[] c : cells.values()) { j.rx[i] = c[0]; j.rz[i] = c[1]; j.rd[i] = c[2]; j.rl[i] = c[3]; i++; }
-        ticket(j, x, z, half + 16);
+        it.unimi.dsi.fastutil.longs.LongLinkedOpenHashSet rc = new it.unimi.dsi.fastutil.longs.LongLinkedOpenHashSet();
+        for (int k = 0; k < n; k++) rc.add(ChunkPos.asLong(j.rx[k] >> 4, j.rz[k] >> 4));
+        ticket(j, rc.toLongArray());
         JOBS.add(j);
     }
 
     public static void tick() {
+        if (++resendClock % RESEND == 0 || JOBS.isEmpty()) flushChunks();
         if (JOBS.isEmpty()) return;
         long t0 = System.nanoTime();
         int budget = BUDGET;
@@ -210,6 +271,7 @@ public final class Crater {
 
     public static void reset() {
         JOBS.clear();
+        DIRTY.clear();
         smokeJob = null;
         smokeState = 0;
         smokeReport = "";
@@ -263,7 +325,7 @@ public final class Crater {
             p.set(x, y, z);
             BlockState st = level.getBlockState(p);
             if (st.isAir() || !breakable(level, p, st)) continue;
-            level.setBlock(p, Blocks.AIR.defaultBlockState(), FLAGS);
+            set(level, p, Blocks.AIR.defaultBlockState());
             changed++;
             j.carved++;
             eject(j, p, st);
@@ -271,7 +333,7 @@ public final class Crater {
         p.set(x, floor - 1, z);
         BlockState under = level.getBlockState(p);
         if (!under.isAir() && breakable(level, p, under)) {
-            level.setBlock(p, lining(j.rnd, rr), FLAGS);
+            set(level, p, lining(j.rnd, rr));
             changed++;
             j.lined++;
         }
@@ -280,7 +342,7 @@ public final class Crater {
             p.set(x, floor - 2, z);
             BlockState deeper = level.getBlockState(p);
             if (!deeper.isAir() && breakable(level, p, deeper)) {
-                level.setBlock(p, (j.rnd.nextFloat() < 0.7F ? Blocks.MAGMA_BLOCK : Blocks.BLACKSTONE).defaultBlockState(), FLAGS);
+                set(level, p, (j.rnd.nextFloat() < 0.7F ? Blocks.MAGMA_BLOCK : Blocks.BLACKSTONE).defaultBlockState());
                 changed++;
             }
         }
@@ -311,7 +373,7 @@ public final class Crater {
         if (!ground.getFluidState().isEmpty() || ground.is(BlockTags.LOGS) || ground.isAir()) return 1;
         int changed = 0;
         if (ground.is(BlockTags.DIRT) && j.rnd.nextFloat() < 0.8F * (1.0F - (float) t) && breakable(level, p, ground)) {
-            level.setBlock(p, Blocks.COARSE_DIRT.defaultBlockState(), FLAGS);
+            set(level, p, Blocks.COARSE_DIRT.defaultBlockState());
             changed++;
         }
         double lip = 2.6D * Math.max(1.0D, j.r / (double) RADIUS);
@@ -323,7 +385,7 @@ public final class Crater {
             if (Monolith.protects(level, p)) break;
             float f = j.rnd.nextFloat();
             Block b = f < 0.4F ? Blocks.COARSE_DIRT : f < 0.65F ? Blocks.COBBLED_DEEPSLATE : f < 0.85F ? Blocks.TUFF : Blocks.BLACKSTONE;
-            level.setBlock(p, b.defaultBlockState(), FLAGS);
+            set(level, p, b.defaultBlockState());
             changed++;
         }
         return Math.max(1, changed);
@@ -346,7 +408,7 @@ public final class Crater {
         // grass and flowers burn away
         BlockState plant = level.getBlockState(p);
         if (!plant.isAir() && plant.canBeReplaced() && plant.getFluidState().isEmpty() && breakable(level, p, plant)) {
-            level.setBlock(p, Blocks.AIR.defaultBlockState(), FLAGS);
+            set(level, p, Blocks.AIR.defaultBlockState());
             changed++;
         }
         p.set(x, sy - 1, z);
@@ -356,14 +418,14 @@ public final class Crater {
         Block to = t < 0.3D && r < 0.14D ? Blocks.MAGMA_BLOCK
                 : t < 0.6D ? (r < 0.55D ? Blocks.COBBLED_DEEPSLATE : Blocks.BASALT)
                 : (r < 0.75D ? Blocks.COARSE_DIRT : Blocks.COBBLED_DEEPSLATE);
-        level.setBlock(p, to.defaultBlockState(), FLAGS);
+        set(level, p, to.defaultBlockState());
         changed++;
         j.scorched++;
         if (t < 0.5D && j.rnd.nextBoolean()) {
             p.set(x, sy - 2, z);
             BlockState below = level.getBlockState(p);
             if (!below.isAir() && natural(below) && breakable(level, p, below)) {
-                level.setBlock(p, (j.rnd.nextBoolean() ? Blocks.COBBLED_DEEPSLATE : Blocks.BASALT).defaultBlockState(), FLAGS);
+                set(level, p, (j.rnd.nextBoolean() ? Blocks.COBBLED_DEEPSLATE : Blocks.BASALT).defaultBlockState());
                 changed++;
             }
         }
@@ -396,7 +458,7 @@ public final class Crater {
         BlockState plant = level.getBlockState(p);
         int changed = 0;
         if (!plant.isAir() && plant.canBeReplaced() && plant.getFluidState().isEmpty() && breakable(level, p, plant)) {
-            level.setBlock(p, Blocks.AIR.defaultBlockState(), FLAGS);
+            set(level, p, Blocks.AIR.defaultBlockState());
             changed++;
         }
         for (int k = 1; k <= deep + 1; k++) {
@@ -407,13 +469,13 @@ public final class Crater {
             p.set(x, sy - k, z);
             BlockState st = level.getBlockState(p);
             if (st.isAir() || !breakable(level, p, st) || st.is(BlockTags.LOGS)) continue;
-            level.setBlock(p, Blocks.AIR.defaultBlockState(), FLAGS);
+            set(level, p, Blocks.AIR.defaultBlockState());
             changed++;
         }
         p.set(x, sy - deep - 1, z);
         BlockState bottom = level.getBlockState(p);
         if (!bottom.isAir() && breakable(level, p, bottom)) {
-            level.setBlock(p, (j.rnd.nextFloat() < 0.35F ? Blocks.MAGMA_BLOCK : Blocks.BLACKSTONE).defaultBlockState(), FLAGS);
+            set(level, p, (j.rnd.nextFloat() < 0.35F ? Blocks.MAGMA_BLOCK : Blocks.BLACKSTONE).defaultBlockState());
             changed++;
         }
         return changed;
@@ -442,7 +504,7 @@ public final class Crater {
                 p.set(x, y, z);
                 BlockState st = level.getBlockState(p);
                 if (st.isAir() || !breakable(level, p, st)) continue;
-                level.setBlock(p, Blocks.AIR.defaultBlockState(), FLAGS);
+                set(level, p, Blocks.AIR.defaultBlockState());
                 changed++;
                 j.carved++;
                 eject(j, p, st);
@@ -453,7 +515,7 @@ public final class Crater {
                 float f = j.rnd.nextFloat();
                 Block b = off < 0.35D ? (f < 0.5F ? Blocks.MAGMA_BLOCK : f < 0.8F ? Blocks.BLACKSTONE : Blocks.GILDED_BLACKSTONE)
                         : (f < 0.4F ? Blocks.BLACKSTONE : f < 0.7F ? Blocks.BASALT : f < 0.9F ? Blocks.COBBLED_DEEPSLATE : Blocks.MAGMA_BLOCK);
-                level.setBlock(p, b.defaultBlockState(), FLAGS);
+                set(level, p, b.defaultBlockState());
                 changed++;
                 j.lined++;
             }
@@ -516,13 +578,13 @@ public final class Crater {
                     bottom = cy + dy;
                     if (st.isAir() || !breakable(level, p, st)) continue;
                     if (!natural(st) && !st.canBeReplaced()) continue;
-                    level.setBlock(p, Blocks.AIR.defaultBlockState(), FLAGS);
+                    set(level, p, Blocks.AIR.defaultBlockState());
                 }
                 if (bottom == Integer.MAX_VALUE || rnd.nextFloat() > 0.45F) continue;
                 p.set(x + dx, bottom - 1, z + dz);
                 BlockState st = level.getBlockState(p);
                 if (!st.isAir() && natural(st) && breakable(level, p, st)) {
-                    level.setBlock(p, (rnd.nextFloat() < 0.6F ? Blocks.COARSE_DIRT : Blocks.BLACKSTONE).defaultBlockState(), FLAGS);
+                    set(level, p, (rnd.nextFloat() < 0.6F ? Blocks.COARSE_DIRT : Blocks.BLACKSTONE).defaultBlockState());
                 }
             }
         }
@@ -532,6 +594,8 @@ public final class Crater {
 
     private static void eject(Job j, BlockPos p, BlockState st) {
         if (j.ejectN >= j.ejectPos.length || j.rnd.nextInt(5) != 0) return;
+        // (where entities don't tick, a thrown block would hang in the air)
+        if (!j.level.isPositionEntityTicking(p)) return;
         j.ejectPos[j.ejectN] = p.asLong();
         j.ejectState[j.ejectN] = Block.getId(st);
         j.ejectN++;
