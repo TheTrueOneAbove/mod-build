@@ -1,11 +1,19 @@
 # Third-party notices
 
-## God Wand (Sword Rain)
+## God Wand
 
 The wall of swords in the Gate of Babylon (`GateWall.java`: its staggered lattice, 240 x 60 block size, curve and
 spawn order) and the idea of two flanking giant swords 46 blocks to each side of the main strike follow the Sword
-Rain skill of the God Wand mod. Its Java source is MIT-licensed; its textures, sounds and branding are not and are
-not used here.
+Rain skill of the God Wand mod.
+
+The Alt abilities in `com.trueoneabove.ability` and `com.trueoneabove.client.ability` (Spatial Path, Stone Cannon,
+Singularity, Earth Drill, Supernova, I am Atomic, Fuga, Silent Gate, Purple / Blue and Red, Block Dominion) are ports
+of God Wand's skills: their rules, timings, formulas and numbers were carried over from its Java code and rebuilt
+for Forge 1.20.1. The drawing is this mod's own.
+
+God Wand's Java source is MIT-licensed (below). Its textures, sounds, models and branding are not covered by that
+licence; none of them is copied into this mod, which plays vanilla Minecraft sounds and draws with its own sprite
+sheet instead. The port was made with its authors' permission.
 
 MIT License
 
