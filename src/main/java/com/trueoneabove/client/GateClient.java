@@ -1012,6 +1012,12 @@ public final class GateClient {
     private static VertexConsumer coreBuf;
 
     private static int solidCap() { return q() == 2 ? 360 : q() == 1 ? 160 : 60; }
+    /**
+     * How far (as a share of the usual distance) swords are drawn as 3D models: by distance alone, so a sword never
+     * flips between model and sprite from one frame to the next; it shrinks a little each frame that drew more
+     * than the budget and grows back slowly when there's room.
+     */
+    private static float nearScale = 1f;
 
     /**
      * One sword, tip along (dx, dy, dz), centred on (cx, cy, cz) relative to the camera (it sits at the origin here).
@@ -1022,12 +1028,13 @@ public final class GateClient {
     private static void weapon(VertexConsumer blade, VertexConsumer add, Matrix4f m, Matrix3f nm,
                                float cx, float cy, float cz, float dx, float dy, float dz, float len, int variant,
                                float glow, float trail) {
-        float d2 = cx * cx + cy * cy + cz * cz, near = len * 12f;
+        float d2 = cx * cx + cy * cy + cz * cz, near = len * 12f * nearScale;
         // across the blade, facing the camera
         float sx = dy * -cz - dz * -cy, sy = dz * -cx - dx * -cz, sz = dx * -cy - dy * -cx;
         float sl = Mth.sqrt(sx * sx + sy * sy + sz * sz);
         if (sl < 1.0E-4f) { sx = rx; sy = ry; sz = rz; } else { sx /= sl; sy /= sl; sz /= sl; }
-        boolean solid = d2 < near * near && coreBuf != null && solidSwords < solidCap();
+        // (the hard stop at three times the budget only guards the frame time in an extreme case)
+        boolean solid = d2 < near * near && coreBuf != null && solidSwords < solidCap() * 3;
         if (solid) {
             // half turned to the world (flat across its flight: d x up), so it reads as a solid thing in 3D; all
             // the way to facing the camera at the edge of the near range, where it becomes the sprite
@@ -1101,6 +1108,8 @@ public final class GateClient {
         VertexConsumer blade = buf.getBuffer(FxRenderTypes.GATE_BLADE);
         VertexConsumer smoke = buf.getBuffer(FxRenderTypes.GATE_SMOKE);
         VertexConsumer solid = buf.getBuffer(FxRenderTypes.CORE);
+        if (solidSwords > solidCap()) nearScale = Math.max(0.15f, nearScale * 0.9f);
+        else if (solidSwords < solidCap() * 0.7f) nearScale = Math.min(1f, nearScale * 1.02f);
         solidSwords = 0;
         coreBuf = solid;
         for (G g : GATES.values()) draw(g, m, nm, add, blade, smoke, solid, c, pt);
