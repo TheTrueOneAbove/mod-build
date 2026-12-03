@@ -47,7 +47,8 @@ import java.util.UUID;
 public final class Gate {
     private Gate() {}
 
-    public static final int DURATION = 600;
+    /** Thirty-two seconds (and however long it waits for its caster's word). */
+    public static final int DURATION = 640;
     /** Timeline, in ticks from the cast. The client's visuals follow the same marks. */
     public static final int FIRE_START = 150, ALL_AT_ONCE = 470, FINALE = 520, FINALE_HIT = 560;
     /** When the spot the last sword will strike is fixed (and sent to everyone): the swords start to gather there. */

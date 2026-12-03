@@ -114,3 +114,35 @@ Client visuals can't be tested by CI (dedicated server only), so expect to tune 
 Also from the God Wand Sword Rain idea list (re-made, nothing copied): a ceiling of dark cloud over the fight, a curved wall of swords hanging behind the caster that joins the swirl into the giant sword, and falling speed lines as the sword drops.
 
 The sky wall is now the hex lattice from God Wand's Sword Rain (760 / 460 / 220 swords), and two **flanking giant swords** fall 46 blocks to each side of the main one, 1.25 and 2.5 seconds after it, each with its own smaller crater and 100 damage within 12 blocks. See THIRD_PARTY_NOTICES.md.
+
+## Gate of Babylon, the full God Wand treatment
+
+- **Unleash it yourself.** Once every gate is open and every blade is loaded, the Gate waits for you:
+  **right-click (or Alt)** to unleash the swords at whatever you're looking at. It fires on its own after
+  `gateWaitTicks` (139 ticks, about 7 s; set it to 0 in `trueoneabove-common.toml` to never wait). While it waits,
+  the camera pulls far back to show the whole sky of gates, then settles over your shoulder so you can aim.
+- **The opponent is held in place** from the cast until the last sword lands: it can't walk, jump, fly or swim
+  away, and it takes **no damage until the giant sword strikes** (1500 to it, 150 to everything else nearby).
+- **New swords.** Every sword is now a light-gold pixel-art sword in Minecraft's item style (our own art). The ones
+  near the camera are real 3D models one pixel thick. Every sword, including the ones in the rings and the wall, slants at the target.
+  The giant sword is the same sword made enormous: each pixel a block of gold, forming pixel by pixel from the tip up.
+- **Terrain** (gateCrater=true): a huge crater where the last sword lands (radius 38, or 24 on phones), a deep
+  rift torn across the strike (160 blocks long, about 40 deep, glowing at the bottom; gateRift=false turns it
+  off), scorched ground well past the rim, blocks flung out of the blast, smaller craters under the flanking
+  swords, and small pits where the rain of swords lands. All of it is carved a few hundred blocks a tick within a
+  few milliseconds, never touches water or lava columns, chests or anything unbreakable, and tells Distant
+  Horizons to back off while it works.
+- **Camera**: the shot list is ported from God Wand and re-timed. The shots, in order:
+  - a close-up as you rise;
+  - thrown back by the bang as the gates burst open;
+  - the wall of swords opening;
+  - a shot from the ground that tumbles as the river of swords lands;
+  - a huge wide shot from the side;
+  - circling the opponent, punching in on every hit;
+  - inside the coil of swords as the giant sword is forged;
+  - the sword coming down;
+  - ink impact frames;
+  - skimming away from the crater;
+  - looking up as the flanking swords fall.
+
+  The Gate now runs 32 seconds so the flanking swords are in the film.
