@@ -213,7 +213,7 @@ final class GateGiant {
             ribbon(add, m, P, Q, 1.1f + 1.6f * mark, 1f, 0.98f, 0.92f, 0.6f * mark);
             ribbon(add, m, P, Q, 5f, 1f, 0.9f, 0.7f, 0.14f * mark);
             P[1] = gy + 0.15f;
-            float rr = (g.craterR > 0 ? g.craterR : 10) + 2f;
+            float rr = Math.min(g.craterR > 0 ? g.craterR : 10, 18) + 2f;
             flatQuad(add, m, P, rr / 0.958f, -t * 0.03f, GateClient.DIAL_U0, GateClient.DIAL_V0, GateClient.DIAL_U1, GateClient.DIAL_V1,
                     1f, 0.97f, 0.9f, 0.9f * mark);
             flare(add, m, P, 6f * mark, 0.8f);
@@ -234,8 +234,8 @@ final class GateGiant {
             float since = t - GateClient.FINALE_HIT;
             float glow = (0.35f + 0.65f * (float) Math.exp(-since / 30f)) * (1f - Fx.smooth((t - GateClient.SWORD_GONE) / 12f));
             if (glow > 0.01f) {
-                P[0] = gx; P[1] = gy + 0.3f; P[2] = gz;
-                float rr = (g.craterR > 0 ? g.craterR : 8) * 1.4f;
+                P[0] = gx; P[1] = gy - Math.max(0, g.craterD - 1) + 0.3f; P[2] = gz;
+                float rr = Math.min(g.craterR > 0 ? g.craterR : 8, 16) * 1.4f;
                 flatQuad(add, m, P, rr, 0f, GateClient.GLOW_U, GateClient.GLOW_V, GateClient.GLOW_U + GateClient.C128,
                         GateClient.GLOW_V + GateClient.C128, 1f, 0.86f, 0.62f, 0.75f * glow);
                 if (top > 1f) {

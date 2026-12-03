@@ -9,6 +9,8 @@ public final class TOAServerConfig {
     public static final ForgeConfigSpec.BooleanValue WONDERLAND_OPTIMIZE;
     public static final ForgeConfigSpec.IntValue WONDERLAND_ACTIVE_RANGE;
     public static final ForgeConfigSpec.BooleanValue GATE_CRATER;
+    public static final ForgeConfigSpec.BooleanValue GATE_RIFT;
+    public static final ForgeConfigSpec.IntValue GATE_WAIT;
 
     static {
         ForgeConfigSpec.Builder b = new ForgeConfigSpec.Builder();
@@ -23,8 +25,14 @@ public final class TOAServerConfig {
                 .define("wonderlandOptimizations", true);
         WONDERLAND_ACTIVE_RANGE = b.comment("Distance (blocks) from the nearest player within which Wonderland mobs tick every tick.")
                 .defineInRange("wonderlandActiveRange", 40, 16, 128);
-        GATE_CRATER = b.comment("The Gate of Babylon's last sword blasts a crater into the ground where it strikes.")
+        GATE_CRATER = b.comment("The Gate of Babylon changes the ground: the giant swords blast craters, scorch the ground and",
+                        "fling blocks, and the rain of swords leaves small pits. Off: the ground is never touched.")
                 .define("gateCrater", true);
+        GATE_RIFT = b.comment("The last sword of the Gate of Babylon also tears a deep rift across the ground (needs gateCrater).")
+                .define("gateRift", true);
+        GATE_WAIT = b.comment("Ticks the Gate of Babylon waits, swords loaded, for its caster to right-click (or press Alt) and unleash",
+                        "them before it fires on its own. 0: it fires straight away.")
+                .defineInRange("gateWaitTicks", 139, 0, 1200);
         SPEC = b.build();
     }
 

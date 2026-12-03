@@ -52,6 +52,8 @@ public final class Gate {
     public static final int FIRE_START = 150, ALL_AT_ONCE = 470, FINALE = 520, FINALE_HIT = 560;
     /** When the spot the last sword will strike is fixed (and sent to everyone): the swords start to gather there. */
     public static final int FINALE_POINT = 478;
+    /** How far from where the last sword strikes everything else is hit too. */
+    private static final double BLAST = 16.0D;
     /** How far the Gate looks for an opponent. */
     private static final double RANGE = 48.0D;
 
@@ -216,6 +218,18 @@ public final class Gate {
         }
     }
 
+    /** The rain of swords leaves small pits in the ground around the opponent (if they are on the ground). */
+    private static void rainPit(Active a, ServerPlayer sp) {
+        if (!TOAServerConfig.GATE_CRATER.get() || a.aim == null) return;
+        var rnd = a.level.random;
+        double th = rnd.nextDouble() * Math.PI * 2.0D, r = 2.0D + 10.0D * Math.sqrt(rnd.nextDouble());
+        int x = Mth.floor(a.aim.x + Math.cos(th) * r), z = Mth.floor(a.aim.z + Math.sin(th) * r);
+        if (!a.level.hasChunk(x >> 4, z >> 4)) return;
+        int gy = a.level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z);
+        if (Math.abs(gy - a.aim.y) > 6.0D) return;
+        Crater.pit(a.level, x, z, 1 + rnd.nextInt(2), rnd);
+    }
+
     /**
      * Fixes where the last sword comes down: the ground under the opponent (a cave floor if they're in a cave),
      * or straight below them if they're flying. Over water it still strikes, but leaves no crater.
@@ -240,12 +254,12 @@ public final class Gate {
         a.crater = !Double.isNaN(gy) && !wet && TOAServerConfig.GATE_CRATER.get();
         a.finale = new Vec3(c.x, Double.isNaN(gy) ? c.y : gy, c.z);
         TrueOneAboveMod.PACKET_HANDLER.send(near(a, a.finale), new Packets.GateFinale(a.caster, a.finale.x, a.finale.y, a.finale.z,
-                a.crater ? Crater.RADIUS : 0, a.crater ? Crater.DEPTH : 0));
+                a.crater ? Crater.BIG : 0, a.crater ? Crater.depthFor(Crater.BIG) : 0));
     }
 
     private static void finale(Active a, ServerPlayer sp) {
         Vec3 c = a.finale != null ? a.finale : a.aim;
-        double reach = a.crater ? Crater.RADIUS + 2.0D : 10.0D;
+        double reach = BLAST;
         if (a.target != null && valid(a.target, sp)) strike(a.target, sp, 400.0F);
         for (LivingEntity e : a.level.getEntitiesOfClass(LivingEntity.class, new AABB(c, c).inflate(reach, reach + 6.0D, reach),
                 e -> e != a.target && valid(e, sp))) {
@@ -260,7 +274,15 @@ public final class Gate {
         sound(a.level, c, SoundEvents.GENERIC_EXPLODE, 4.0F, 0.6F);
         sound(a.level, c, SoundEvents.LIGHTNING_BOLT_THUNDER, 4.0F, 0.8F);
         sound(a.level, c, SoundEvents.WARDEN_SONIC_BOOM, 3.0F, 0.7F);
-        if (a.crater && a.finale != null) Crater.start(a.level, Mth.floor(c.x), Mth.floor(c.y), Mth.floor(c.z), a.seed);
+        if (a.crater && a.finale != null) {
+            int x = Mth.floor(c.x), y = Mth.floor(c.y), z = Mth.floor(c.z);
+            Crater.fling(a.level, c.x, c.z, 6.0D, Crater.BIG + 14.0D, Platform.ANDROID ? 36 : 90, a.seed);
+            Crater.start(a.level, x, y, z, a.seed, Crater.BIG);
+            if (TOAServerConfig.GATE_RIFT.get()) {
+                Vec3 o = a.origin != null ? a.origin : sp.position();
+                Crater.rift(a.level, o.x, o.z, x, y, z, Crater.RIFT_LENGTH, a.seed);
+            }
+        }
         if (a.finale != null && a.origin != null) {
             long now = a.level.getServer().getTickCount();
             for (int k = 1; k <= 2; k++) {
@@ -304,7 +326,8 @@ public final class Gate {
             f.level().playSound(null, c.x, c.y, c.z, SoundEvents.LIGHTNING_BOLT_THUNDER, SoundSource.PLAYERS, 3.0F, 0.9F);
             if (TOAServerConfig.GATE_CRATER.get()
                     && f.level().getFluidState(new BlockPos(x, y, z)).isEmpty() && f.level().getFluidState(new BlockPos(x, y - 1, z)).isEmpty()) {
-                Crater.start(f.level(), x, y, z, f.seed(), 10);
+                Crater.fling(f.level(), f.x(), f.z(), 4.0D, Crater.FLANK + 8.0D, Platform.ANDROID ? 18 : 45, f.seed());
+                Crater.start(f.level(), x, y, z, f.seed(), Crater.FLANK);
             }
         }
     }
@@ -340,6 +363,7 @@ public final class Gate {
                         new Packets.GateTarget(a.caster, tid, a.aim.x, a.aim.y, a.aim.z));
             }
             if ((a.age & 1) == 0) barrage(a, sp);
+            if (a.age >= FIRE_START + 10 && a.age < FINALE && a.age % (Platform.ANDROID ? 5 : 3) == 0) rainPit(a, sp);
             if (a.age == FINALE_POINT) fixFinale(a, sp);
             if (a.age == FINALE_HIT) finale(a, sp);
             if (a.age == ALL_AT_ONCE) sound(a.level, sp.position(), SoundEvents.BELL_RESONATE, 3.0F, 0.5F);
