@@ -77,9 +77,14 @@ public final class GateClient {
     static final int OPEN_FROM = 68, OPEN_TO = 200;
     static final int FIRE_START = Gate.FIRE_START, ALL_AT_ONCE = Gate.ALL_AT_ONCE;
     static final int FINALE = Gate.FINALE, FINALE_HIT = Gate.FINALE_HIT;
-    static final int CLOSE_FROM = 582;
-    /** The last sword: the swords gather and swirl into it, it is forged, drops, stands in its crater, then burns away. */
-    static final int SWIRL_FROM = 484, FORGE_FROM = 494, FORGE_TO = 536, DROP_FROM = 542;
+    /**
+     * The last sword, counted back from the strike: it falls for 18 ticks; a moment's stillness before that; it forms
+     * from the tip up over 42; and before that the swords swirl round where it will hang for five seconds.
+     */
+    static final int DROP_FROM = FINALE_HIT - 18, FORGE_TO = DROP_FROM - 6, FORGE_FROM = FORGE_TO - 42, SWIRL_FROM = FORGE_FROM - 100;
+    /** How long the swirl turns before the sword starts to form. */
+    static final int VORTEX = FORGE_FROM - SWIRL_FROM;
+    static final int CLOSE_FROM = FINALE_HIT + 22;
     /** The camera is under the coil (looking up) from here: a few ticks before the swords start to swirl, so it is already in place. */
     static final int CAM_COIL = SWIRL_FROM - 12;
     /** The last sword stands in its crater for a minute after it strikes, then burns away slowly (8 seconds). */
@@ -91,8 +96,10 @@ public final class GateClient {
     static final double RISE = 22.0D;
     /** Ticks a weapon takes to slide out of its gate before it flies. */
     static final int EMERGE = 7;
+    /** The shots of the swirl: under it, wide round it, riding round with it, under the sword as it forms. */
+    static final int CAM_WIDE = SWIRL_FROM + 34, CAM_RIDE = SWIRL_FROM + 74, CAM_FORM = FORGE_FROM + 8;
     /** Camera cuts (a quick flash of light on each). */
-    private static final int[] CUTS = {150, 225, 300, 350, 410, CAM_COIL, 568};
+    private static final int[] CUTS = {150, 225, 300, 350, 410, CAM_COIL, CAM_WIDE, CAM_RIDE, CAM_FORM, FINALE_HIT + 8};
 
     // ---------------------------------------------------------------- the sprite sheet (1024 px)
 
@@ -153,15 +160,25 @@ public final class GateClient {
         }
     }
 
-    /** A sword swirling from its gate into the giant sword. */
+    /**
+     * A sword in the swirl: it flies in from where it was (a gate, the wall, the halo) to its place in the vortex,
+     * turns with it, then spirals in to its spot on the giant sword just as the sword forms there.
+     */
     static final class Swirl {
+        /** Where it came from, when, and how long it takes to reach the vortex. */
         final double x, y, z;
-        final float born, dur, spin, arc, hgt, size;
+        final float born, join;
+        /** Its place in the vortex: radius (before the vortex tightens), height above the giant sword's tip, angle. */
+        final float r, h, ph;
+        /** When it leaves the vortex for the sword, when it gets there, and where on the sword (blocks from the tip). */
+        final float c0, c1, hgt;
+        final float arc, size;
         final int variant;
 
-        Swirl(double x, double y, double z, float born, float dur, float spin, float arc, float hgt, float size, int variant) {
-            this.x = x; this.y = y; this.z = z; this.born = born; this.dur = dur; this.spin = spin; this.arc = arc;
-            this.hgt = hgt; this.size = size; this.variant = variant;
+        Swirl(double x, double y, double z, float born, float join, float r, float h, float ph, float c0, float c1, float hgt,
+              float arc, float size, int variant) {
+            this.x = x; this.y = y; this.z = z; this.born = born; this.join = join; this.r = r; this.h = h; this.ph = ph;
+            this.c0 = c0; this.c1 = c1; this.hgt = hgt; this.arc = arc; this.size = size; this.variant = variant;
         }
     }
 
@@ -189,6 +206,14 @@ public final class GateClient {
         final boolean local;
         int targetId, targetTick;
         double tx, ty, tz, ptx, pty, ptz;
+        /** A new opponent: where the aim was when it changed, and when (the aim glides over to them, never jumps). */
+        int switchTick = -1000;
+        double sx0, sy0, sz0;
+        /** Where the camera was framing the strike before the last sword's spot was fixed, and when it was. */
+        int finaleTick = -1000;
+        double mfx, mfy, mfz;
+        /** Which way the swirl turns. */
+        final int vdir;
         /** Everything else the rain of small swords is hitting (entity ids, from the server; never the opponent). */
         int[] victims = new int[0];
         final List<Portal> portals = new ArrayList<>();
@@ -216,6 +241,12 @@ public final class GateClient {
         G[] flank = new G[Gate.RING];
         /** A curved wall of swords behind the caster (x, y, z each), and a ceiling of dark cloud (x, z, size). */
         float[] wall = new float[0], cloud = new float[0];
+        /**
+         * The far gates, out across the sky to the horizon: x, y, z (from the cast), size, how far out (0 near .. 1
+         * at the horizon, on a log scale) and frame, for each; and when each opens.
+         */
+        float[] far = new float[0];
+        int[] farOpen = new int[0];
         float shake, flash;
         /**
          * The wait for the caster's word: the story clock stands at Gate.WAIT_AT while holding. held counts the ticks
@@ -231,6 +262,7 @@ public final class GateClient {
         G(UUID caster, int casterId, int start, long seed, double ox, double oy, double oz, float fx, float fz, boolean local) {
             this.caster = caster; this.casterId = casterId; this.start = start; this.seed = seed;
             this.ox = ox; this.oy = oy; this.oz = oz; this.fx = fx; this.fz = fz; this.local = local;
+            this.vdir = (seed & 1L) == 0L ? 1 : -1;
         }
     }
 
@@ -294,6 +326,10 @@ public final class GateClient {
         G g = GATES.get(m.caster);
         if (g == null) return;
         Vec3 now = targetNow(g, 0f);
+        if (m.targetId != g.targetId) {
+            g.switchTick = ClientState.tick;
+            g.sx0 = now.x; g.sy0 = now.y; g.sz0 = now.z;
+        }
         g.ptx = now.x; g.pty = now.y; g.ptz = now.z;
         g.tx = m.x; g.ty = m.y; g.tz = m.z;
         g.targetId = m.targetId;
@@ -315,6 +351,14 @@ public final class GateClient {
     /** The last sword's spot is fixed (the server's word beats the client's own guess). */
     private static void markFinale(G g, double x, double y, double z, int r, int d) {
         boolean was = g.finaleSet;
+        // the camera glides from where it framed the strike before (the ground under the opponent) to the real spot
+        if (was) {
+            g.mfx = g.ax; g.mfy = g.ay; g.mfz = g.az;
+        } else {
+            Vec3 t = targetNow(g, 0f);
+            g.mfx = t.x; g.mfy = groundAt(t.x, t.z, t.y - 1.0D); g.mfz = t.z;
+        }
+        g.finaleTick = ClientState.tick;
         g.ax = g.pax = x; g.ay = g.pay = y; g.az = g.paz = z;
         g.craterR = r; g.craterD = d;
         g.finaleSet = true;
@@ -395,6 +439,40 @@ public final class GateClient {
         buildWall(g, r, hx, hy, hz);
         buildRings(g, r);
         buildHalo(g, r);
+        buildFar(g, r, hx, hy, hz);
+    }
+
+    /** The far gates: from 70 blocks out to 3200, the horizon in every direction. */
+    static final double FAR_MIN = 70.0D, FAR_MAX = 3200.0D;
+
+    /**
+     * Hundreds more gates across the whole sky, out to the horizon thousands of blocks away: they open in a wave
+     * running outward from the caster, so by the time the swords can fly the sky is full of them as far as you can
+     * see. They only watch (no sword could cross that far in time), and flare when every gate fires at once.
+     */
+    private static void buildFar(G g, Random r, double hx, double hy, double hz) {
+        int n = q() == 2 ? 1500 : q() == 1 ? 900 : 450;
+        g.far = new float[n * 6];
+        g.farOpen = new int[n];
+        double span = Math.log(FAR_MAX / FAR_MIN);
+        for (int i = 0; i < n; i++) {
+            double az = r.nextDouble() * Math.PI * 2.0D;
+            // more of them low down, towards the horizon
+            double el = Math.toRadians(1.5D + 66.0D * Math.pow(r.nextDouble(), 1.7D));
+            double v = r.nextDouble(), d = FAR_MIN * Math.exp(v * span);
+            boolean big = r.nextFloat() < 0.06f;
+            // sized by how big they look (degrees across), not in blocks
+            double look = Math.toRadians(big ? 2.2D + 2.0D * r.nextDouble() : 0.45D + 1.1D * Math.pow(r.nextDouble(), 1.5D));
+            int o = i * 6;
+            g.far[o] = (float) (hx - g.ox + Math.cos(az) * Math.cos(el) * d);
+            g.far[o + 1] = (float) (hy - g.oy + Math.sin(el) * d);
+            g.far[o + 2] = (float) (hz - g.oz + Math.sin(az) * Math.cos(el) * d);
+            g.far[o + 3] = (float) (d * Math.tan(look));
+            g.far[o + 4] = (float) v;
+            g.far[o + 5] = r.nextInt(16);
+            // the wave: the nearest first, the horizon last, all open before the swords can fly
+            g.farOpen[i] = Math.min(OPEN_TO + 20, OPEN_FROM + 14 + (int) (v * (OPEN_TO + 6 - OPEN_FROM - 14)) + r.nextInt(12));
+        }
     }
 
     /** A wall of swords hanging in the sky behind the caster, all pointing at the opponent, and a ceiling of cloud. */
@@ -480,7 +558,16 @@ public final class GateClient {
 
     // ---------------------------------------------------------------- where things are
 
+    /** Where the swords (and the camera) aim: the opponent, gliding over for half a second when it changes. */
     private static Vec3 targetNow(G g, float pt) {
+        Vec3 raw = targetRaw(g, pt);
+        float k = (ClientState.tick - g.switchTick + pt) / 10f;
+        if (k >= 1f) return raw;
+        float e = Fx.smooth(k);
+        return new Vec3(Mth.lerp(e, g.sx0, raw.x), Mth.lerp(e, g.sy0, raw.y), Mth.lerp(e, g.sz0, raw.z));
+    }
+
+    private static Vec3 targetRaw(G g, float pt) {
         Minecraft mc = Minecraft.getInstance();
         Entity te = g.targetId >= 0 && mc.level != null ? mc.level.getEntity(g.targetId) : null;
         if (te != null && te.isAlive()) {
@@ -715,50 +802,66 @@ public final class GateClient {
             }
         }
 
-        // the finale: the swords gather and swirl into one sword the size of a tower
+        // the finale: the swords gather and swirl for five seconds round where the last sword will hang, then pour
+        // into it as it forms, tip first
         if (!g.finaleSet && age >= SWIRL_FROM - 2) {
             markFinale(g, tgt.x, grounded ? groundT : tgt.y - 1.0D, tgt.z, 0, 0);
         }
-        if (age == SWIRL_FROM && g.wall.length > 0) {
-            for (int i = 0; i + 3 < g.wall.length && g.swirl.size() < capSwirl() + g.wall.length / 4; i += 4) {
-                g.swirl.add(new Swirl(g.wall[i], g.wall[i + 1], g.wall[i + 2], age, 26 + rnd.nextInt(14),
-                        (rnd.nextBoolean() ? 1f : -1f) * (2.5f + rnd.nextFloat() * 3f), 4f + rnd.nextFloat() * 10f,
-                        rnd.nextFloat() * GateGiant.L * 0.96f, 2.2f, rnd.nextInt(8)));
+        if (age == SWIRL_FROM && g.finaleSet) {
+            int cap = capSwirl();
+            // the wall of swords breaks into it
+            for (int i = 0; i + 3 < g.wall.length; i += 4) {
+                Swirl w = swirl(g, g.wall[i], g.wall[i + 1], g.wall[i + 2], age, rnd, 2.2f, rnd.nextInt(8));
+                if (w != null) g.swirl.add(w);
             }
-        }
-        if (age == SWIRL_FROM && g.haloR.length > 0) {
-            // the giant ring breaks and pours into the last sword
-            Vec3 ce = casterEye(g, 1f);
-            double[] hp = new double[3];
-            int total = 0;
-            for (int n : g.haloN) total += n;
-            int want = capSwirl() / 2, stride = Math.max(1, total / Math.max(1, want));
-            int idx = 0;
-            for (int i = 0; i < g.haloR.length; i++) {
-                for (int j = 0; j < g.haloN[i]; j++, idx++) {
-                    if (idx % stride != 0) continue;
-                    haloPos(g, i, j, age + g.held, ce.x, ce.y - 0.2D, ce.z, hp);
-                    g.swirl.add(new Swirl(hp[0], hp[1], hp[2], age, 24 + rnd.nextInt(16),
-                            (rnd.nextBoolean() ? 1f : -1f) * (2.5f + rnd.nextFloat() * 3f), 4f + rnd.nextFloat() * 10f,
-                            rnd.nextFloat() * GateGiant.L * 0.96f, g.haloLen[i] * 0.8f, (i + j) & 7));
+            // and the giant ring round the caster breaks and pours in (half of what's left of the budget)
+            if (g.haloR.length > 0) {
+                Vec3 ce = casterEye(g, 1f);
+                double[] hp = new double[3];
+                int total = 0;
+                for (int n : g.haloN) total += n;
+                int want = Math.max(cap / 8, (cap - g.swirl.size()) / 2), stride = Math.max(1, total / Math.max(1, want));
+                int idx = 0;
+                for (int i = 0; i < g.haloR.length; i++) {
+                    for (int j = 0; j < g.haloN[i]; j++, idx++) {
+                        if (idx % stride != 0) continue;
+                        haloPos(g, i, j, age + g.held, ce.x, ce.y - 0.2D, ce.z, hp);
+                        Swirl w = swirl(g, hp[0], hp[1], hp[2], age, rnd, g.haloLen[i] * 0.8f, (i + j) & 7);
+                        if (w != null) g.swirl.add(w);
+                    }
                 }
             }
         }
-        if (g.finaleSet && age >= SWIRL_FROM && age < DROP_FROM - 30 && !g.portals.isEmpty() && g.swirl.size() < capSwirl()) {
-            int per = capSwirl() / (DROP_FROM - 30 - SWIRL_FROM) + 1;
+        // the gates pour more in for the first three seconds
+        if (g.finaleSet && age > SWIRL_FROM && age < SWIRL_FROM + 60 && !g.portals.isEmpty() && g.swirl.size() < capSwirl()) {
+            int per = capSwirl() / 4 / 60 + 1;
             for (int i = 0; i < per; i++) {
                 Portal p = g.portals.get(rnd.nextInt(g.portals.size()));
                 if (!p.opened) continue;
-                g.swirl.add(new Swirl(p.x, p.y, p.z, age, 22 + rnd.nextInt(14), (rnd.nextBoolean() ? 1f : -1f) * (2.5f + rnd.nextFloat() * 3f),
-                        4f + rnd.nextFloat() * 10f, rnd.nextFloat() * GateGiant.L * 0.96f, 1.1f + rnd.nextFloat() * 1.3f, rnd.nextInt(8)));
+                Swirl w = swirl(g, p.x, p.y, p.z, age, rnd, 1.1f + rnd.nextFloat() * 1.3f, rnd.nextInt(8));
+                if (w != null) g.swirl.add(w);
             }
         }
+        if (g.finaleSet && age >= SWIRL_FROM && age < FORGE_FROM && (age - SWIRL_FROM) % 20 == 0 && g.end < 0) {
+            // the roar of it, rising as it tightens
+            double tip = GateGiant.tipY(g, age);
+            float vs = (age - SWIRL_FROM) / (float) VORTEX;
+            play(SoundEvents.TRIDENT_RIPTIDE_2, g.ax, tip + 40.0D, g.az, 4.0f, 0.5f + 0.5f * vs);
+            if ((age - SWIRL_FROM) % 40 == 0) play(SoundEvents.ELYTRA_FLYING, g.ax, tip + 30.0D, g.az, 3.0f, 0.6f + 0.4f * vs);
+        }
+        if (g.finaleSet && age == FORGE_FROM && g.end < 0) {
+            double tip = GateGiant.tipY(g, age);
+            play(SoundEvents.BELL_RESONATE, g.ax, tip, g.az, 4.0f, 0.5f);
+            play(SoundEvents.END_PORTAL_SPAWN, g.ax, tip + 20.0D, g.az, 4.0f, 0.8f);
+        }
         if (!g.swirl.isEmpty()) {
+            // a Gate cut short takes its swirl with it
+            if (g.end >= 0 && !g.finaleHit && ClientState.tick - g.end > 12) g.swirl.clear();
             int keepS = 0;
             List<Swirl> sl = g.swirl;
             for (int i = 0, n = sl.size(); i < n; i++) {
                 Swirl w = sl.get(i);
-                if (age < w.born + w.dur) { sl.set(keepS++, w); continue; }
+                if (age < w.c1) { sl.set(keepS++, w); continue; }
                 if (rnd.nextInt(6) == 0) add(g, new Bit(FLASH, g.ax, GateGiant.tipY(g, age) + w.hgt, g.az, 0f, 0f, 0f, 2.2f, age, 5, 0f));
             }
             if (keepS < sl.size()) sl.subList(keepS, sl.size()).clear();
@@ -1243,6 +1346,9 @@ public final class GateClient {
         VertexConsumer blade = buf.getBuffer(FxRenderTypes.GATE_BLADE);
         VertexConsumer smoke = buf.getBuffer(FxRenderTypes.GATE_SMOKE);
         VertexConsumer solid = buf.getBuffer(FxRenderTypes.CORE);
+        // the far gates are drawn no further off than this (nearer and smaller in proportion past it, which looks the
+        // same), so the view's far limit never cuts them off, whatever the render distance
+        farReach = Mth.clamp(Minecraft.getInstance().options.renderDistance().get() * 24f, 96f, 480f);
         if (solidQuads > quadCap()) nearScale = Math.max(0.1f, nearScale * 0.85f);
         else if (solidQuads < quadCap() * 0.7f) nearScale = Math.min(1f, nearScale * 1.02f);
         solidQuads = 0;
@@ -1317,6 +1423,25 @@ public final class GateClient {
             if (d2 < 160f * 160f) {
                 billboard(add, m, px, py, pz, s * 2.3f, GLOW_U, GLOW_V, GLOW_U + C128, GLOW_V + C128, 1f, 0.88f, 0.66f, 0.2f);
             }
+            if (d2 < 110f * 110f) {
+                // a ring of runes turning round the gate (each its own way and pace), and a thin ring of light
+                // breathing just outside its rim
+                float rot = (wallAge * 0.025f + p.frame) * ((p.frame & 1) == 0 ? 1f : -0.8f), cr = Mth.cos(rot), sr = Mth.sin(rot);
+                float s2 = s * 1.42f;
+                quad(add, m, px, py, pz, (ax * cr + bx * sr) * s2, by * sr * s2, (az * cr + bz * sr) * s2,
+                        (bx * cr - ax * sr) * s2, by * cr * s2, (bz * cr - az * sr) * s2,
+                        DIAL_U0, DIAL_V0, DIAL_U1, DIAL_V1, 1f, 0.93f, 0.74f, 0.5f * k);
+                float br = s * (1.16f + 0.05f * Mth.sin(wallAge * 0.2f + p.frame));
+                quad(add, m, px, py, pz, ax * br, 0f, az * br, bx * br, by * br, bz * br,
+                        RING_U, GLOW_V, RING_U + C128, GLOW_V + C128, 1f, 0.9f, 0.62f, 0.35f * k);
+            }
+            float fired = age - p.lastFire;
+            if (fired >= 0f && fired < 9f && d2 < 150f * 150f) {
+                // a ripple runs out across the gate each time it fires
+                float e = fired / 9f, rs = s * (1f + 1.4f * Fx.easeOutCubic(e));
+                quad(add, m, px, py, pz, ax * rs, 0f, az * rs, bx * rs, by * rs, bz * rs,
+                        RING_U, GLOW_V, RING_U + C128, GLOW_V + C128, 1f, 0.95f, 0.8f, 0.7f * (1f - e));
+            }
             if (age < FINALE && o > 4f && age - p.lastFire >= RELOAD && alive > 0.5f && d2 < 150f * 150f) {
                 // the next blade, waiting in the gate, pointing at the opponent
                 float len = 2.6f * p.bladeSize, off = len * 0.12f;
@@ -1328,6 +1453,9 @@ public final class GateClient {
                 billboard(add, m, px, py, pz, s * 3.4f * f + 0.4f, FLARE_U, GLOW_V, FLARE_U + C128, GLOW_V + C128, 1f, 0.99f, 0.95f, f);
             }
         }
+
+        // 3b. the far gates, out to the horizon
+        drawFar(g, age, oAge, wallAge, alive, c, tgt, m, add);
 
         // 4. weapons flying (they leave from where the loaded blade stood)
         for (Sword s : g.flying) {
@@ -1414,6 +1542,48 @@ public final class GateClient {
                 default -> billboard(add, m, x, y, z, b.size * (1f - a * 0.5f), EMBER_U0, EMBER_V0, EMBER_U1, EMBER_V1,
                         1f, 0.92f, 0.74f, 1f - a);
             }
+        }
+    }
+
+    /** See render(): the farthest the far gates are drawn (they're drawn nearer and smaller in proportion past it). */
+    private static float farReach = 192f;
+
+    /** The far gates (see buildFar): opening in a wave out to the horizon, flaring when every gate fires at once. */
+    private static void drawFar(G g, float age, float oAge, float wallAge, float alive, Vec3 c, Vec3 tgt, Matrix4f m, VertexConsumer add) {
+        int n = g.farOpen.length;
+        if (n == 0 || alive < 0.01f) return;
+        for (int i = 0; i < n; i++) {
+            float o = oAge - g.farOpen[i];
+            if (o < 0f) continue;
+            float k = Fx.easeOutBack(Fx.clamp01(o / 14f)) * alive;
+            if (k < 0.01f) continue;
+            int b = i * 6;
+            double wx = g.ox + g.far[b], wy = g.oy + g.far[b + 1], wz = g.oz + g.far[b + 2];
+            float px = (float) (wx - c.x), py = (float) (wy - c.y), pz = (float) (wz - c.z);
+            float size = g.far[b + 3];
+            if (px * lx + py * ly + pz * lz < -size) continue;
+            float d = Mth.sqrt(px * px + py * py + pz * pz);
+            // past the reach: nearer and smaller in proportion (the same on screen), never cut off by the far limit
+            float sc = d > farReach ? farReach / d : 1f;
+            px *= sc; py *= sc; pz *= sc;
+            double nx = tgt.x - wx, ny = tgt.y - wy, nz = tgt.z - wz, nl = Math.sqrt(nx * nx + ny * ny + nz * nz) + 1.0E-6D;
+            nx /= nl; ny /= nl; nz /= nl;
+            float ax = (float) -nz, az = (float) nx, al = Mth.sqrt(ax * ax + az * az);
+            if (al < 1.0E-4f) { ax = 1f; az = 0f; } else { ax /= al; az /= al; }
+            float bx = (float) (-az * ny), by = (float) (az * nx - ax * nz), bz = (float) (ax * ny);
+            float v = g.far[b + 4];
+            // every gate fires at once: a flash runs out across the sky to the horizon
+            float fireAt = ALL_AT_ONCE + 24f * v;
+            float fire = age >= fireAt ? (float) Math.exp(-(age - fireAt) / 6f) : 0f;
+            float s = size * k * sc;
+            int fr = ((int) (wallAge * 0.6f) + (int) g.far[b + 5]) & 15;
+            // a little dimmer and warmer the further out, as if through more air
+            quad(add, m, px, py, pz, ax * s, 0f, az * s, bx * s, by * s, bz * s, frameU(fr), frameV(fr), frameU(fr) + C128, frameV(fr) + C128,
+                    1f, 0.96f - 0.08f * v, 0.88f - 0.16f * v, Math.min(1f, (0.92f - 0.3f * v) * (1f + 0.8f * fire)));
+            float flare = Math.max(fire, o < 12f ? 1f - o / 12f : 0f);
+            if (flare > 0.02f) billboard(add, m, px, py, pz, s * 3f * flare, FLARE_U, GLOW_V, FLARE_U + C128, GLOW_V + C128, 1f, 0.98f, 0.9f, flare);
+            // only the big ones glow (hundreds of glows across the sky would wash it out)
+            if (size > d * 0.035f) billboard(add, m, px, py, pz, s * 2.2f, GLOW_U, GLOW_V, GLOW_U + C128, GLOW_V + C128, 1f, 0.86f, 0.62f, 0.14f * k);
         }
     }
 
@@ -1526,33 +1696,90 @@ public final class GateClient {
     }
 
     private static final double[] SW = new double[3];
+    private static final float[] CP = new float[3], CQ = new float[3];
 
-    /** Where a swirling sword is at progress u (0..1): spiralling in round the giant sword's axis as it climbs to its spot. */
-    private static void swirlPos(G g, Swirl s, float u, float age) {
-        float e = u * u * (3f - 2f * u);
-        double dx0 = s.x - g.ax, dz0 = s.z - g.az, d0 = Math.sqrt(dx0 * dx0 + dz0 * dz0);
-        double ang = Math.atan2(dz0, dx0) + s.spin * e;
-        double dd = d0 * Math.pow(1.0D - e, 1.4D) + 1.2D * (1.0D - e);
-        SW[0] = g.ax + Math.cos(ang) * dd;
-        SW[2] = g.az + Math.sin(ang) * dd;
-        SW[1] = Mth.lerp(e, (float) s.y, (float) (GateGiant.tipY(g, age) + s.hgt)) + Math.sin(e * Math.PI) * s.arc;
+    /** How far the swirl has turned by story time t (radians, at radius 20: nearer the middle turns faster); it speeds up. */
+    static float vortexSpin(float t) {
+        float s = Mth.clamp((t - SWIRL_FROM) / VORTEX, 0f, 1.6f);
+        return (t - SWIRL_FROM) * 0.085f * (1f + 0.8f * s);
+    }
+
+    /** How far the swirl has tightened by story time t: from its full width down to 58% of it as the sword forms. */
+    static float vortexTight(float t) { return 1f - 0.42f * Fx.smooth((t - SWIRL_FROM) / VORTEX); }
+
+    /**
+     * A sword joining the swirl from (x, y, z) at story time age, bound for a random spot on the giant sword which it
+     * reaches just as the sword forms there; null if it couldn't get there in time.
+     */
+    private static Swirl swirl(G g, double x, double y, double z, int age, RandomSource rnd, float size, int variant) {
+        float L = GateGiant.L, hgt = rnd.nextFloat() * L * 0.96f;
+        double dx = x - g.ax, dz = z - g.az;
+        float join = Mth.clamp((float) Math.sqrt(dx * dx + dz * dz) / 3.5f + 14f, 18f, 48f) + rnd.nextFloat() * 8f;
+        // the sword forms from the tip up, eased in and out: when it reaches hgt (the inverse of smoothstep)
+        float f = hgt / L;
+        float formed = FORGE_FROM + (FORGE_TO - FORGE_FROM) * (0.5f - Mth.sin((float) Math.asin(1.0D - 2.0D * f) / 3f));
+        float c1 = Math.max(formed + rnd.nextFloat() * 3f, age + join + 14f);
+        if (c1 > FORGE_TO + 2f) return null;
+        float c0 = Math.max(c1 - 10f - rnd.nextFloat() * 6f, age + join);
+        // a funnel: narrow at the tip, wide at the pommel, every sword at about the height it will join the sword
+        float h = Mth.clamp(hgt + (rnd.nextFloat() - 0.5f) * 16f, -6f, L + 6f);
+        float r = (9f + 30f * Mth.clamp(h / L, 0f, 1f)) * (0.75f + 0.5f * rnd.nextFloat());
+        return new Swirl(x, y, z, age, join, r, h, rnd.nextFloat() * 6.2832f, c0, c1, hgt, 4f + rnd.nextFloat() * 10f, size, variant);
+    }
+
+    /** Where a swirling sword is at story time t (into SW): flying in, turning with the vortex, or spiralling into the sword. */
+    private static void swirlPos(G g, Swirl s, float t) {
+        double tip = GateGiant.tipY(g, t);
+        float rr = s.r * vortexTight(t);
+        double ang = s.ph + g.vdir * vortexSpin(t) / Math.sqrt(Math.max(4f, rr) / 20f);
+        double ox = Math.cos(ang) * rr, oz = Math.sin(ang) * rr, oy = tip + s.h + 1.6D * Math.sin(ang * 2.0D + s.ph);
+        if (t < s.born + s.join) {
+            // flying in: from where it was to its moving place in the vortex, arcing up on the way
+            float u = Fx.clamp01((t - s.born) / s.join), e = u * u * (3f - 2f * u);
+            SW[0] = lerp(e, s.x, g.ax + ox);
+            SW[1] = lerp(e, s.y, oy) + Math.sin(Math.PI * u) * s.arc;
+            SW[2] = lerp(e, s.z, g.az + oz);
+            return;
+        }
+        if (t >= s.c0) {
+            // into the sword: spiralling in faster and faster to its spot as the sword forms there
+            float v = Fx.clamp01((t - s.c0) / (s.c1 - s.c0)), e = v * v * (3f - 2f * v);
+            double k = Math.pow(1.0D - e, 1.3D);
+            ang += g.vdir * 2.2D * e;
+            ox = Math.cos(ang) * rr * k;
+            oz = Math.sin(ang) * rr * k;
+            oy = lerp(e, oy, tip + s.hgt);
+        }
+        SW[0] = g.ax + ox; SW[1] = oy; SW[2] = g.az + oz;
     }
 
     private static void drawSwirl(G g, float age, Vec3 c, Matrix4f m, Matrix3f nm, VertexConsumer add, VertexConsumer blade) {
         if (g.swirl.isEmpty() || !g.finaleSet) return;
+        // a Gate cut short: the swirl fades with it
+        float gone = g.end >= 0 && !g.finaleHit ? 1f - Fx.smooth((ClientState.tick - g.end) / 12f) : 1f;
+        if (gone < 0.02f) return;
         for (Swirl s : g.swirl) {
-            float u = (age - s.born) / s.dur;
-            if (u < 0f || u >= 1f) continue;
-            swirlPos(g, s, u, age);
+            if (age < s.born || age >= s.c1) continue;
+            swirlPos(g, s, age);
             double x = SW[0], y = SW[1], z = SW[2];
             float cx = (float) (x - c.x), cy = (float) (y - c.y), cz = (float) (z - c.z);
-            float len = 2.6f * s.size;
+            float len = 2.6f * s.size * gone;
             if (cx * lx + cy * ly + cz * lz < -len) continue;
-            swirlPos(g, s, Math.min(1f, u + 0.04f), age);
+            // nose first, along its path
+            swirlPos(g, s, Math.min(s.c1 - 0.01f, age + 0.6f));
             float dx = (float) (SW[0] - x), dy = (float) (SW[1] - y), dz = (float) (SW[2] - z);
             float dl = Mth.sqrt(dx * dx + dy * dy + dz * dz);
             if (dl < 1.0E-5f) continue;
             weapon(blade, add, m, nm, cx, cy, cz, dx / dl, dy / dl, dz / dl, len, s.variant, 0.6f, 4f * s.size);
+        }
+        // a column of light where the sword will be, brighter as the swirl tightens round it
+        float vk = Fx.smooth((age - SWIRL_FROM - 10f) / 30f) * (1f - Fx.smooth((age - FORGE_TO) / 8f)) * gone;
+        if (vk > 0.01f) {
+            double tip = GateGiant.tipY(g, age);
+            CP[0] = (float) (g.ax - c.x); CP[1] = (float) (tip - 4.0D - c.y); CP[2] = (float) (g.az - c.z);
+            CQ[0] = CP[0]; CQ[1] = (float) (tip + GateGiant.L + 6.0D - c.y); CQ[2] = CP[2];
+            GateGiant.ribbon(add, m, CP, CQ, 1.6f + 1.4f * vk, 1f, 0.96f, 0.84f, 0.4f * vk);
+            GateGiant.ribbon(add, m, CP, CQ, 8f, 1f, 0.88f, 0.62f, 0.1f * vk);
         }
     }
 
@@ -1767,7 +1994,7 @@ public final class GateClient {
     //
     // After the God Wand mod's sword-rain cinematic (MIT): its cut list, its thrown-back and tumbling cameras, the
     // shot from inside the coil of swords, the sword coming down and the camera skimming away from the impact,
-    // re-timed for this Gate's thirty-two seconds and re-framed for its sizes (and kept within a phone's view).
+    // re-timed for this Gate's thirty-seven seconds and re-framed for its sizes (and kept within a phone's view).
 
     /** One shot: story ticks t0 to t1, its lens (times 70 degrees of view), and the camera's path through it. */
     private interface Path { void at(Rig r, double u, double t); }
@@ -1912,17 +2139,27 @@ public final class GateClient {
                 double rt = 42.0D - 6.0D * s;
                 look(mx + r.rx * rt - r.fx * 6.0D * s, my + 12.0D + 4.0D * s, mz + r.rz * rt - r.fz * 6.0D * s, mx, my + 4.0D, mz);
             }),
-            // A7 inside the coil: under the sword being forged, rising and turning, looking up as the swords spiral in
-            new Cut(CAM_COIL, FORGE_TO, 1.25, (r, u, t) -> {
-                // it looks up almost at once: the swords spiral in high above, and a level camera never sees them
-                double k = ease(u), tip = GateGiant.tipY(r.g, (float) t);
-                double lift = Math.min(2.5D + 45.0D * k * k, Math.max(2.5D, tip - r.py - 8.0D));
-                double pitch = Math.toRadians(14.0D + 75.0D * ease(Math.min(1.0D, u * 2.4D)));
-                double turn = 2.6D * u * u + 0.3D * u;
-                double hx = r.hx * Math.cos(turn) - r.hz * Math.sin(turn), hz = r.hx * Math.sin(turn) + r.hz * Math.cos(turn);
-                double oy = above(r.py + lift, 2.5D);
-                look(r.px, oy, r.pz, r.px + hx * Math.cos(pitch) * 10.0D, oy + Math.sin(pitch) * 10.0D, r.pz + hz * Math.cos(pitch) * 10.0D);
+            // A7 under the swirl: below where the sword will hang, rising and turning, looking up as the swords gather
+            new Cut(CAM_COIL, CAM_WIDE, 1.25, (r, u, t) -> coil(r, u, t, 0.0D, 14.0D, 2.5D)),
+            // A8 the whole swirl, wide: a hundred blocks of swords turning over the opponent, all of it in frame
+            new Cut(CAM_WIDE, CAM_RIDE, 1.0, (r, u, t) -> {
+                double s = ease(u), tip = GateGiant.tipY(r.g, (float) t);
+                double ang = Math.atan2(r.hz, r.hx) + 0.6D + r.g.vdir * 0.8D * s, rc = 112.0D - 14.0D * s;
+                look(r.px + Math.cos(ang) * rc, above(tip + 30.0D + 12.0D * s, 12.0D), r.pz + Math.sin(ang) * rc,
+                        r.px, tip + 44.0D, r.pz);
             }),
+            // A9 riding round with it, just outside the narrow foot of the funnel, looking in and up as the swords
+            // overtake the camera
+            new Cut(CAM_RIDE, CAM_FORM, 1.2, (r, u, t) -> {
+                double tip = GateGiant.tipY(r.g, (float) t), rc = 17.0D * vortexTight((float) t) + 20.0D;
+                double ang = Math.atan2(r.hz, r.hx) - 0.9D + r.g.vdir * 0.045D * (t - CAM_RIDE);
+                double oy = above(tip + 15.0D - 6.0D * u, 6.0D), ta = ang + r.g.vdir * 0.25D;
+                look(r.px + Math.cos(ang) * rc, oy, r.pz + Math.sin(ang) * rc,
+                        r.px + Math.cos(ta) * 4.0D, tip + 48.0D + 8.0D * u, r.pz + Math.sin(ta) * 4.0D);
+                camRoll = (float) (-r.g.vdir * 8.0D);
+            }),
+            // A10 under the sword as it forms from the tip up, the swirl pouring into it
+            new Cut(CAM_FORM, FORGE_TO, 1.25, (r, u, t) -> coil(r, u, t, 1.2D, 55.0D, 14.0D)),
             // F2 the sword comes down: from far off, rushing in under it
             new Cut(FORGE_TO, FINALE_HIT, 0.8, (r, u, t) -> {
                 double m = ease((t - FORGE_TO) / 16.0D);
@@ -1953,10 +2190,25 @@ public final class GateClient {
             }),
     };
 
-    /** When the shots end and the camera goes home to the caster's eyes. */
+    /**
+     * Under where the last sword hangs, on its axis: rising and turning, looking up (the swords spiral in high above,
+     * and a level camera never sees them). turn0, the starting turn; pitch0, the starting look up (degrees); lift0,
+     * the starting height above the ground.
+     */
+    private static void coil(Rig r, double u, double t, double turn0, double pitch0, double lift0) {
+        double k = ease(u), tip = GateGiant.tipY(r.g, (float) t);
+        double lift = Math.min(lift0 + (47.5D - lift0) * k * k, Math.max(2.5D, tip - r.py - 8.0D));
+        double pitch = Math.toRadians(pitch0 + (89.0D - pitch0) * ease(Math.min(1.0D, u * 2.4D)));
+        double turn = turn0 + 2.6D * u * u + 0.3D * u;
+        double hx = r.hx * Math.cos(turn) - r.hz * Math.sin(turn), hz = r.hx * Math.sin(turn) + r.hz * Math.cos(turn);
+        double oy = above(r.py + lift, 2.5D);
+        look(r.px, oy, r.pz, r.px + hx * Math.cos(pitch) * 10.0D, oy + Math.sin(pitch) * 10.0D, r.pz + hz * Math.cos(pitch) * 10.0D);
+    }
+
+    /** When the shots end and the camera goes home to the caster's eyes (over the last second and a bit). */
     static final int HOME_FROM = FINALE_HIT + 70;
 
-    private static void rig(G g, Vec3 P, Vec3 T) {
+    private static void rig(G g, Vec3 P, Vec3 T, float pt) {
         Rig r = R;
         r.g = g;
         r.ax = g.ox; r.ay = g.oy + RISE; r.az = g.oz;
@@ -1964,8 +2216,13 @@ public final class GateClient {
         r.cx = P.x; r.cy = P.y - 1.5D; r.cz = P.z;
         r.tx = T.x; r.ty = T.y; r.tz = T.z;
         r.fx = g.fx; r.fz = g.fz; r.rx = -g.fz; r.rz = g.fx;
-        if (g.finaleSet) { r.px = g.ax; r.py = g.ay; r.pz = g.az; }
-        else { r.px = T.x; r.py = groundAt(T.x, T.z, T.y - 1.0D); r.pz = T.z; }
+        if (g.finaleSet) {
+            // glides from where it was framed before the spot was fixed, rather than jumping
+            float k = Fx.smooth((ClientState.tick - g.finaleTick + pt) / 12f);
+            r.px = lerp(k, g.mfx, g.ax); r.py = lerp(k, g.mfy, g.ay); r.pz = lerp(k, g.mfz, g.az);
+        } else {
+            r.px = T.x; r.py = groundAt(T.x, T.z, T.y - 1.0D); r.pz = T.z;
+        }
         double hx = r.ax - r.px, hz = r.az - r.pz, hl = Math.hypot(hx, hz);
         if (hl < 1.0E-3D) { r.hx = -r.fx; r.hz = -r.fz; } else { r.hx = hx / hl; r.hz = hz / hl; }
         r.dist = Mth.clamp(Math.hypot(T.x - r.ax, T.z - r.az), 8.0D, 80.0D);
@@ -1981,9 +2238,15 @@ public final class GateClient {
     }
 
     /** The shot at story time t, cut lens and all (into camX.., lookX.., camFov, camRoll). */
+    /** The cut the last pose was in, and whether it glided in from the one before (rather than cutting). */
+    private static int poseCut = -1;
+    private static boolean poseGlide;
+
     private static void pose(double t) {
         int n = cutAt(t);
         Cut c = SHOTS[n];
+        poseCut = n;
+        poseGlide = false;
         camRoll = 0f;
         c.path().at(R, Mth.clamp((t - c.t0()) / (double) (c.t1() - c.t0()), 0.0D, 1.0D), t);
         camFov = (float) Mth.clamp(70.0D * c.lens(), 30.0D, 110.0D);
@@ -1998,6 +2261,7 @@ public final class GateClient {
             p.path().at(R, 1.0D, c.t0() - 0.001D);
             double d = Math.sqrt((camX - sx) * (camX - sx) + (camY - sy) * (camY - sy) + (camZ - sz) * (camZ - sz));
             if (d < 12.0D) {
+                poseGlide = true;
                 double e = ease((t - c.t0()) / 12.0D);
                 float pf = (float) Mth.clamp(70.0D * p.lens(), 30.0D, 110.0D);
                 put(lerp(e, camX, x), lerp(e, camY, y), lerp(e, camZ, z), lerp(e, lookX, qx), lerp(e, lookY, qy), lerp(e, lookZ, qz),
@@ -2009,7 +2273,7 @@ public final class GateClient {
     }
 
     private static void shot(G g, float t, Vec3 P, Vec3 T, float pt) {
-        rig(g, P, T);
+        rig(g, P, T, pt);
         int first = SHOTS[0].t0();
         if (t < first) {
             // from the caster's own eyes, gliding into the first shot
@@ -2032,18 +2296,24 @@ public final class GateClient {
                 Mth.lerp((float) s, camFov, g.startFov), camRoll * (float) (1.0D - s));
     }
 
-    /** How far the camera is being lifted to see over the land (eased), the lift wanted, and the tick it was worked out. */
-    private static float sightLift, sightWant;
-    private static int sightTick = Integer.MIN_VALUE;
+    /** How far the camera is lifted to see over the land: last tick's and this tick's (eased), the lift wanted. */
+    private static float sightPrev, sightCur, sightWant;
+    /** The tick it was last worked out, and the cut it was worked out for. */
+    private static int sightTick = Integer.MIN_VALUE, sightCut = -1;
 
     /**
-     * From the last sword's forming to the end: if a hill or a wood stands between the camera and what it's looking
-     * at (the sword falling, the strike, a crater), the camera rises over it, easing up and back down.
+     * Through every shot after the rise: if a hill, a wood or a wall stands between the camera and what it's looking
+     * at (the opponent, the swords, the swirl, the strike), the camera rises over it, easing up and back down. It eases
+     * per tick (the same at any frame rate) and on a hard cut starts at the new shot's own lift, so the last shot's
+     * lift never drags into the next. If no height up to 48 blocks sees it (a roof over the opponent), it doesn't lift.
      */
     private static void keepSight(G g, Minecraft mc, float t, float pt) {
-        boolean on = !g.holding && t >= SWIRL_FROM && t < HOME_FROM;
-        if (!on) { sightLift = 0f; sightWant = 0f; return; }
-        if (sightTick != ClientState.tick) {
+        boolean on = !g.holding && t >= PEAK && t < HOME_FROM;
+        if (!on) { sightPrev = sightCur = sightWant = 0f; sightCut = -1; return; }
+        boolean cut = poseCut != sightCut && !poseGlide;
+        sightCut = poseCut;
+        boolean tick = sightTick != ClientState.tick;
+        if (tick || cut) {
             sightTick = ClientState.tick;
             // what it looks at, out of the ground if it's in it
             BlockPos.MutableBlockPos bp = new BlockPos.MutableBlockPos();
@@ -2056,11 +2326,15 @@ public final class GateClient {
                 Vec3 cam = new Vec3(camX, camY + up, camZ);
                 BlockHitResult hit = mc.level.clip(new ClipContext(subj, cam, ClipContext.Block.VISUAL, ClipContext.Fluid.NONE, mc.player));
                 if (hit.getType() != HitResult.Type.BLOCK || hit.getLocation().distanceToSqr(cam) < 1.0D) { sightWant = up; break; }
-                if (k == 12) sightWant = up;
+            }
+            if (cut) {
+                sightPrev = sightCur = sightWant;
+            } else if (tick) {
+                sightPrev = sightCur;
+                sightCur += (sightWant - sightCur) * (sightWant > sightCur ? 0.35f : 0.12f);
             }
         }
-        sightLift += (sightWant - sightLift) * (sightWant > sightLift ? 0.25f : 0.06f);
-        camY += sightLift;
+        camY += Mth.lerp(pt, sightPrev, sightCur);
     }
 
     /** Keeps the camera above the land (a little higher over a slope), and in a cave, on the caster's side of the walls. */
@@ -2100,6 +2374,8 @@ public final class GateClient {
         if (age == TUMBLE) { trauma(g, 0.9f); g.flash = Math.max(g.flash, 0.8f); }
         for (int i = 0; i < STABS.length; i++) if (age == STABS[i]) { trauma(g, 0.25f); ink(g, (i & 1) == 1); }
         if (age == ALL_AT_ONCE) trauma(g, 0.45f);
+        if (age >= SWIRL_FROM && age < FORGE_FROM && (age - SWIRL_FROM) % 20 == 0) trauma(g, 0.06f + 0.1f * (age - SWIRL_FROM) / VORTEX);
+        if (age == FORGE_FROM) { trauma(g, 0.4f); g.flash = Math.max(g.flash, 0.25f); }
         if (age >= DROP_FROM && age < FINALE_HIT && (age & 1) == 0) {
             float d = (age - DROP_FROM) / (float) (FINALE_HIT - DROP_FROM);
             trauma(g, 0.05f + 0.4f * d * d * d);

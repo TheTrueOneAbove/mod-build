@@ -48,12 +48,18 @@ import java.util.UUID;
 public final class Gate {
     private Gate() {}
 
-    /** Thirty-two seconds (and however long it waits for its caster's word). */
-    public static final int DURATION = 640;
-    /** Timeline, in ticks from the cast. The client's visuals follow the same marks. */
-    public static final int FIRE_START = 150, ALL_AT_ONCE = 470, FINALE = 520, FINALE_HIT = 560;
-    /** When the spot the last sword will strike is fixed (and sent to everyone): the swords start to gather there. */
-    public static final int FINALE_POINT = 478;
+    /**
+     * Timeline, in ticks from the cast. The client's visuals follow the same marks. After the barrage the swords
+     * swirl for five seconds round where the last sword will hang before it forms, so the strike is at 650.
+     */
+    public static final int FIRE_START = 150, ALL_AT_ONCE = 470, FINALE = 520, FINALE_HIT = 650;
+    /** Thirty-seven seconds (and however long it waits for its caster's word): the strike, the ring, a slow way home. */
+    public static final int DURATION = FINALE_HIT + 96;
+    /**
+     * When the spot the last sword will strike is fixed (and sent to everyone): the swords start to gather there.
+     * Before the camera goes under the swirl, so every shot of it is framed on the real spot.
+     */
+    public static final int FINALE_POINT = 460;
     /**
      * The Gate holds here, every gate open and every blade loaded, until its caster right-clicks (or presses Alt)
      * to unleash it, or gateWaitTicks run out. The story clock stands still meanwhile.

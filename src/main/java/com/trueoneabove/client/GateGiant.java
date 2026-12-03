@@ -86,7 +86,8 @@ final class GateGiant {
         wx = WK[0]; wz = WK[1]; kx = WK[2]; kz = WK[3];
         float top = top(g, t);
         float pulse = 0.86f + 0.14f * Mth.sin(t * 0.27f);
-        float forming = Fx.smooth((t - GateClient.SWIRL_FROM) / 12f) * (1f - Fx.smooth((t - GateClient.FORGE_TO) / 6f));
+        // (not through the whole swirl: the swords turn round nothing, then the sword takes shape among them)
+        float forming = Fx.smooth((t - (GateClient.FORGE_FROM - 24)) / 12f) * (1f - Fx.smooth((t - GateClient.FORGE_TO) / 6f));
 
         // 1. the body, up to `top` (the last row still forming, or burning, glows molten)
         if (top > 0.01f) {
