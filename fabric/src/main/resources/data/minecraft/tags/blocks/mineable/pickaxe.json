@@ -1,0 +1,10 @@
+{
+  "replace": false,
+  "values": [
+    "trueoneabove:flarial_ore",
+    "trueoneabove:atlas_ore",
+    "trueoneabove:teto_ore",
+    "trueoneabove:teto_block",
+    "trueoneabove:teto_stone"
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "type": "trueoneabove:yuyouru",
+  "generator": {
+    "type": "minecraft:noise",
+    "settings": "trueoneabove:yuyouru",
+    "biome_source": {
+      "type": "minecraft:fixed",
+      "biome": "trueoneabove:teto_territory"
+    }
+  }
+}
