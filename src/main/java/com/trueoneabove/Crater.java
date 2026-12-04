@@ -717,12 +717,20 @@ public final class Crater {
         return null;
     }
 
+    /** Smoke test only: generates the chunks round a spot now, so a slow runner can't leave the carve with nothing loaded. */
+    private static void preload(ServerLevel level, int x, int z, int chunks) {
+        for (int cx = (x >> 4) - chunks; cx <= (x >> 4) + chunks; cx++) {
+            for (int cz = (z >> 4) - chunks; cz <= (z >> 4) + chunks; cz++) level.getChunk(cx, cz);
+        }
+    }
+
     /** TOA_SMOKE: blast a crater and tear a short rift into dry ground away from spawn, and check them afterwards. */
     public static void startSmoke(MinecraftServer server) {
         ServerLevel level = server.overworld();
         BlockPos spawn = level.getSharedSpawnPos();
         BlockPos at = dryGround(level, spawn, 240, 240);
         if (at != null) {
+            preload(level, at.getX(), at.getZ(), 7);
             start(level, at.getX(), at.getY(), at.getZ(), 1234L);
             smokeJob = JOBS.get(JOBS.size() - 1);
             smokeState = 1;
@@ -734,6 +742,7 @@ public final class Crater {
         // not inside the crater's own blast
         if (rat != null && at != null && rat.distSqr(at) < 120 * 120) rat = dryGround(level, rat.getX() + 200, rat.getZ() + 200);
         if (rat != null) {
+            preload(level, rat.getX() - 15, rat.getZ(), 6);
             rift(level, rat.getX() - 30.0D, rat.getZ(), rat.getX(), rat.getY(), rat.getZ(), 40, 4321L);
             riftSmokeJob = JOBS.get(JOBS.size() - 1);
             riftSmokeState = 1;
