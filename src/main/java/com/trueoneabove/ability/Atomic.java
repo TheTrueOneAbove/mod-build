@@ -104,7 +104,8 @@ public final class Atomic extends Power {
         ServerLevel lvl = p.serverLevel();
         Task t = new Task(lvl, p.getUUID(), p.getId(), p.position(), lvl.getGameTime());
         tasks.put(p.getUUID(), t);
-        lvl.playSound(null, p.getX(), p.getY(), p.getZ(), Sfx.POWER_UP.get(), SoundSource.PLAYERS, 1.5F, Sfx.p(0.6F));
+        lvl.playSound(null, p.getX(), p.getY(), p.getZ(), Sfx.POWER_UP.get(), SoundSource.PLAYERS, 0.8F, Sfx.p(0.6F));
+        lvl.playSound(null, t.center.x, t.center.y, t.center.z, Sfx.GW_ATOMIC_CHARGE.get(), SoundSource.PLAYERS, 16.0F, 1.0F);
         Abilities.fx(lvl, t.center, 256.0D, new Packets.AbilityFx(Ability.ATOMIC, FX_CHARGE, p.getId(), t.center));
     }
 
@@ -134,6 +135,7 @@ public final class Atomic extends Power {
     }
 
     private void cancel(Task t) {
+        Sfx.stop(t.level, t.center, 512.0D, Sfx.GW_ATOMIC_CHARGE);
         t.level.playSound(null, t.center.x, t.center.y, t.center.z, Sfx.POWER_DOWN.get(), SoundSource.PLAYERS, 2.0F, Sfx.p(0.6F));
         Abilities.fx(t.level, t.center, 256.0D, new Packets.AbilityFx(Ability.ATOMIC, FX_CANCEL, t.entity, t.center));
     }
@@ -220,7 +222,8 @@ public final class Atomic extends Power {
         ServerLevel lvl = t.level;
         Vec3 c = t.center;
         if (caster != null) Abilities.cooldown(caster, Ability.ATOMIC, 1200);
-        lvl.playSound(null, c.x, c.y, c.z, Sfx.BOOM_HUGE.get(), SoundSource.PLAYERS, 12.0F, Sfx.p(0.4F));
+        lvl.playSound(null, c.x, c.y, c.z, Sfx.GW_ATOMIC_BLAST.get(), SoundSource.PLAYERS, 24.0F, 1.0F);
+        lvl.playSound(null, c.x, c.y, c.z, Sfx.BOOM_HUGE.get(), SoundSource.PLAYERS, 5.0F, Sfx.p(0.4F));
         lvl.playSound(null, c.x, c.y, c.z, Sfx.THUNDER.get(), SoundSource.PLAYERS, 12.0F, Sfx.p(0.5F));
         lvl.playSound(null, c.x, c.y, c.z, Sfx.CRACK.get(), SoundSource.PLAYERS, 10.0F, Sfx.p(0.5F));
         lvl.playSound(null, c.x, c.y, c.z, Sfx.RIFT.get(), SoundSource.PLAYERS, 10.0F, Sfx.p(0.5F));

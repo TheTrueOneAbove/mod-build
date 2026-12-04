@@ -15,6 +15,10 @@ public final class Sfx {
 
     public static final DeferredRegister<SoundEvent> SOUNDS = DeferredRegister.create(Registries.SOUND_EVENT, TrueOneAboveMod.MODID);
 
+    private static RegistryObject<SoundEvent> raw(String name) {
+        return SOUNDS.register(name, () -> SoundEvent.createVariableRangeEvent(new ResourceLocation(TrueOneAboveMod.MODID, name)));
+    }
+
     private static RegistryObject<SoundEvent> reg(String name) {
         return SOUNDS.register("fx." + name, () -> SoundEvent.createVariableRangeEvent(new ResourceLocation(TrueOneAboveMod.MODID, "fx." + name)));
     }
@@ -45,6 +49,47 @@ public final class Sfx {
     public static final RegistryObject<SoundEvent> BEAM = reg("beam");
     public static final RegistryObject<SoundEvent> IMPLOSION = reg("implosion");
     public static final RegistryObject<SoundEvent> TICK = reg("tick");
+
+    // God Wand's own sound sequences (mono copies), see THIRD_PARTY_NOTICES.md
+    public static final RegistryObject<SoundEvent> GW_ATOMIC_BLAST = raw("gw.atomic_blast");
+    public static final RegistryObject<SoundEvent> GW_ATOMIC_CHARGE = raw("gw.atomic_charge");
+    public static final RegistryObject<SoundEvent> GW_BLUE_APPEAR = raw("gw.blue_appear");
+    public static final RegistryObject<SoundEvent> GW_BLUE_HOLD = raw("gw.blue_hold");
+    public static final RegistryObject<SoundEvent> GW_BLUE_READY = raw("gw.blue_ready");
+    public static final RegistryObject<SoundEvent> GW_BLUE_VANISH = raw("gw.blue_vanish");
+    public static final RegistryObject<SoundEvent> GW_DOMINION_FIRE = raw("gw.dominion_fire");
+    public static final RegistryObject<SoundEvent> GW_DOMINION_IMPACT = raw("gw.dominion_impact");
+    public static final RegistryObject<SoundEvent> GW_DOMINION_ORBIT_LOOP = raw("gw.dominion_orbit_loop");
+    public static final RegistryObject<SoundEvent> GW_DOMINION_PICKUP = raw("gw.dominion_pickup");
+    public static final RegistryObject<SoundEvent> GW_DOMINION_VOLLEY_CHARGE = raw("gw.dominion_volley_charge");
+    public static final RegistryObject<SoundEvent> GW_DOMINION_VOLLEY_RELEASE = raw("gw.dominion_volley_release");
+    public static final RegistryObject<SoundEvent> GW_EARTH_DRILL_SEQUENCE = raw("gw.earth_drill_sequence");
+    public static final RegistryObject<SoundEvent> GW_FUGA_CHARGE = raw("gw.fuga_charge");
+    public static final RegistryObject<SoundEvent> GW_FUGA_END = raw("gw.fuga_end");
+    public static final RegistryObject<SoundEvent> GW_FUGA_HOLD = raw("gw.fuga_hold");
+    public static final RegistryObject<SoundEvent> GW_FUGA_RELEASE = raw("gw.fuga_release");
+    public static final RegistryObject<SoundEvent> GW_GATE_BUILD = raw("gw.gate_build");
+    public static final RegistryObject<SoundEvent> GW_GATE_COMMAND = raw("gw.gate_command");
+    public static final RegistryObject<SoundEvent> GW_GATE_END = raw("gw.gate_end");
+    public static final RegistryObject<SoundEvent> GW_GATE_KILL = raw("gw.gate_kill");
+    public static final RegistryObject<SoundEvent> GW_GATE_RAIN = raw("gw.gate_rain");
+    public static final RegistryObject<SoundEvent> GW_GATE_STRIKE = raw("gw.gate_strike");
+    public static final RegistryObject<SoundEvent> GW_GATE_STRIKE_FAR = raw("gw.gate_strike_far");
+    public static final RegistryObject<SoundEvent> GW_PURPLE_FIRE = raw("gw.purple_fire");
+    public static final RegistryObject<SoundEvent> GW_PURPLE_FORMATION = raw("gw.purple_formation");
+    public static final RegistryObject<SoundEvent> GW_PURPLE_LOOP = raw("gw.purple_loop");
+    public static final RegistryObject<SoundEvent> GW_PURPLE_MAX = raw("gw.purple_max");
+    public static final RegistryObject<SoundEvent> GW_PURPLE_SMALL = raw("gw.purple_small");
+    public static final RegistryObject<SoundEvent> GW_RED_FIRE = raw("gw.red_fire");
+    public static final RegistryObject<SoundEvent> GW_RED_FORMATION = raw("gw.red_formation");
+    public static final RegistryObject<SoundEvent> GW_RED_HOLDING = raw("gw.red_holding");
+    public static final RegistryObject<SoundEvent> GW_SUPERNOVA_SEQUENCE = raw("gw.supernova_sequence");
+
+    /** Stops a sound event for everyone near (a charge that was cancelled while its long sound was still playing). */
+    public static void stop(net.minecraft.server.level.ServerLevel level, net.minecraft.world.phys.Vec3 at, double r, RegistryObject<SoundEvent> ev) {
+        level.getServer().getPlayerList().broadcast(null, at.x, at.y, at.z, r, level.dimension(),
+                new net.minecraft.network.protocol.game.ClientboundStopSoundPacket(ev.getId(), net.minecraft.sounds.SoundSource.PLAYERS));
+    }
 
     /**
      * The effects are recorded at the pitch they should be heard at; the old calls were tuned for vanilla sounds

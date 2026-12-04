@@ -200,14 +200,14 @@ public final class Purple extends Power {
             b = new Blue(lvl, u, p.getId(), aim(p));
             blues.put(u, b);
             lvl.playSound(null, b.pos.x, b.pos.y, b.pos.z, Sfx.POWER_UP.get(), SoundSource.PLAYERS, 1.4F, Sfx.p(1.6F));
-            lvl.playSound(null, b.pos.x, b.pos.y, b.pos.z, Sfx.WHOOSH.get(), SoundSource.PLAYERS, 0.5F, Sfx.p(1.8F));
+            lvl.playSound(null, b.pos.x, b.pos.y, b.pos.z, Sfx.GW_BLUE_APPEAR.get(), SoundSource.PLAYERS, 5.0F, 1.0F);
             broadcast(b);
             return;
         }
         if (b.held || reds.containsKey(u) || b.level != lvl) return;
         Red r = new Red(lvl, u, p.getId(), p.position());
         reds.put(u, r);
-        lvl.playSound(null, p.getX(), p.getY(), p.getZ(), Sfx.IGNITE.get(), SoundSource.PLAYERS, 1.0F, Sfx.p(1.4F));
+        lvl.playSound(null, p.getX(), p.getY(), p.getZ(), Sfx.GW_RED_FORMATION.get(), SoundSource.PLAYERS, 6.0F, 1.0F);
         Abilities.fx(lvl, p.position(), 128.0D, new Packets.AbilityFx(Ability.PURPLE, FX_RED_CHARGE, p.getId(), p.position()));
     }
 
@@ -233,7 +233,7 @@ public final class Purple extends Power {
             removeBlue(b, TO_HAND);
             r.shot = true;
             r.shotAt = lvl.getGameTime();
-            lvl.playSound(null, p.getX(), p.getY(), p.getZ(), Sfx.AWAKEN.get(), SoundSource.PLAYERS, 0.8F, Sfx.p(1.8F));
+            lvl.playSound(null, p.getX(), p.getY(), p.getZ(), Sfx.GW_PURPLE_FORMATION.get(), SoundSource.PLAYERS, 8.0F, 1.0F);
             p.displayClientMessage(Component.literal("§5Purple§7 forming..."), true);
             Abilities.fx(lvl, p.position(), 160.0D, new Packets.AbilityFx(Ability.PURPLE, FX_SHOT_FORM, p.getId(), p.position()));
         }
@@ -281,7 +281,8 @@ public final class Purple extends Power {
         r.dir = p.getLookAngle().normalize();
         r.pos = p.getEyePosition().add(r.dir.scale(1.5D));
         ServerLevel lvl = r.level;
-        lvl.playSound(null, p.getX(), p.getY(), p.getZ(), Sfx.FIREBALL.get(), SoundSource.PLAYERS, 1.4F, Sfx.p(0.7F + 0.6F * r.power));
+        lvl.playSound(null, p.getX(), p.getY(), p.getZ(), Sfx.GW_RED_FIRE.get(), SoundSource.PLAYERS, 8.0F, 1.0F);
+        lvl.playSound(null, p.getX(), p.getY(), p.getZ(), Sfx.FIREBALL.get(), SoundSource.PLAYERS, 0.8F, Sfx.p(0.7F + 0.6F * r.power));
         Abilities.fx(lvl, r.pos, 200.0D, new Packets.AbilityFx(Ability.PURPLE, FX_RED_FIRE, p.getId(), r.pos,
                 (float) r.dir.x, (float) r.dir.y, (float) r.dir.z, r.power));
     }
@@ -377,10 +378,11 @@ public final class Purple extends Power {
         if (!b.ready && (b.age >= BLUE_CHARGE || b.credited >= READY_DAMAGE || b.kills >= READY_KILLS)) {
             b.ready = true;
             lvl.playSound(null, b.pos.x, b.pos.y, b.pos.z, Sfx.PULSE.get(), SoundSource.PLAYERS, 1.6F, Sfx.p(1.5F));
+            lvl.playSound(null, b.pos.x, b.pos.y, b.pos.z, Sfx.GW_BLUE_READY.get(), SoundSource.PLAYERS, 5.0F, 1.0F);
             if (b.held) owner.displayClientMessage(Component.literal("§9Blue§7 is ready: let go to leave it there"), true);
             if (!b.held) b.life = Math.max(b.life, BLUE_LIFE / 2);
         }
-        if (b.age % 60 == 1) lvl.playSound(null, b.pos.x, b.pos.y, b.pos.z, Sfx.HUM.get(), SoundSource.PLAYERS, 0.7F, Sfx.p(1.6F));
+        if (b.age % 80 == 1) lvl.playSound(null, b.pos.x, b.pos.y, b.pos.z, Sfx.GW_BLUE_HOLD.get(), SoundSource.PLAYERS, 3.0F, 1.0F);
         pull(b, owner);
         if (b.age % 3 == 0 && b.eaten < EAT_CAP) eat(b, owner);
         if (b.age % 2 == 0) broadcast(b);
@@ -454,6 +456,7 @@ public final class Purple extends Power {
 
     private void removeBlue(Blue b, int why) {
         blues.remove(b.owner);
+        b.level.playSound(null, b.pos.x, b.pos.y, b.pos.z, Sfx.GW_BLUE_VANISH.get(), SoundSource.PLAYERS, 5.0F, 1.0F);
         Abilities.fx(b.level, b.pos, 160.0D, new Packets.AbilityFx(Ability.PURPLE, FX_BLUE_END, b.entity, b.pos, why));
     }
 
@@ -561,8 +564,8 @@ public final class Purple extends Power {
             hollows.add(h);
             if (caster.isFallFlying()) caster.stopFallFlying();
             Abilities.cooldown(caster, Ability.PURPLE, 1200);
-            lvl.playSound(null, center.x, center.y, center.z, Sfx.SONIC_CHARGE.get(), SoundSource.PLAYERS, 4.0F, Sfx.p(0.6F));
-            lvl.playSound(null, center.x, center.y, center.z, Sfx.AWAKEN.get(), SoundSource.PLAYERS, 3.0F, Sfx.p(0.7F));
+            lvl.playSound(null, center.x, center.y, center.z, Sfx.GW_PURPLE_FORMATION.get(), SoundSource.PLAYERS, 30.0F, 1.0F);
+            lvl.playSound(null, center.x, center.y, center.z, Sfx.AWAKEN.get(), SoundSource.PLAYERS, 1.5F, Sfx.p(0.7F));
             Abilities.fx(lvl, center, 512.0D, new Packets.AbilityFx(Ability.PURPLE, FX_PURPLE, caster.getId(), center, RADIUS,
                     (float) b.pos.x, (float) b.pos.y, (float) b.pos.z, (float) r.pos.x, (float) r.pos.y, (float) r.pos.z));
         } else {
@@ -571,7 +574,7 @@ public final class Purple extends Power {
             Hollow h = new Hollow(lvl, b.owner, caster.getId(), false, b.pos, b.pos, power, radius);
             hollows.add(h);
             Abilities.cooldown(caster, Ability.PURPLE, 400);
-            lvl.playSound(null, b.pos.x, b.pos.y, b.pos.z, Sfx.SONIC_CHARGE.get(), SoundSource.PLAYERS, 2.5F, Sfx.p(1.2F));
+            lvl.playSound(null, b.pos.x, b.pos.y, b.pos.z, Sfx.GW_PURPLE_SMALL.get(), SoundSource.PLAYERS, 12.0F, 1.0F);
             Abilities.fx(lvl, b.pos, 256.0D, new Packets.AbilityFx(Ability.PURPLE, FX_SMALL, caster.getId(), b.pos, radius, power,
                     (float) r.pos.x, (float) r.pos.y, (float) r.pos.z));
             caster.displayClientMessage(Component.literal(!b.ready ? "§5Purple§7 (small: Blue wasn't ready)" : "§5Purple§7 (small: Red wasn't full)"), true);
@@ -631,6 +634,7 @@ public final class Purple extends Power {
         ServerLevel lvl = h.level;
         Vec3 c = h.center;
         int a = h.age;
+        if (a == 90) lvl.playSound(null, c.x, c.y, c.z, Sfx.GW_PURPLE_MAX.get(), SoundSource.PLAYERS, 40.0F, 1.0F);
         if (a < MERGE && a % 70 == 1) lvl.playSound(null, c.x, c.y, c.z, Sfx.HUM.get(), SoundSource.PLAYERS, 3.0F, Sfx.p(0.6F + a / 400.0F));
         if (a == SWIRL_END) lvl.playSound(null, c.x, c.y, c.z, Sfx.SURGE.get(), SoundSource.PLAYERS, 4.0F, Sfx.p(0.5F));
         if (a == MERGE) {
@@ -716,7 +720,8 @@ public final class Purple extends Power {
         Abilities.cooldown(p, Ability.PURPLE, 600);
         land(p, pos, SHOT_CARVE);
         ServerLevel lvl = r.level;
-        lvl.playSound(null, pos.x, pos.y, pos.z, Sfx.CRACK.get(), SoundSource.PLAYERS, 4.0F, Sfx.p(0.6F));
+        lvl.playSound(null, pos.x, pos.y, pos.z, Sfx.GW_PURPLE_FIRE.get(), SoundSource.PLAYERS, 12.0F, 1.0F);
+        lvl.playSound(null, pos.x, pos.y, pos.z, Sfx.CRACK.get(), SoundSource.PLAYERS, 2.0F, Sfx.p(0.6F));
         lvl.playSound(null, pos.x, pos.y, pos.z, Sfx.POWER_DOWN.get(), SoundSource.PLAYERS, 3.0F, Sfx.p(0.5F));
         Abilities.fx(lvl, pos, 256.0D, new Packets.AbilityFx(Ability.PURPLE, FX_SHOT_FIRE, p.getId(), pos,
                 (float) dir.x, (float) dir.y, (float) dir.z));

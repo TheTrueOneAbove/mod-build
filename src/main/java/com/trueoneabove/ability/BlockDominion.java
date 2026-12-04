@@ -152,7 +152,8 @@ public final class BlockDominion extends Power {
         for (int i = 0; i < ids.size(); i++) { nn[i * 2] = slots.get(i); nn[i * 2 + 1] = ids.get(i); l[i] = at.get(i); }
         Abilities.fx(lvl, p.position(), 128.0D, new Packets.AbilityFx(Ability.BLOCK_DOMINION.ordinal(), FX_GRAB, t.entity,
                 p.getX(), p.getY(), p.getZ(), new float[]{lvl.getGameTime() - t.start}, nn, l));
-        lvl.playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.STONE_PLACE, SoundSource.PLAYERS, 0.6F, 0.6F + 0.02F * t.grabbed);
+        if (t.grabbed % 4 == 1) lvl.playSound(null, p.getX(), p.getY(), p.getZ(), Sfx.GW_DOMINION_PICKUP.get(), SoundSource.PLAYERS, 3.0F, 0.9F + 0.2F * (float) Purple.hash(t.grabbed));
+        if ((lvl.getGameTime() - t.start) % 80 < 2) lvl.playSound(null, p.getX(), p.getY(), p.getZ(), Sfx.GW_DOMINION_ORBIT_LOOP.get(), SoundSource.PLAYERS, 3.0F, 1.0F);
         if (t.grabbed >= CAPACITY) p.displayClientMessage(Component.literal("§6Block Dominion§7: full. Let go to fire"), true);
     }
 
@@ -218,7 +219,8 @@ public final class BlockDominion extends Power {
         dir = dir.lengthSqr() < 1.0E-4D ? p.getLookAngle() : dir.normalize();
         t.shots.add(new Shot(slot, st, from, dir));
         ServerLevel lvl = t.level;
-        if (slot % 3 == 0) lvl.playSound(null, from.x, from.y, from.z, Sfx.WHOOSH.get(), SoundSource.PLAYERS, 0.8F, Sfx.p(0.7F + 0.3F * (float) Purple.hash(slot * 31L)));
+        if (slot % 3 == 0) lvl.playSound(null, from.x, from.y, from.z, Sfx.GW_DOMINION_FIRE.get(), SoundSource.PLAYERS, 4.0F, 0.9F + 0.2F * (float) Purple.hash(slot * 31L));
+        if (slot % 12 == 0) lvl.playSound(null, from.x, from.y, from.z, Sfx.GW_DOMINION_VOLLEY_RELEASE.get(), SoundSource.PLAYERS, 6.0F, 1.0F);
         Abilities.fx(lvl, from, 160.0D, new Packets.AbilityFx(Ability.BLOCK_DOMINION.ordinal(), FX_FIRE, t.entity, from.x, from.y, from.z,
                 new float[]{(float) dir.x, (float) dir.y, (float) dir.z}, new int[]{slot, Block.getId(st)}, null));
     }
@@ -252,7 +254,7 @@ public final class BlockDominion extends Power {
 
     private static void burst(Task t, Shot s, Vec3 at, ServerPlayer p) {
         ServerLevel lvl = t.level;
-        if (s.index % 2 == 0) lvl.playSound(null, at.x, at.y, at.z, Sfx.ROCK.get(), SoundSource.PLAYERS, 1.4F, Sfx.p(0.8F + 0.8F * (float) Purple.hash(s.index)));
+        if (s.index % 2 == 0) lvl.playSound(null, at.x, at.y, at.z, Sfx.GW_DOMINION_IMPACT.get(), SoundSource.PLAYERS, 5.0F, 0.9F + 0.2F * (float) Purple.hash(s.index));
         lvl.playSound(null, at.x, at.y, at.z, s.state.getSoundType().getBreakSound(), SoundSource.BLOCKS, 1.5F, 0.8F);
         lvl.sendParticles(new BlockParticleOption(ParticleTypes.BLOCK, s.state), at.x, at.y, at.z, 24, 0.6D, 0.6D, 0.6D, 0.2D);
         Abilities.fx(lvl, at, 160.0D, new Packets.AbilityFx(Ability.BLOCK_DOMINION.ordinal(), FX_HIT, t.entity, at.x, at.y, at.z,
