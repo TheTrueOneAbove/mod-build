@@ -23,7 +23,7 @@ What's different from the Forge version:
 
 On a phone (Android launcher): you need a launcher that runs **Java 25** and a renderer that handles 26.2's new rendering. **Iris + Sodium** replace Oculus + Embeddium, and Distant Horizons and wonderland.jar need their **Fabric 26.2** builds. None of the phone stack has been tested on 26.2.
 
-Tested so far: a game-test server loads every dimension, recipe, enchantment and item; a client test (software GL, in CI too) makes a world, wears Flatlas armor, opens the mod menu, looks at the JayRSky sky and casts a whole Gate of Babylon, saving screenshots (CI artifact `fabric-client-test-screenshots`). The other Alt abilities, Domain, the black holes, Will, Teto and wonderland.jar have not been played on 26.2.
+Tested so far: a game-test server loads every dimension, recipe, enchantment and item; a client test (software GL, in CI too) makes a world, wears Flatlas armor, opens the mod menu, looks at the JayRSky sky, casts every Alt ability and then a whole Gate of Babylon, saving screenshots (CI artifact `fabric-client-test-screenshots`). That's a bot holding keys, not play: Domain, the black holes, Will, Teto and wonderland.jar haven't been tried on 26.2 at all.
 
 ## Flarial / Atlas gear
 - **Swords**: the Flarial Sword is netherite recoloured red, the Atlas Sword netherite recoloured blue, with +2% over netherite (8.16 damage, 1.632 attack speed, 2072 durability). With any Flarial/Atlas armor (or a Ward) on: hold use and release, or press Right Shift, to cut the universe.

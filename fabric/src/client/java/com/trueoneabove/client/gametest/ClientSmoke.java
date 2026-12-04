@@ -57,6 +57,26 @@ public class ClientSmoke implements FabricClientGameTest {
             }
             sp.getServer().runCommand("summon minecraft:zombie ~ ~ ~8");
             ctx.waitTicks(10);
+
+            // every other Alt ability: hold, look, let go, look
+            for (com.trueoneabove.ability.Ability a : com.trueoneabove.ability.Ability.values()) {
+                if (a == com.trueoneabove.ability.Ability.GATE) continue;
+                ctx.runOnClient(mc -> com.trueoneabove.TOAConfig.ALT_ABILITY.set(a));
+                sp.getServer().runCommand("execute as @a at @s run summon minecraft:zombie ^ ^ ^12");
+                ctx.runOnClient(mc -> { if (mc.player != null) mc.player.setXRot(10f); });
+                int hold = a == com.trueoneabove.ability.Ability.ATOMIC ? 400 : a == com.trueoneabove.ability.Ability.SUPERNOVA ? 160
+                        : a == com.trueoneabove.ability.Ability.FUGA ? 220 : a == com.trueoneabove.ability.Ability.SILENT_GATE ? 2 : 100;
+                ctx.getInput().holdKey(com.trueoneabove.client.ClientEvents.GATE_KEY);
+                ctx.waitTicks(Math.max(1, hold - 10));
+                ctx.takeScreenshot("toa-ab-" + a.name().toLowerCase(java.util.Locale.ROOT) + "-1");
+                ctx.waitTicks(Math.min(10, hold));
+                ctx.getInput().releaseKey(com.trueoneabove.client.ClientEvents.GATE_KEY);
+                ctx.waitTicks(40);
+                ctx.takeScreenshot("toa-ab-" + a.name().toLowerCase(java.util.Locale.ROOT) + "-2");
+                ctx.waitTicks(a == com.trueoneabove.ability.Ability.SILENT_GATE ? 500 : 120);
+            }
+            ctx.runOnClient(mc -> com.trueoneabove.TOAConfig.ALT_ABILITY.set(com.trueoneabove.ability.Ability.GATE));
+
             ctx.getInput().holdKeyFor(com.trueoneabove.client.ClientEvents.GATE_KEY, 20);
             for (int i = 0; i < 6; i++) {
                 ctx.waitTicks(60);
