@@ -159,7 +159,8 @@ public final class SilentGate extends Power {
         long seed = lvl.getGameTime() * 31L + p.getUUID().getLeastSignificantBits();
         t = new Task(lvl, p.getUUID(), p.getId(), p.position(), p.getYRot(), seed, lvl.getGameTime());
         tasks.put(p.getUUID(), t);
-        lvl.playSound(null, p.getX(), p.getY(), p.getZ(), Sfx.POWER_UP.get(), SoundSource.PLAYERS, 2.0F, Sfx.p(0.5F));
+        lvl.playSound(null, p.getX(), p.getY(), p.getZ(), Sfx.POWER_UP.get(), SoundSource.PLAYERS, 1.0F, Sfx.p(0.5F));
+        lvl.playSound(null, t.anchor.x, t.anchor.y, t.anchor.z, Sfx.GW_GATE_BUILD.get(), SoundSource.PLAYERS, 30.0F, 1.0F);
         Abilities.fx(lvl, t.anchor, 640.0D, new Packets.AbilityFx(Ability.SILENT_GATE.ordinal(), FX_START, p.getId(),
                 t.anchor.x, t.anchor.y, t.anchor.z, new float[]{t.yaw}, null, new long[]{seed}));
     }
@@ -168,7 +169,9 @@ public final class SilentGate extends Power {
         t.phase = Phase.BARRAGE;
         t.phaseAt = t.level.getGameTime();
         Vec3 g = gateCenter(t.anchor, t.yaw, 0.0D);
-        t.level.playSound(null, t.anchor.x, t.anchor.y, t.anchor.z, Sfx.AWAKEN.get(), SoundSource.PLAYERS, 3.0F, Sfx.p(0.7F));
+        Sfx.stop(t.level, t.anchor, 640.0D, Sfx.GW_GATE_BUILD);
+        t.level.playSound(null, t.anchor.x, t.anchor.y, t.anchor.z, Sfx.GW_GATE_COMMAND.get(), SoundSource.PLAYERS, 30.0F, 1.0F);
+        t.level.playSound(null, t.anchor.x, t.anchor.y, t.anchor.z, Sfx.AWAKEN.get(), SoundSource.PLAYERS, 1.5F, Sfx.p(0.7F));
         t.level.playSound(null, g.x, g.y, g.z, Sfx.PULSE.get(), SoundSource.PLAYERS, 16.0F, Sfx.p(0.5F));
         Abilities.fx(t.level, t.anchor, 640.0D, new Packets.AbilityFx(Ability.SILENT_GATE, FX_COMMAND, t.entity, t.anchor));
     }
@@ -190,6 +193,7 @@ public final class SilentGate extends Power {
             boolean here = caster != null && caster.isAlive() && caster.level() == t.level && !caster.isSpectator();
             long a = t.level.getGameTime() - t.phaseAt;
             if (!here && (t.phase == Phase.BUILD || t.phase == Phase.WAIT)) {
+                Sfx.stop(t.level, t.anchor, 640.0D, Sfx.GW_GATE_BUILD);
                 Abilities.fx(t.level, t.anchor, 640.0D, new Packets.AbilityFx(Ability.SILENT_GATE, FX_CANCEL, t.entity, t.anchor));
                 it.remove();
                 continue;
@@ -214,6 +218,7 @@ public final class SilentGate extends Power {
                         t.phase = Phase.END;
                         t.phaseAt = t.level.getGameTime();
                         if (caster != null) Abilities.cooldown(caster, Ability.SILENT_GATE, 1200);
+                        t.level.playSound(null, t.anchor.x, t.anchor.y, t.anchor.z, Sfx.GW_GATE_END.get(), SoundSource.PLAYERS, 30.0F, 1.0F);
                         Abilities.fx(t.level, t.anchor, 640.0D, new Packets.AbilityFx(Ability.SILENT_GATE, FX_END, t.entity, t.anchor));
                     }
                 }
@@ -283,7 +288,8 @@ public final class SilentGate extends Power {
             shotIds.add(ci | HEAVY_FLAG);
             shotPos.add((float) at.x); shotPos.add((float) at.y); shotPos.add((float) at.z);
             Crater.pit(lvl, Mth.floor(at.x), Mth.floor(at.z), 5, rnd);
-            lvl.playSound(null, at.x, at.y, at.z, Sfx.ZAP.get(), SoundSource.PLAYERS, 6.0F, Sfx.p(0.6F));
+            lvl.playSound(null, at.x, at.y, at.z, Sfx.GW_GATE_KILL.get(), SoundSource.PLAYERS, 16.0F, 1.0F);
+            lvl.playSound(null, at.x, at.y, at.z, Sfx.ZAP.get(), SoundSource.PLAYERS, 3.0F, Sfx.p(0.6F));
         }
         int next = 0;
         for (int i = 0; i < CIRCLES; i++) {
@@ -313,6 +319,9 @@ public final class SilentGate extends Power {
                 Crater.pit(lvl, Mth.floor(at.x), Mth.floor(at.z), 3, rnd);
             }
         }
+        if (b % 160 == 0 && b < BARRAGE) {
+            lvl.playSound(null, t.anchor.x, t.anchor.y, t.anchor.z, Sfx.GW_GATE_RAIN.get(), SoundSource.PLAYERS, 30.0F, 1.0F);
+        }
         if (b % 8 == 0 && b < BARRAGE) {
             lvl.playSound(null, t.anchor.x, t.anchor.y + 60.0D, t.anchor.z, Sfx.PULSE.get(), SoundSource.PLAYERS, 8.0F, Sfx.p(1.6F));
         }
@@ -323,6 +332,10 @@ public final class SilentGate extends Power {
         for (int i = 0; i < f.length; i++) f[i] = shotPos.get(i);
         Abilities.fx(lvl, t.anchor, 640.0D, new Packets.AbilityFx(Ability.SILENT_GATE.ordinal(), FX_SHOTS, t.entity,
                 t.anchor.x, t.anchor.y, t.anchor.z, f, n, null));
+        if (b % 4 == 0) {
+            Vec3 p = new Vec3(f[0], f[1], f[2]);
+            lvl.playSound(null, p.x, p.y, p.z, Sfx.GW_GATE_STRIKE.get(), SoundSource.PLAYERS, 6.0F, 1.0F);
+        }
         if (rnd.nextInt(3) == 0) {
             Vec3 p = new Vec3(f[0], f[1], f[2]);
             lvl.playSound(null, p.x, p.y, p.z, Sfx.ZAP.get(), SoundSource.PLAYERS, 3.0F, Sfx.p(1.2F + rnd.nextFloat() * 0.4F));
@@ -343,6 +356,7 @@ public final class SilentGate extends Power {
     public void forget(UUID id) {
         Task t = tasks.get(id);
         if (t != null && (t.phase == Phase.BUILD || t.phase == Phase.WAIT)) {
+            Sfx.stop(t.level, t.anchor, 640.0D, Sfx.GW_GATE_BUILD);
             Abilities.fx(t.level, t.anchor, 640.0D, new Packets.AbilityFx(Ability.SILENT_GATE, FX_CANCEL, t.entity, t.anchor));
             tasks.remove(id);
         }

@@ -120,7 +120,8 @@ public final class Supernova extends Power {
         Vec3 core = Vec3.atCenterOf(g).add(0.0D, HEIGHT, 0.0D);
         ServerLevel lvl = p.serverLevel();
         lvl.playSound(null, p.getX(), p.getY(), p.getZ(), Sfx.POWER_UP.get(), SoundSource.PLAYERS, 1.0F, Sfx.p(0.5F));
-        lvl.playSound(null, core.x, core.y, core.z, Sfx.HUM.get(), SoundSource.PLAYERS, 3.0F, Sfx.p(0.5F));
+        lvl.playSound(null, core.x, core.y, core.z, Sfx.HUM.get(), SoundSource.PLAYERS, 1.5F, Sfx.p(0.5F));
+        lvl.playSound(null, core.x, core.y, core.z, Sfx.GW_SUPERNOVA_SEQUENCE.get(), SoundSource.PLAYERS, 30.0F, 1.0F);
         Packets.AbilityFx m = new Packets.AbilityFx(Ability.SUPERNOVA, FX_CHARGE, p.getId(), core);
         Abilities.fx(lvl, core, 320.0D, m);
         if (core.distanceToSqr(p.position()) > 300.0D * 300.0D) Abilities.fx(lvl, p.position(), 16.0D, m);
@@ -153,6 +154,7 @@ public final class Supernova extends Power {
         Vec3 core = Vec3.atCenterOf(ch.ground).add(0.0D, HEIGHT, 0.0D);
         if (t < CHARGE || !p.isAlive()) {
             if (p.isAlive()) p.displayClientMessage(Component.literal("§7Supernova: hold Alt for 7 seconds"), true);
+            Sfx.stop(lvl, core, 640.0D, Sfx.GW_SUPERNOVA_SEQUENCE);
             lvl.playSound(null, core.x, core.y, core.z, Sfx.POWER_DOWN.get(), SoundSource.PLAYERS, 2.0F, Sfx.p(0.6F));
             Abilities.fx(lvl, core, 320.0D, new Packets.AbilityFx(Ability.SUPERNOVA, FX_CANCEL, p.getId(), core));
             return;

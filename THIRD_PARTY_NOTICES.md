@@ -11,9 +11,16 @@ Singularity, Earth Drill, Supernova, I am Atomic, Fuga, Silent Gate, Purple / Bl
 of God Wand's skills: their rules, timings, formulas and numbers were carried over from its Java code and rebuilt
 for Forge 1.20.1. The drawing is this mod's own.
 
-God Wand's Java source is MIT-licensed (below). Its textures, sounds, models and branding are not covered by that
-licence; none of them is copied into this mod, which plays vanilla Minecraft sounds and draws with its own sprite
-sheet instead. Its sound effects are replaced by ones this project synthesises itself (`tools/gen_sfx.py`).
+God Wand's Java source is MIT-licensed (below). The newest God Wand release (1.8.2) ships a `LICENSE` file that reads,
+in full: "Do what you want lol 😆", and the God Wand owners have told this mod's author personally that their art
+and sounds may be used. On that basis this mod includes God Wand's sound recordings (`assets/trueoneabove/sounds/gw/`,
+converted to mono Ogg so they play positionally) for the Alt abilities. They are credited to God Wand and its
+contributors. Note that the older God Wand jar carried a multi-part licence (MIT code, all-rights-reserved assets, OFL
+font) and the 1.8.2 `neoforge.mods.toml` still repeats that wording, so the metadata and the LICENSE file disagree;
+the permission above is what this mod relies on. If the owners ever withdraw it, delete `sounds/gw/` and the `gw.*`
+entries in `sounds.json`.
+
+The remaining effects use sounds this project synthesises itself (`tools/gen_sfx.py`).
 
 MIT License
 

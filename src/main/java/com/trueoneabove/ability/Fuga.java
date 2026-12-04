@@ -107,7 +107,8 @@ public final class Fuga extends Power {
         ServerLevel lvl = p.serverLevel();
         Task t = new Task(lvl, p.getUUID(), p.getId(), p.position(), lvl.getGameTime());
         tasks.put(p.getUUID(), t);
-        lvl.playSound(null, p.getX(), p.getY(), p.getZ(), Sfx.IGNITE.get(), SoundSource.PLAYERS, 1.2F, Sfx.p(0.5F));
+        lvl.playSound(null, p.getX(), p.getY(), p.getZ(), Sfx.IGNITE.get(), SoundSource.PLAYERS, 0.6F, Sfx.p(0.5F));
+        lvl.playSound(null, p.getX(), p.getY(), p.getZ(), Sfx.GW_FUGA_CHARGE.get(), SoundSource.PLAYERS, 6.0F, 1.0F);
         Abilities.fx(lvl, p.position(), 160.0D, new Packets.AbilityFx(Ability.FUGA, FX_CHARGE, p.getId(), p.position()));
     }
 
@@ -150,7 +151,9 @@ public final class Fuga extends Power {
         Vec3 kick = look.scale(-0.55D);
         p.setDeltaMovement(kick.x, Math.max(0.12D, kick.y * 0.3D), kick.z);
         p.hurtMarked = true;
-        lvl.playSound(null, p.getX(), p.getY(), p.getZ(), Sfx.FIREBALL.get(), SoundSource.PLAYERS, 3.0F, Sfx.p(0.4F));
+        Sfx.stop(lvl, p.position(), 160.0D, Sfx.GW_FUGA_CHARGE);
+        lvl.playSound(null, p.getX(), p.getY(), p.getZ(), Sfx.GW_FUGA_RELEASE.get(), SoundSource.PLAYERS, 10.0F, 1.0F);
+        lvl.playSound(null, p.getX(), p.getY(), p.getZ(), Sfx.FIREBALL.get(), SoundSource.PLAYERS, 1.5F, Sfx.p(0.4F));
         lvl.playSound(null, p.getX(), p.getY(), p.getZ(), Sfx.IGNITE.get(), SoundSource.PLAYERS, 3.0F, Sfx.p(0.5F));
         lvl.playSound(null, p.getX(), p.getY(), p.getZ(), Sfx.CRACK.get(), SoundSource.PLAYERS, 1.5F, Sfx.p(1.4F));
         for (ServerPlayer pl : lvl.players()) {
@@ -161,6 +164,7 @@ public final class Fuga extends Power {
     }
 
     private void cancel(Task t) {
+        Sfx.stop(t.level, t.anchor, 160.0D, Sfx.GW_FUGA_CHARGE);
         t.level.playSound(null, t.anchor.x, t.anchor.y, t.anchor.z, SoundEvents.FIRE_EXTINGUISH, SoundSource.PLAYERS, 1.0F, 0.8F);
         Abilities.fx(t.level, t.anchor, 160.0D, new Packets.AbilityFx(Ability.FUGA, FX_CANCEL, t.entity, t.anchor));
     }
@@ -248,7 +252,8 @@ public final class Fuga extends Power {
         t.pos = new Vec3(at.x, y, at.z);
         t.phase = 2;
         t.phaseAt = lvl.getGameTime() + TRANSITION;
-        lvl.playSound(null, at.x, at.y, at.z, Sfx.BOOM.get(), SoundSource.PLAYERS, 5.0F, Sfx.p(0.7F));
+        lvl.playSound(null, at.x, at.y, at.z, Sfx.GW_FUGA_END.get(), SoundSource.PLAYERS, 20.0F, 1.0F);
+        lvl.playSound(null, at.x, at.y, at.z, Sfx.BOOM.get(), SoundSource.PLAYERS, 3.0F, Sfx.p(0.7F));
         lvl.playSound(null, at.x, at.y, at.z, Sfx.IGNITE.get(), SoundSource.PLAYERS, 5.0F, Sfx.p(0.5F));
         Abilities.fx(lvl, t.pos, 384.0D, new Packets.AbilityFx(Ability.FUGA.ordinal(), FX_IMPACT, t.entity, t.pos.x, t.pos.y, t.pos.z,
                 new float[]{RADIUS, (float) at.x, (float) at.y, (float) at.z}, null, null));

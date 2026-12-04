@@ -165,7 +165,8 @@ public final class EarthDrill extends Power {
         lvl.sendParticles(ParticleTypes.SONIC_BOOM, core.x, core.y, core.z, 1, 0.0D, 0.0D, 0.0D, 0.0D);
         lvl.sendParticles(ParticleTypes.ELECTRIC_SPARK, core.x, core.y, core.z, 20, 0.4D, 0.4D, 0.4D, 0.1D);
         Vec3 c = Vec3.atCenterOf(target);
-        lvl.playSound(null, c.x, c.y, c.z, Sfx.BOOM.get(), SoundSource.PLAYERS, 2.0F, Sfx.p(0.5F));
+        lvl.playSound(null, c.x, c.y, c.z, Sfx.GW_EARTH_DRILL_SEQUENCE.get(), SoundSource.PLAYERS, 20.0F, 1.0F);
+        lvl.playSound(null, c.x, c.y, c.z, Sfx.BOOM.get(), SoundSource.PLAYERS, 1.0F, Sfx.p(0.5F));
         lvl.playSound(null, c.x, c.y, c.z, SoundEvents.DEEPSLATE_BREAK, SoundSource.PLAYERS, 2.0F, 0.5F);
         lvl.playSound(null, p.getX(), p.getY(), p.getZ(), Sfx.CRACK.get(), SoundSource.PLAYERS, 0.8F, Sfx.p(0.6F));
         // the ground jumps under everyone standing on it
