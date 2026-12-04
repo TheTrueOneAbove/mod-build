@@ -59,7 +59,7 @@ public final class TOAConfig {
         b.push("distantHorizons");
         DH_TUNING = b.comment("Tune Distant Horizons (if installed) through its API. Off = never touch DH.",
                         "Nothing is written to DH's own config: switching this off gives every DH setting back.")
-                .define("enabled", true);
+                .define("enabled", false);
         DH_PHONE_THREADS = b.comment("On phones: how many worker threads DH may use (0 = DH decides).",
                         "DH picks 4 on an 8-core phone, which starves the built-in server and the render thread.")
                 .defineInRange("phoneThreads", 2, 0, 16);
