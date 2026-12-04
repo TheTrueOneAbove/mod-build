@@ -1,6 +1,5 @@
 package com.trueoneabove.client;
 
-import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
@@ -12,17 +11,9 @@ import net.minecraft.client.CameraType;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.model.PlayerModel;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.player.AbstractClientPlayer;
-import net.minecraft.client.player.Input;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
-import net.minecraft.client.renderer.entity.RenderLayerParent;
-import net.minecraft.client.renderer.entity.layers.RenderLayer;
-import net.minecraft.client.renderer.entity.player.PlayerRenderer;
-import com.mojang.blaze3d.shaders.FogShape;
-import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.resources.Identifier;
@@ -30,26 +21,12 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
-import net.minecraftforge.client.event.EntityRenderersEvent;
-import net.minecraftforge.client.event.InputEvent;
-import net.minecraftforge.client.event.MovementInputUpdateEvent;
-import net.minecraftforge.client.event.RegisterKeyMappingsEvent;
-import net.minecraftforge.client.event.RenderGuiEvent;
-import net.minecraftforge.client.event.RenderLevelStageEvent;
-import net.minecraftforge.client.event.RenderPlayerEvent;
-import net.minecraftforge.client.event.ViewportEvent;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.eventbus.api.EventPriority;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.client.event.RenderLivingEvent;
+import com.trueoneabove.client.event.ViewportEvent;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import org.joml.Matrix4f;
-import net.minecraftforge.fml.common.Mod;
 import org.lwjgl.glfw.GLFW;
 
 import java.util.Iterator;
@@ -57,7 +34,8 @@ import java.util.Map;
 import java.util.UUID;
 
 public class ClientEvents {
-    public static final String CATEGORY = "key.categories.trueoneabove";
+    public static final KeyMapping.Category CATEGORY = KeyMapping.Category.register(
+            net.minecraft.resources.Identifier.fromNamespaceAndPath(TrueOneAboveMod.MODID, "main"));
 
     public static final KeyMapping PUNCH_KEY = new KeyMapping(
             "key.trueoneabove.reality_punch", GLFW.GLFW_KEY_RIGHT_SHIFT, CATEGORY);
@@ -69,19 +47,6 @@ public class ClientEvents {
     private static final int RISE_TICKS = 150;
     private static final double RISE_HEIGHT = 34.0D;
 
-    private static Identifier whiteTexture = null;
-
-    public static Identifier getWhiteTexture() {
-        if (whiteTexture == null) {
-            NativeImage img = new NativeImage(64, 64, false);
-            img.fillRect(0, 0, 64, 64, 0xFFFFFFFF);
-            Identifier id = Identifier.fromNamespaceAndPath(TrueOneAboveMod.MODID, "white_skin");
-            Minecraft.getInstance().getTextureManager().register(id, new DynamicTexture(img));
-            whiteTexture = id;
-        }
-        return whiteTexture;
-    }
-
     private static int argb(float a, float r, float g, float b) {
         int ia = Mth.clamp((int) (a * 255f), 0, 255);
         int ir = Mth.clamp((int) (r * 255f), 0, 255);
@@ -90,50 +55,30 @@ public class ClientEvents {
         return (ia << 24) | (ir << 16) | (ig << 8) | ib;
     }
 
-    /** Draws every player's already-posed model again in full-bright white (the "TheTrueOneAbove" look). */
-    public static class WhiteLayer extends RenderLayer<AbstractClientPlayer, PlayerModel<AbstractClientPlayer>> {
-        public WhiteLayer(RenderLayerParent<AbstractClientPlayer, PlayerModel<AbstractClientPlayer>> parent) {
-            super(parent);
-        }
-
-        @Override
-        public void render(PoseStack poseStack, MultiBufferSource buffer, int packedLight,
-                           AbstractClientPlayer player, float limbSwing, float limbSwingAmount,
-                           float partialTick, float ageInTicks, float netHeadYaw, float headPitch) {
-            if (player.isInvisible() || !TrueOneAboveMod.isTheOne(player)) return;
-            getParentModel().renderToBuffer(poseStack, buffer.getBuffer(RenderType.eyes(getWhiteTexture())),
-                    Fx.FULL_BRIGHT, OverlayTexture.NO_OVERLAY, 1.0F, 1.0F, 1.0F, 1.0F);
-        }
-    }
-
-    @Mod.EventBusSubscriber(modid = TrueOneAboveMod.MODID, value = Dist.CLIENT, bus = Mod.EventBusSubscriber.Bus.MOD)
-    public static class ModBusEvents {
-        @SubscribeEvent
-        public static void clientSetup(net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent event) {
-            GateModel.warm();
-        }
-
-        @SubscribeEvent
-        public static void registerKeys(RegisterKeyMappingsEvent event) {
-            event.register(PUNCH_KEY);
-            event.register(GATE_KEY);
-        }
-
-        @SubscribeEvent
-        public static void registerDimensionEffects(net.minecraftforge.client.event.RegisterDimensionSpecialEffectsEvent event) {
-            event.register(com.trueoneabove.ModContent.JAYRSKY_ID, new JayRSkyEffects());
-        }
-
-        @SubscribeEvent
-        public static void addLayers(EntityRenderersEvent.AddLayers event) {
-            for (String skin : event.getSkins()) {
-                PlayerRenderer renderer = event.getSkin(skin);
-                if (renderer != null) renderer.addLayer(new WhiteLayer(renderer));
+    /** Hooks everything up (from the client entrypoint). */
+    public static void register() {
+        GateModel.warm();
+        net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper.registerKeyMapping(PUNCH_KEY);
+        net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper.registerKeyMapping(GATE_KEY);
+        PlayerRender.registerLayers();
+        net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.END_CLIENT_TICK.register(mc -> {
+            ForgeBusEvents.handleKeys();
+            ForgeBusEvents.onClientTick();
+        });
+        net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents.DISCONNECT.register((h, mc) -> ForgeBusEvents.onLogout());
+        net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents.COLLECT_SUBMITS.register(ctx -> {
+            Minecraft mc = Minecraft.getInstance();
+            FxBuffers.begin(ctx.submitNodeCollector());
+            try {
+                ForgeBusEvents.onRenderLevel(ctx.poseStack(), mc.gameRenderer.mainCamera(),
+                        mc.getDeltaTracker().getGameTimeDeltaPartialTick(false));
+            } finally {
+                FxBuffers.end();
             }
-        }
+        });
+        net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents.END_MAIN.register(ctx -> com.trueoneabove.Perf.CLIENT_FRAME.end());
     }
 
-    @Mod.EventBusSubscriber(modid = TrueOneAboveMod.MODID, value = Dist.CLIENT, bus = Mod.EventBusSubscriber.Bus.FORGE)
     public static class ForgeBusEvents {
 
         // ------------------------------------------------------------ input
@@ -142,19 +87,17 @@ public class ClientEvents {
          * While your Gate of Babylon is open, the mouse buttons don't use, place or break anything; while it waits,
          * right-click unleashes it.
          */
-        @SubscribeEvent
-        public static void onInteract(InputEvent.InteractionKeyMappingTriggered event) {
-            if (!GateClient.localActive()) return;
+        /** @return true to swallow the attack / use (called from the client mixin). */
+        public static boolean onInteract(boolean attackOrUse) {
+            if (!GateClient.localActive()) return false;
             // a tap (attack on most touch controls) or a right-click: either unleashes a waiting Gate
-            if (event.isUseItem() || event.isAttack()) GateClient.command();
-            event.setSwingHand(false);
-            event.setCanceled(true);
+            if (attackOrUse) GateClient.command();
+            return true;
         }
 
-        @SubscribeEvent
-        public static void onKey(InputEvent.Key event) {
+        static void handleKeys() {
             Minecraft mc = Minecraft.getInstance();
-            if (mc.player == null || mc.screen != null) return;
+            if (mc.player == null || mc.gui.screen() != null) return;
             // Alt: hold it to open the Gate of Babylon (see GateClient.holdAlt); a tap releases a waiting Gate
             while (GATE_KEY.consumeClick()) GateClient.onAlt(mc);
             while (PUNCH_KEY.consumeClick()) {
@@ -170,8 +113,8 @@ public class ClientEvents {
                 // Right Shift with a Flarial / Atlas sword: cut the universe (JayRSky's answer to the reality break)
                 if (com.trueoneabove.UniverseCut.bladeKind(mc.player.getMainHandItem()) >= 0
                         && com.trueoneabove.UniverseCut.canCut(mc.player)
-                        && !mc.player.getCooldowns().isOnCooldown(mc.player.getMainHandItem().getItem())
-                        && !mc.player.getCooldowns().isOnCooldown(com.trueoneabove.ModContent.FLARIAL_SWORD.get())
+                        && !mc.player.getCooldowns().isOnCooldown(mc.player.getMainHandItem())
+                        && !mc.player.getCooldowns().isOnCooldown(new net.minecraft.world.item.ItemStack(com.trueoneabove.ModContent.FLARIAL_SWORD.get()))
                         && !(one && mc.player.isShiftKeyDown())) {
                     TrueOneAboveMod.PACKET_HANDLER.sendToServer(new Packets.CutRequest());
                     continue;
@@ -191,19 +134,13 @@ public class ClientEvents {
             }
         }
 
-        @SubscribeEvent
-        public static void onMovementInput(MovementInputUpdateEvent event) {
+        /** The caster's keys do nothing while their ascension, domain or Gate of Babylon directs them. */
+        public static boolean locksMovement() {
             Minecraft mc = Minecraft.getInstance();
-            // the caster's keys do nothing while their Gate of Babylon directs them
-            if (ClientState.localAscension(mc) == null && !ClientState.domainLocks(mc) && !GateClient.localActive()) return;
-            Input in = event.getInput();
-            in.up = false; in.down = false; in.left = false; in.right = false;
-            in.jumping = false; in.shiftKeyDown = false;
-            in.forwardImpulse = 0f; in.leftImpulse = 0f;
+            return ClientState.localAscension(mc) != null || ClientState.domainLocks(mc) || GateClient.localActive();
         }
 
-        @SubscribeEvent
-        public static void onLogout(ClientPlayerNetworkEvent.LoggingOut event) {
+        static void onLogout() {
             ClientState.clear();
             GateClient.clear();
             com.trueoneabove.client.ability.AbilityClient.clear();
@@ -212,9 +149,7 @@ public class ClientEvents {
 
         // ------------------------------------------------------------ per-tick logic
 
-        @SubscribeEvent
-        public static void onClientTick(TickEvent.ClientTickEvent event) {
-            if (event.phase != TickEvent.Phase.END) return;
+        static void onClientTick() {
             long t = System.nanoTime();
             try {
                 clientTick();
@@ -222,12 +157,6 @@ public class ClientEvents {
                 com.trueoneabove.Perf.CLIENT_TICK.add(com.trueoneabove.Perf.C_TICK, t);
                 com.trueoneabove.Perf.CLIENT_TICK.end();
             }
-        }
-
-        /** Closes the profiler's frame (see /trueoneabove perf). */
-        @SubscribeEvent
-        public static void onRenderTick(TickEvent.RenderTickEvent event) {
-            if (event.phase == TickEvent.Phase.END) com.trueoneabove.Perf.CLIENT_FRAME.end();
         }
 
         private static void clientTick() {
@@ -500,7 +429,7 @@ public class ClientEvents {
         }
 
         /** The caster's cast: cinematic letterbox bars only (no title text, no gold overlay). */
-        private static void domainCutscene(GuiGraphics g, int w, int h, float t, boolean flashing) {
+        private static void domainCutscene(GuiGraphicsExtractor g, int w, int h, float t, boolean flashing) {
             float out = 1f - Fx.smooth((t - 112f) / 20f);
             int bar = (int) (h * 0.12f * Fx.easeOutCubic(t / 10f) * out);
             if (bar > 0) {
@@ -509,7 +438,7 @@ public class ClientEvents {
             }
         }
 
-        private static void authorityHud(GuiGraphics g, int w, int ticks, float pt) {
+        private static void authorityHud(GuiGraphicsExtractor g, int w, int ticks, float pt) {
             Font font = Minecraft.getInstance().font;
             Integer kind = ClientState.AURA_KIND.get(Minecraft.getInstance().player.getUUID());
             int k = kind == null ? -1 : kind;
@@ -520,7 +449,7 @@ public class ClientEvents {
                 int bw = 150, bx = (w - bw) / 2, by = 22;
                 g.fill(bx - 4, by - 14, bx + bw + 4, by + 7, 0x66000000);
                 g.fill(bx - 4, by - 14, bx + bw + 4, by - 13, 0x40FFFFFF);
-                g.drawCenteredString(font, "POWER OF JAYRSKY  \u221E", w / 2, by - 11, 0xFFFFFFFF);
+                g.centeredText(font, "POWER OF JAYRSKY  \u221E", w / 2, by - 11, 0xFFFFFFFF);
                 g.fill(bx, by, bx + bw, by + 3, 0xFF000000 | accentA);
                 int sx = bx + (int) (((ClientState.tick + pt) * 2.5f) % (bw + 30)) - 30;
                 g.fill(Math.max(bx, sx), by, Math.min(bx + bw, sx + 30), by + 3, 0x90FFFFFF);
@@ -535,7 +464,7 @@ public class ClientEvents {
             String label = "POWER OF JAYRSKY  " + (secs / 60) + ":" + String.format("%02d", secs % 60);
             g.fill(bx - 4, by - 14, bx + bw + 4, by + 7, 0x66000000);
             g.fill(bx - 4, by - 14, bx + bw + 4, by - 13, 0x40FFFFFF);
-            g.drawCenteredString(font, label, w / 2, by - 11, (low ? 0xFFFF6A6A : 0xFFFFFFFF));
+            g.centeredText(font, label, w / 2, by - 11, (low ? 0xFFFF6A6A : 0xFFFFFFFF));
             g.fill(bx, by, bx + bw, by + 3, 0x40FFFFFF);
             int fill = (int) (bw * frac);
             int col = ((int) (255 * blink) << 24) | (accent & 0xFFFFFF);
@@ -546,7 +475,7 @@ public class ClientEvents {
          * Entering JayRSky. Everyone but TheTrueOneAbove watches their authority drain to zero, glitch, and their
          * head bow; TheTrueOneAbove arrives as a guest, and the meter shows their infinite respect for JayRSky.
          */
-        private static void jayrskyArrival(GuiGraphics g, int w, int h, float t, boolean sovereign) {
+        private static void jayrskyArrival(GuiGraphicsExtractor g, int w, int h, float t, boolean sovereign) {
             Font font = Minecraft.getInstance().font;
             float out = 1f - Fx.smooth((t - 112f) / 28f);
             float k = Fx.smooth(t / 6f) * out;
@@ -582,11 +511,11 @@ public class ClientEvents {
                 }
             }
 
-            g.pose().pushPose();
-            g.pose().translate(w / 2f + jit, cy - 30f, 0f);
-            g.pose().scale(1.5f, 1.5f, 1f);
-            g.drawCenteredString(font, sovereign ? "R E S P E C T" : "A U T H O R I T Y", 0, 0, sovereign ? argb(k, 1f, 0.88f, 0.45f) : argb(k, 0.9f, 0.9f, 0.95f));
-            g.pose().popPose();
+            g.pose().pushMatrix();
+            g.pose().translate(w / 2f + jit, cy - 30f);
+            g.pose().scale(1.5f, 1.5f);
+            g.centeredText(font, sovereign ? "R E S P E C T" : "A U T H O R I T Y", 0, 0, sovereign ? argb(k, 1f, 0.88f, 0.45f) : argb(k, 0.9f, 0.9f, 0.95f));
+            g.pose().popMatrix();
 
             int bw = Math.min(220, w * 2 / 3), bx = (w - bw) / 2 + jit, by = (int) (cy - 8f);
             float u = Fx.clamp01((t - 12f) / 38f);
@@ -606,26 +535,26 @@ public class ClientEvents {
                     ? (t < 52f ? String.valueOf(100 + Math.max(0, (int) ((t - 12f) / 40f * 900f))) : "\u221E")
                     : String.valueOf(Math.max(0, Math.round(100f * level)));
             boolean zero = !sovereign && level <= 0.001f;
-            g.pose().pushPose();
-            g.pose().translate(w / 2f + jit, cy + 8f, 0f);
-            g.pose().scale(3f, 3f, 1f);
+            g.pose().pushMatrix();
+            g.pose().translate(w / 2f + jit, cy + 8f);
+            g.pose().scale(3f, 3f);
             if (zero && Fx.q > 0 && k > 0.05f) {
                 int o = (ClientState.tick & 2) == 0 ? 1 : -1;
-                g.drawCenteredString(font, num, o, 0, argb(0.6f * k, 0.2f, 0.9f, 1f));
-                g.drawCenteredString(font, num, -o, 0, argb(0.6f * k, 1f, 0.1f, 0.2f));
+                g.centeredText(font, num, o, 0, argb(0.6f * k, 0.2f, 0.9f, 1f));
+                g.centeredText(font, num, -o, 0, argb(0.6f * k, 1f, 0.1f, 0.2f));
             }
-            g.drawCenteredString(font, num, 0, 0, zero ? argb(k, 1f, 0.2f, 0.25f)
+            g.centeredText(font, num, 0, 0, zero ? argb(k, 1f, 0.2f, 0.25f)
                     : sovereign ? argb(k, 1f, 0.92f, 0.6f) : argb(k, 1f, 1f, 1f));
-            g.pose().popPose();
+            g.pose().popMatrix();
 
             int ty = (int) (cy + 44f);
             if (t >= 56f) {
-                g.pose().pushPose();
-                g.pose().translate(w / 2f, ty, 0f);
-                g.pose().scale(1.4f, 1.4f, 1f);
+                g.pose().pushMatrix();
+                g.pose().translate(w / 2f, ty);
+                g.pose().scale(1.4f, 1.4f);
                 WordReveal.draw(g, font, sovereign ? "TheTrueOneAbove honours JayRSky." : "You hold no authority in JayRSky.",
                         0f, 0f, sovereign ? 0xFFE073 : 0xFF5961, (t - 56f) / 20f, k, true);
-                g.pose().popPose();
+                g.pose().popMatrix();
             }
             if (t >= 70f) {
                 WordReveal.draw(g, font, sovereign ? "Infinite respect for JayRSky." : "Only TheTrueOneAbove commands this sky.",
@@ -634,7 +563,7 @@ public class ClientEvents {
         }
 
         /** Cinematic name card on entering a Wonderland dimension. */
-        private static void arrivalCard(GuiGraphics g, int w, int h, float t) {
+        private static void arrivalCard(GuiGraphicsExtractor g, int w, int h, float t) {
             Font font = Minecraft.getInstance().font;
             float in = Fx.smooth(t / 14f), out = 1f - Fx.smooth((t - 80f) / 28f);
             float k = in * out;
@@ -652,18 +581,18 @@ public class ClientEvents {
             int shown = Mth.clamp((int) ((t - 6f) / 2.5f) + 1, 0, name.length());
             float s = Math.min(4f, w * 0.7f / Math.max(1, font.width(name)));
             int tw = font.width(name);
-            g.pose().pushPose();
-            g.pose().translate(w / 2f, h * 0.36f, 0f);
-            g.pose().scale(s, s, 1f);
+            g.pose().pushMatrix();
+            g.pose().translate(w / 2f, h * 0.36f);
+            g.pose().scale(s, s);
             String part = name.substring(0, shown);
             int glow = argb(0.3f * k, cr, cg, cb);
             if (k > 0.06f) {
-                g.drawString(font, part, -tw / 2 - 1, 0, glow, false);
-                g.drawString(font, part, -tw / 2 + 1, 0, glow, false);
-                g.drawString(font, part, -tw / 2, 1, glow, false);
+                g.text(font, part, -tw / 2 - 1, 0, glow, false);
+                g.text(font, part, -tw / 2 + 1, 0, glow, false);
+                g.text(font, part, -tw / 2, 1, glow, false);
             }
-            g.drawString(font, part, -tw / 2, 0, argb(k, 1f, 1f, 1f), false);
-            g.pose().popPose();
+            g.text(font, part, -tw / 2, 0, argb(k, 1f, 1f, 1f), false);
+            g.pose().popMatrix();
             float line = Fx.easeOutCubic((t - 10f) / 25f);
             int lw = (int) (tw * s * 0.6f * line);
             int ly = (int) (h * 0.36f + 10f * s + 4f);
@@ -673,12 +602,12 @@ public class ClientEvents {
             }
             String sub = teto ? "TETO  TERRITORY" : sky ? "ATLAS  HORIZON" : "WONDERLAND";
             if (t >= 22f) {
-                g.pose().pushPose();
-                g.pose().translate(w / 2f, ly + 8f, 0f);
-                g.pose().scale(1.3f, 1.3f, 1f);
+                g.pose().pushMatrix();
+                g.pose().translate(w / 2f, ly + 8f);
+                g.pose().scale(1.3f, 1.3f);
                 int rgb = ((int) (cr * 255f) << 16) | ((int) (cg * 255f) << 8) | (int) (cb * 255f);
                 WordReveal.draw(g, font, sub, 0f, 0f, rgb, (t - 22f) / 20f, k, true);
-                g.pose().popPose();
+                g.pose().popMatrix();
             }
         }
 
@@ -699,7 +628,6 @@ public class ClientEvents {
 
         // ------------------------------------------------------------ camera
 
-        @SubscribeEvent
         public static void onCameraAngles(ViewportEvent.ComputeCameraAngles event) {
             if (GateClient.camera(event)) return;
             float pt = (float) event.getPartialTick();
@@ -719,7 +647,6 @@ public class ClientEvents {
             event.setRoll(event.getRoll() + Mth.sin(t * 2.3f) * s * 2.4f);
         }
 
-        @SubscribeEvent
         public static void onFov(ViewportEvent.ComputeFov event) {
             if (GateClient.fov(event)) return;
             float pt = (float) event.getPartialTick();
@@ -764,263 +691,18 @@ public class ClientEvents {
             if (Math.abs(kick) > 0.01f) event.setFOV(event.getFOV() + kick);
         }
 
-        // ------------------------------------------------------------ player render (ascension pose)
-
-        @SubscribeEvent
-        public static void onRenderPlayer(RenderPlayerEvent.Pre event) {
-            AbstractClientPlayer player = (AbstractClientPlayer) event.getEntity();
-            // the Gate of Babylon: TheTrueOneAbove commands it, one arm raised to the sky
-            float gatePose = GateClient.pose(player, event.getPartialTick());
-            if (gatePose > 0.01f && TrueOneAboveMod.isTheOne(player)) {
-                renderGatePose(event, player, gatePose);
-                return;
-            }
-            ClientState.Ascension asc = ClientState.ASCENSIONS.get(player.getUUID());
-            if (asc == null) {
-                ClientState.Domain dom = ClientState.domainOf(player.getUUID());
-                if (dom != null && dom.init && ClientState.tick - dom.start < ClientState.DOMAIN_POSE_TICKS + 2) {
-                    renderDomainPose(event, player, dom);
-                }
-                return;
-            }
-            if (!asc.init) return;
-            event.setCanceled(true);
-
-            float pt = event.getPartialTick();
-            float age = ClientState.tick - asc.start + pt;
-            // spring into the pose (a small overshoot as the arms snap wide), ease back out at the end
-            float k = Fx.spring(age / 20f) * (1f - Fx.easeInCubic((age - (asc.duration - 16f)) / 16f));
-
-            PlayerModel<AbstractClientPlayer> model = event.getRenderer().getModel();
-            PoseStack ps = event.getPoseStack();
-            MultiBufferSource buffer = event.getMultiBufferSource();
-
-            float bodyRot = asc.bodyYaw;
-            float headRot = bodyRot;
-            float headPitch = 0f;
-            float limbSwingAmount = player.walkAnimation.speed(pt);
-            float limbSwing = player.walkAnimation.position(pt);
-            float ageInTicks = player.tickCount + pt;
-
-            ps.pushPose();
-            ps.translate(0.0D, Mth.sin(age * 0.12f) * 0.06f * k, 0.0D);
-
-            ps.pushPose();
-            ps.mulPose(Axis.YP.rotationDegrees(180.0F - bodyRot));
-            ps.scale(-0.9375F, -0.9375F, 0.9375F);
-            ps.translate(0.0F, -1.501F, 0.0F);
-
-            model.attackTime = 0f;
-            model.riding = false;
-            model.young = false;
-            model.crouching = false;
-            model.setAllVisible(true);
-            model.setupAnim(player, limbSwing, limbSwingAmount, ageInTicks, headRot - bodyRot, headPitch);
-
-            float breathe = Mth.sin(age * 0.1f) * 0.05f;
-            // arms spread wide
-            model.rightArm.zRot = Mth.lerp(k, model.rightArm.zRot, 1.62f + breathe);
-            model.leftArm.zRot = Mth.lerp(k, model.leftArm.zRot, -1.62f - breathe);
-            model.rightArm.xRot = Mth.lerp(k, model.rightArm.xRot, 0f);
-            model.leftArm.xRot = Mth.lerp(k, model.leftArm.xRot, 0f);
-            model.rightArm.yRot = Mth.lerp(k, model.rightArm.yRot, 0f);
-            model.leftArm.yRot = Mth.lerp(k, model.leftArm.yRot, 0f);
-            // legs straight and together, feet slightly crossed, like Christ on the cross
-            model.rightLeg.xRot = Mth.lerp(k, model.rightLeg.xRot, 0.06f);
-            model.leftLeg.xRot = Mth.lerp(k, model.leftLeg.xRot, 0.06f);
-            model.rightLeg.yRot = Mth.lerp(k, model.rightLeg.yRot, 0.10f);
-            model.leftLeg.yRot = Mth.lerp(k, model.leftLeg.yRot, 0.10f);
-            model.rightLeg.zRot = Mth.lerp(k, model.rightLeg.zRot, -0.03f);
-            model.leftLeg.zRot = Mth.lerp(k, model.leftLeg.zRot, -0.03f);
-            // head bowed and tilted to one side
-            model.head.xRot = Mth.lerp(k, model.head.xRot, 0.42f);
-            model.head.yRot = Mth.lerp(k, model.head.yRot, 0f);
-            model.head.zRot = Mth.lerp(k, model.head.zRot, 0.22f);
-            model.hat.copyFrom(model.head);
-            model.rightSleeve.copyFrom(model.rightArm);
-            model.leftSleeve.copyFrom(model.leftArm);
-            model.rightPants.copyFrom(model.rightLeg);
-            model.leftPants.copyFrom(model.leftLeg);
-            model.jacket.copyFrom(model.body);
-
-            VertexConsumer vc = buffer.getBuffer(RenderType.eyes(getWhiteTexture()));
-            model.renderToBuffer(ps, vc, Fx.FULL_BRIGHT, OverlayTexture.NO_OVERLAY, 1.0F, 0.97F, 0.85F, 1.0F);
-            ps.popPose();
-
-            if (TOAConfig.SHOW_HALO.get()) {
-                float haloScale = Fx.easeOutBack((age - 6f) / 16f) * (1f - Fx.smooth((age - (asc.duration - 12f)) / 12f));
-                float y = player.getBbHeight() + 0.3f + Mth.sin(age * 0.15f) * 0.03f;
-                Fx.halo(ps, buffer.getBuffer(FxRenderTypes.GLOW), y, haloScale, age, 1f);
-            }
-            ps.popPose();
-        }
-
-        /** The caster's hand sign, then arms thrown wide while hovering as the void opens. */
-        /** Opening the Gate of Babylon: right arm raised high, left arm pointing at the opponent, glowing gold-white. */
-        private static void renderGatePose(RenderPlayerEvent.Pre event, AbstractClientPlayer player, float k) {
-            event.setCanceled(true);
-            float pt = event.getPartialTick();
-            PlayerModel<AbstractClientPlayer> model = event.getRenderer().getModel();
-            PoseStack ps = event.getPoseStack();
-            MultiBufferSource buffer = event.getMultiBufferSource();
-            float bodyRot = Mth.rotLerp(pt, player.yBodyRotO, player.yBodyRot);
-            float age = player.tickCount + pt;
-
-            ps.pushPose();
-            ps.mulPose(Axis.YP.rotationDegrees(180.0F - bodyRot));
-            ps.scale(-0.9375F, -0.9375F, 0.9375F);
-            ps.translate(0.0F, -1.501F, 0.0F);
-
-            model.attackTime = 0f;
-            model.riding = false;
-            model.young = false;
-            model.crouching = false;
-            model.setAllVisible(true);
-            model.setupAnim(player, 0f, 0f, age, 0f, 0f);
-
-            float breathe = Mth.sin(age * 0.08f) * 0.04f;
-            model.rightArm.xRot = Mth.lerp(k, model.rightArm.xRot, -2.85f + breathe);
-            model.rightArm.yRot = Mth.lerp(k, model.rightArm.yRot, -0.1f);
-            model.rightArm.zRot = Mth.lerp(k, model.rightArm.zRot, 0.16f);
-            model.leftArm.xRot = Mth.lerp(k, model.leftArm.xRot, -1.38f - breathe);
-            model.leftArm.yRot = Mth.lerp(k, model.leftArm.yRot, 0.14f);
-            model.leftArm.zRot = Mth.lerp(k, model.leftArm.zRot, -0.08f);
-            model.rightLeg.xRot = Mth.lerp(k, model.rightLeg.xRot, 0.10f);
-            model.leftLeg.xRot = Mth.lerp(k, model.leftLeg.xRot, -0.04f);
-            model.rightLeg.zRot = Mth.lerp(k, model.rightLeg.zRot, 0.04f);
-            model.leftLeg.zRot = Mth.lerp(k, model.leftLeg.zRot, -0.04f);
-            model.head.xRot = Mth.lerp(k, model.head.xRot, -0.12f);
-            model.head.yRot = Mth.lerp(k, model.head.yRot, 0f);
-            model.head.zRot = Mth.lerp(k, model.head.zRot, 0f);
-            model.hat.copyFrom(model.head);
-            model.rightSleeve.copyFrom(model.rightArm);
-            model.leftSleeve.copyFrom(model.leftArm);
-            model.rightPants.copyFrom(model.rightLeg);
-            model.leftPants.copyFrom(model.leftLeg);
-            model.jacket.copyFrom(model.body);
-
-            VertexConsumer vc = buffer.getBuffer(RenderType.eyes(getWhiteTexture()));
-            model.renderToBuffer(ps, vc, Fx.FULL_BRIGHT, OverlayTexture.NO_OVERLAY, 1.0F, 0.95F, 0.82F, 1.0F);
-            ps.popPose();
-        }
-
-        private static void renderDomainPose(RenderPlayerEvent.Pre event, AbstractClientPlayer player, ClientState.Domain dom) {
-            event.setCanceled(true);
-            float pt = event.getPartialTick();
-            float age = ClientState.tick - dom.start + pt;
-            // the hand sign snaps into place on a spring, the arms whip open, and everything settles back
-            float sign = Fx.spring(age / 20f) * (1f - Fx.smooth((age - 46f) / 14f));
-            float open = Fx.spring((age - 44f) / 20f);
-            float k = Fx.spring(age / 14f) * (1f - Fx.easeInCubic((age - 84f) / 6f));
-            float hover = open * (1f - Fx.smooth((age - 84f) / 6f)) * 0.35f;
-
-            PlayerModel<AbstractClientPlayer> model = event.getRenderer().getModel();
-            PoseStack ps = event.getPoseStack();
-            MultiBufferSource buffer = event.getMultiBufferSource();
-            float bodyRot = dom.bodyYaw;
-
-            ps.pushPose();
-            ps.translate(0.0D, hover + Mth.sin(age * 0.12f) * 0.04f * open, 0.0D);
-            ps.pushPose();
-            ps.mulPose(Axis.YP.rotationDegrees(180.0F - bodyRot));
-            ps.scale(-0.9375F, -0.9375F, 0.9375F);
-            ps.translate(0.0F, -1.501F, 0.0F);
-
-            model.attackTime = 0f;
-            model.riding = false;
-            model.young = false;
-            model.crouching = false;
-            model.setAllVisible(true);
-            model.setupAnim(player, 0f, 0f, player.tickCount + pt, 0f, 0f);
-
-            float tremble = Mth.sin(age * 2.6f) * 0.02f * sign;
-            float ax = -1.28f * sign - 0.2f * open;
-            float az = -0.5f * sign + 1.2f * open;
-            model.rightArm.xRot = Mth.lerp(k, model.rightArm.xRot, ax + tremble);
-            model.leftArm.xRot = Mth.lerp(k, model.leftArm.xRot, ax - tremble);
-            model.rightArm.yRot = Mth.lerp(k, model.rightArm.yRot, 0f);
-            model.leftArm.yRot = Mth.lerp(k, model.leftArm.yRot, 0f);
-            model.rightArm.zRot = Mth.lerp(k, model.rightArm.zRot, az);
-            model.leftArm.zRot = Mth.lerp(k, model.leftArm.zRot, -az);
-            model.rightLeg.zRot = Mth.lerp(k, model.rightLeg.zRot, -0.06f);
-            model.leftLeg.zRot = Mth.lerp(k, model.leftLeg.zRot, 0.06f);
-            model.head.xRot = Mth.lerp(k, model.head.xRot, 0.4f * sign - 0.15f * open);
-            model.head.yRot = Mth.lerp(k, model.head.yRot, 0f);
-            model.head.zRot = Mth.lerp(k, model.head.zRot, 0.1f * sign);
-            model.hat.copyFrom(model.head);
-            model.rightSleeve.copyFrom(model.rightArm);
-            model.leftSleeve.copyFrom(model.leftArm);
-            model.rightPants.copyFrom(model.rightLeg);
-            model.leftPants.copyFrom(model.leftLeg);
-            model.jacket.copyFrom(model.body);
-
-            VertexConsumer vc = buffer.getBuffer(RenderType.eyes(getWhiteTexture()));
-            model.renderToBuffer(ps, vc, Fx.FULL_BRIGHT, OverlayTexture.NO_OVERLAY, 1.0F, 1.0F, 1.0F, 1.0F);
-            ps.popPose();
-            ps.popPose();
-        }
-
-        // ------------------------------------------------------------ spaghettification (model stretch)
-
-        private static final java.util.Set<Integer> STRETCHED = new java.util.HashSet<>();
-
-        /** Runs last so nothing can cancel the render after we push the pose; Post always pops it. */
-        @SubscribeEvent(priority = EventPriority.LOWEST)
-        public static void onRenderLivingPre(RenderLivingEvent.Pre<?, ?> event) {
-            if (ClientState.SPAG.isEmpty()) return;
-            LivingEntity le = event.getEntity();
-            ClientState.Spag sp = ClientState.SPAG.get(le.getId());
-            if (sp == null) return;
-            float pt = event.getPartialTick();
-            float k = Fx.clamp01((ClientState.tick - sp.start + pt) / sp.ticks);
-            Vec3 pos = le.getPosition(pt);
-            float half = le.getBbHeight() * 0.5f;
-            double dx = sp.x - pos.x, dy = sp.y - (pos.y + half), dz = sp.z - pos.z;
-            double len = Math.sqrt(dx * dx + dy * dy + dz * dz);
-            float ux = 0f, uy = 1f, uz = 0f;
-            if (len > 1e-3) { ux = (float) (dx / len); uy = (float) (dy / len); uz = (float) (dz / len); }
-            // three beats: the tide takes hold (a shudder, a slight lean), then the body is drawn out into a
-            // thinning, twisting strand, and the leading end races ahead into the hole
-            float grip = Fx.smooth(k / 0.25f);
-            float e = Fx.easeInCubic((k - 0.15f) / 0.85f);
-            float shudder = (1f - Fx.smooth((k - 0.2f) / 0.15f)) * grip * 0.05f * Mth.sin((ClientState.tick + pt) * 3.1f);
-            float S = 1f + 0.25f * grip + 10f * e;
-            float P = (1f / Mth.sqrt(S)) * (1f - 0.7f * e);
-            float pull = (float) len * (0.06f * grip + 0.9f * e);
-            float d = S - P;
-            PoseStack ps = event.getPoseStack();
-            ps.pushPose();
-            ps.translate(ux * pull + shudder, half + uy * pull, uz * pull - shudder);
-            // the strand spirals as it stretches
-            if (e > 0.001f) ps.mulPose(new org.joml.Quaternionf().rotateAxis(e * e * 9f, ux, uy, uz));
-            ps.last().pose().mul(new Matrix4f(
-                    P + d * ux * ux, d * ux * uy, d * ux * uz, 0f,
-                    d * uy * ux, P + d * uy * uy, d * uy * uz, 0f,
-                    d * uz * ux, d * uz * uy, P + d * uz * uz, 0f,
-                    0f, 0f, 0f, 1f));
-            ps.translate(0f, -half, 0f);
-            STRETCHED.add(le.getId());
-        }
-
-        @SubscribeEvent(priority = EventPriority.LOWEST)
-        public static void onRenderLivingPost(RenderLivingEvent.Post<?, ?> event) {
-            if (!STRETCHED.isEmpty() && STRETCHED.remove(event.getEntity().getId())) event.getPoseStack().popPose();
-        }
-
         // ------------------------------------------------------------ world-space effects
 
-        @SubscribeEvent
-        public static void onRenderLevel(RenderLevelStageEvent event) {
-            if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_PARTICLES) return;
+        static void onRenderLevel(PoseStack ps, Camera cam, float pt) {
             long t = System.nanoTime();
             try {
-                renderEffects(event);
+                renderEffects(ps, cam, pt);
             } finally {
                 com.trueoneabove.Perf.CLIENT_FRAME.add(com.trueoneabove.Perf.F_EFFECTS, t);
             }
         }
 
-        private static void renderEffects(RenderLevelStageEvent event) {
+        private static void renderEffects(PoseStack ps, Camera cam, float pt) {
             if (ClientState.HOLES.isEmpty() && ClientState.ASCENSIONS.isEmpty() && ClientState.DOMAINS.isEmpty()
                     && ClientState.EMPOWERS.isEmpty() && ClientState.auraCount == 0 && ClientState.SPAG.isEmpty()
                     && ClientState.WHITE_HOLES.isEmpty() && ClientState.WILL_CHUNKS.isEmpty() && ClientState.CUTS.isEmpty()
@@ -1030,11 +712,8 @@ public class ClientEvents {
             Minecraft mc = Minecraft.getInstance();
             if (mc.level == null) return;
 
-            PoseStack ps = event.getPoseStack();
-            Camera cam = event.getCamera();
-            float pt = event.getPartialTick();
             // the effects' own buffers (see FxBuffers: the shared one turned black cores into invisible glow)
-            MultiBufferSource.BufferSource buf = FxBuffers.get();
+            Buffers buf = FxBuffers.get();
 
             long th = System.nanoTime();
             for (ClientState.Hole h : ClientState.HOLES) {
@@ -1107,25 +786,15 @@ public class ClientEvents {
             com.trueoneabove.Perf.CLIENT_FRAME.add(com.trueoneabove.Perf.F_GATE, tg);
             com.trueoneabove.client.ability.AbilityClient.render(ps, buf, cam, pt);
             long tf = System.nanoTime();
-            if (GateClient.active()) {
-                // the far swords are drawn with the entity shader, which fogs: at the short render distances used
-                // with Distant Horizons the fog ends a few dozen blocks out and the swords vanish into the sky
-                float fogStart = com.mojang.blaze3d.systems.RenderSystem.getShaderFogStart();
-                float fogEnd = com.mojang.blaze3d.systems.RenderSystem.getShaderFogEnd();
-                com.mojang.blaze3d.systems.RenderSystem.setShaderFogStart(1.0E8F);
-                com.mojang.blaze3d.systems.RenderSystem.setShaderFogEnd(2.0E8F);
-                buf.endBatch();
-                com.mojang.blaze3d.systems.RenderSystem.setShaderFogStart(fogStart);
-                com.mojang.blaze3d.systems.RenderSystem.setShaderFogEnd(fogEnd);
-            } else {
-                buf.endBatch();
-            }
+            // the far swords use a fog-free pipeline (FxRenderTypes.GATE_BLADE), so they don't vanish at the short
+            // render distances used with Distant Horizons
+            buf.endBatch();
             com.trueoneabove.Perf.CLIENT_FRAME.add(com.trueoneabove.Perf.F_FLUSH, tf);
             com.trueoneabove.client.ability.AbilityClient.renderBlocks(ps, buf, cam, pt);
             if (!ClientState.DEBRIS.isEmpty()) {
                 // the torn-up ground, tumbling into the hole and shrinking as it falls through the horizon
-                Vec3 cp = cam.getPosition();
-                var blocks = mc.getBlockRenderer();
+                Vec3 cp = cam.position();
+                var blocks = BlockDraw.get();
                 float t = ClientState.tick + pt;
                 for (ClientState.Debris d : ClientState.DEBRIS) {
                     double x = Mth.lerp(pt, d.px, d.x), y = Mth.lerp(pt, d.py, d.y), z = Mth.lerp(pt, d.pz, d.z);
@@ -1146,7 +815,9 @@ public class ClientEvents {
             }
             if (monolithText) {
                 // the monolith's name, floating above it and always facing you
-                Vec3 cp = cam.getPosition();
+                Vec3 cp = cam.position();
+                var collector = FxBuffers.collector();
+                if (collector == null) return;
                 ps.pushPose();
                 ps.translate(com.trueoneabove.Monolith.CX + 0.5 - cp.x, com.trueoneabove.Monolith.TOP + 16 - cp.y,
                         com.trueoneabove.Monolith.CZ + 0.5 - cp.z);
@@ -1156,8 +827,8 @@ public class ClientEvents {
                 String name = "JayRSky";
                 float tx = -font.width(name) / 2f;
                 float pulse = 0.8f + 0.2f * Mth.sin((ClientState.tick + pt) * 0.06f);
-                font.drawInBatch(name, tx, 0f, argb(pulse, 0.55f, 0.9f, 1f), false, ps.last().pose(), buf,
-                        net.minecraft.client.gui.Font.DisplayMode.NORMAL, 0, Fx.FULL_BRIGHT);
+                collector.submitText(ps, tx, 0f, net.minecraft.network.chat.Component.literal(name).getVisualOrderText(), false,
+                        net.minecraft.client.gui.Font.DisplayMode.NORMAL, Fx.FULL_BRIGHT, argb(pulse, 0.55f, 0.9f, 1f), 0, 0);
                 ps.popPose();
                 buf.endBatch();
             }
@@ -1166,28 +837,19 @@ public class ClientEvents {
         // ------------------------------------------------------------ screen effects
 
         /** The Gate's film grade, applied to the world image before the HUD is drawn. */
-        @SubscribeEvent
-        public static void onGuiPre(RenderGuiEvent.Pre event) {
-            GateClient.filmPass(event.getPartialTick());
-        }
-
-        /** The HUD stays hidden while the Gate directs the camera. */
-        @SubscribeEvent
-        public static void onOverlay(net.minecraftforge.client.event.RenderGuiOverlayEvent.Pre event) {
-            if (GateClient.hidesHud()) event.setCanceled(true);
+        public static void onGuiPre(GuiGraphicsExtractor g, float pt) {
+            GateClient.filmPass(g, pt);
         }
 
         private static final net.minecraft.resources.Identifier[] IMPACT_FRAMES = {
-                new net.minecraft.resources.Identifier(TrueOneAboveMod.MODID, "textures/gui/impact_0.png"),
-                new net.minecraft.resources.Identifier(TrueOneAboveMod.MODID, "textures/gui/impact_1.png"),
-                new net.minecraft.resources.Identifier(TrueOneAboveMod.MODID, "textures/gui/impact_2.png"),
-                new net.minecraft.resources.Identifier(TrueOneAboveMod.MODID, "textures/gui/impact_3.png")};
+                net.minecraft.resources.Identifier.fromNamespaceAndPath(TrueOneAboveMod.MODID, "textures/gui/impact_0.png"),
+                net.minecraft.resources.Identifier.fromNamespaceAndPath(TrueOneAboveMod.MODID, "textures/gui/impact_1.png"),
+                net.minecraft.resources.Identifier.fromNamespaceAndPath(TrueOneAboveMod.MODID, "textures/gui/impact_2.png"),
+                net.minecraft.resources.Identifier.fromNamespaceAndPath(TrueOneAboveMod.MODID, "textures/gui/impact_3.png")};
 
-        @SubscribeEvent
-        public static void onGui(RenderGuiEvent.Post event) {
-            GuiGraphics g = event.getGuiGraphics();
+        /** Everything the mod draws over the HUD (called from the HUD mixin, after the HUD or in its place). */
+        public static void onGui(GuiGraphicsExtractor g, float pt) {
             int w = g.guiWidth(), h = g.guiHeight();
-            float pt = event.getPartialTick();
             boolean flashing = TOAConfig.FLASH_EFFECTS.get();
 
             // anime-style impact frame
@@ -1195,7 +857,7 @@ public class ClientEvents {
             if (flashing && ft >= 0 && ft < 5) {
                 // God Wand's four impact frames, one a tick, then the old white fade
                 if (ft < 4) {
-                    g.blit(IMPACT_FRAMES[ft], 0, 0, w, h, 0f, 0f, 1280, 720, 1280, 720);
+                    g.blit(net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED, IMPACT_FRAMES[ft], 0, 0, 0f, 0f, w, h, 1280, 720, 1280, 720);
                 } else {
                     g.fill(0, 0, w, h, 0x50FFFFFF);
                 }

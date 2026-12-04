@@ -1,5 +1,7 @@
 package com.trueoneabove.client.ability;
 
+import com.trueoneabove.client.Buffers;
+
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
@@ -11,8 +13,7 @@ import com.trueoneabove.client.FxRenderTypes;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.LevelRenderer;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.block.BlockRenderDispatcher;
+import com.trueoneabove.client.BlockDraw;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.core.BlockPos;
 import net.minecraft.util.Mth;
@@ -198,11 +199,11 @@ final class SupernovaClient extends Part {
     // ------------------------------------------------------------------ light
 
     @Override
-    public void render(PoseStack ps, MultiBufferSource.BufferSource buf, Camera cam, float pt) {
+    public void render(PoseStack ps, Buffers buf, Camera cam, float pt) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null) return;
         Draw.axes(cam);
-        Vec3 cp = cam.getPosition();
+        Vec3 cp = cam.position();
         Matrix4f m = ps.last().pose();
         VertexConsumer add = buf.getBuffer(FxRenderTypes.GATE_ADD);
         VertexConsumer core = buf.getBuffer(FxRenderTypes.CORE);
@@ -313,11 +314,11 @@ final class SupernovaClient extends Part {
     // ------------------------------------------------------------------ rock
 
     @Override
-    public boolean renderBlocks(PoseStack ps, MultiBufferSource.BufferSource buf, Camera cam, float pt) {
+    public boolean renderBlocks(PoseStack ps, Buffers buf, Camera cam, float pt) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null) return false;
-        Vec3 cp = cam.getPosition();
-        BlockRenderDispatcher br = mc.getBlockRenderer();
+        Vec3 cp = cam.position();
+        BlockDraw br = BlockDraw.get();
         float t = now() + pt;
         boolean any = false;
         int drawn = 0;
@@ -327,14 +328,14 @@ final class SupernovaClient extends Part {
             float a = t - c.start;
             if (c.boomed || a > Supernova.SWALLOW_END + 2 || c.pieces.isEmpty()) continue;
             if ((c.x - cp.x) * (c.x - cp.x) + (c.z - cp.z) * (c.z - cp.z) > 320.0D * 320.0D) continue;
-            int skyLight = LevelRenderer.getLightColor(mc.level, lp.set(c.x, c.y, c.z));
+            int skyLight = net.minecraft.util.LightCoordsUtil.getLightCoords(mc.level, lp.set(c.x, c.y, c.z));
             int step = Math.max(1, (c.pieces.size() + DRAW_CAP - 1) / DRAW_CAP);
             for (int i = 0; i < c.pieces.size() && drawn < DRAW_CAP; i += step) {
                 Piece p = c.pieces.get(i);
                 place(c, p, a, o);
                 float s = o[3];
                 if (s <= 0.02f) continue;
-                int light = o[1] > c.groundY + 6f ? skyLight : LevelRenderer.getLightColor(mc.level, lp.set(o[0], o[1], o[2]));
+                int light = o[1] > c.groundY + 6f ? skyLight : net.minecraft.util.LightCoordsUtil.getLightCoords(mc.level, lp.set(o[0], o[1], o[2]));
                 ps.pushPose();
                 ps.translate(o[0] - cp.x, o[1] - cp.y, o[2] - cp.z);
                 ps.mulPose(Axis.YP.rotationDegrees(p.h1 * 360f + (a - p.t0) * (p.h2 - 0.5f) * 14f));
@@ -359,7 +360,7 @@ final class SupernovaClient extends Part {
             ps.mulPose(Axis.ZP.rotationDegrees(age * f.spin * 0.7f));
             ps.scale(s, s, s);
             ps.translate(-0.5D, -0.5D, -0.5D);
-            br.renderSingleBlock(f.state, ps, buf, LevelRenderer.getLightColor(mc.level, lp.set(x, y, z)), OverlayTexture.NO_OVERLAY);
+            br.renderSingleBlock(f.state, ps, buf, net.minecraft.util.LightCoordsUtil.getLightCoords(mc.level, lp.set(x, y, z)), OverlayTexture.NO_OVERLAY);
             ps.popPose();
             drawn++;
             any = true;

@@ -1,15 +1,6 @@
 package com.trueoneabove.client;
 
-import com.mojang.blaze3d.platform.GlStateManager;
-import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferBuilder;
-import com.mojang.blaze3d.vertex.BufferUploader;
-import com.mojang.blaze3d.vertex.DefaultVertexFormat;
-import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.Tesselator;
-import com.mojang.blaze3d.vertex.VertexBuffer;
-import com.mojang.blaze3d.vertex.VertexFormat;
-import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
 import org.joml.Matrix4f;
@@ -26,14 +17,14 @@ public final class JayRSkyRenderer {
     private static final Identifier EMBLEM = Identifier.fromNamespaceAndPath("trueoneabove", "textures/environment/jayrsky_circle.png");
     private static final float EMBLEM_YAW = 200f, EMBLEM_EL = 24f, EMBLEM_SIZE = 30f;
 
-    private static VertexBuffer statik;
+    private static SkyDraw.Static statik;
     private static int statikQuality = -1;
 
     private static BufferBuilder B;
     private static Matrix4f M;
 
     private static void v(float x, float y, float z, float r, float g, float b, float a) {
-        B.vertex(M, x, y, z).color(r, g, b, a).endVertex();
+        B.addVertex(M, x, y, z).setColor(r, g, b, a);
     }
 
     private static float hash(int n) {
@@ -152,9 +143,7 @@ public final class JayRSkyRenderer {
 
     private static void buildStatic(int q) {
         if (statik != null) statik.close();
-        statik = new VertexBuffer(VertexBuffer.Usage.STATIC);
-        BufferBuilder bb = Tesselator.getInstance().getBuilder();
-        bb.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
+        BufferBuilder bb = SkyDraw.begin(FxRenderTypes.SKY_ALPHA);
         B = bb;
         M = new Matrix4f();
 
@@ -206,9 +195,7 @@ public final class JayRSkyRenderer {
             }
         }
 
-        statik.bind();
-        statik.upload(bb.end());
-        VertexBuffer.unbind();
+        statik = SkyDraw.upload(bb);
         statikQuality = q;
     }
 
@@ -275,8 +262,8 @@ public final class JayRSkyRenderer {
         float[][] corner = {{-1, -1, 0, 1}, {1, -1, 1, 1}, {1, 1, 1, 0}, {-1, 1, 0, 0}};
         for (float[] cn : corner) {
             float u = cn[0] * co - cn[1] * si, w = cn[0] * si + cn[1] * co;
-            B.vertex(M, cx + RT[0] * u + UP[0] * w, cy + RT[1] * u + UP[1] * w, cz + RT[2] * u + UP[2] * w)
-                    .uv(cn[2], cn[3]).color(1f, 1f, 1f, 1f).endVertex();
+            B.addVertex(M, cx + RT[0] * u + UP[0] * w, cy + RT[1] * u + UP[1] * w, cz + RT[2] * u + UP[2] * w)
+                    .setUv(cn[2], cn[3]).setColor(1f, 1f, 1f, 1f);
         }
     }
 
@@ -361,51 +348,30 @@ public final class JayRSkyRenderer {
         }
     }
 
-    public static void render(PoseStack ps, Matrix4f projection, float t) {
+    /** Draws the sky. Called inside 26.2's sky pass, where the model-view matrix holds the camera's rotation. */
+    public static void render(float t) {
         // the configured quality, not the adaptive one: rebuilding the sky's buffer whenever the frame rate dips
         // would itself cause a hitch
         int q = Mth.clamp(com.trueoneabove.TOAConfig.QUALITY.get(), 0, 2);
         if (statik == null || statikQuality != q) buildStatic(q);
+        SkyDraw.draw(FxRenderTypes.SKY_ALPHA, statik);
 
-        RenderSystem.setShaderColor(1f, 1f, 1f, 1f);
-        RenderSystem.setShader(GameRenderer::getPositionColorShader);
-        RenderSystem.depthMask(false);
-        RenderSystem.enableBlend();
-        RenderSystem.defaultBlendFunc();
-
-        Matrix4f pose = ps.last().pose();
-        statik.bind();
-        statik.drawWithShader(pose, projection, GameRenderer.getPositionColorShader());
-        VertexBuffer.unbind();
-
-        B = Tesselator.getInstance().getBuilder();
-        M = pose;
-        RenderSystem.setShader(GameRenderer::getPositionColorShader);
-        RenderSystem.blendFunc(GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE);
-        B.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
+        M = new Matrix4f();
+        B = SkyDraw.begin(FxRenderTypes.GLOW);
         emblemGlow(t, q);
-        BufferUploader.drawWithShader(B.end());
+        SkyDraw.end(FxRenderTypes.GLOW, B);
 
-        RenderSystem.defaultBlendFunc();
-        RenderSystem.setShader(GameRenderer::getPositionTexColorShader);
-        RenderSystem.setShaderTexture(0, EMBLEM);
-        B.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
+        B = SkyDraw.begin(FxRenderTypes.JAYRSKY_EMBLEM);
         emblem(t);
-        BufferUploader.drawWithShader(B.end());
+        SkyDraw.end(FxRenderTypes.JAYRSKY_EMBLEM, B);
 
-        RenderSystem.setShader(GameRenderer::getPositionColorShader);
-        B.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
+        B = SkyDraw.begin(FxRenderTypes.SKY_ALPHA);
         alphaPass(t, q);
-        BufferUploader.drawWithShader(B.end());
+        SkyDraw.end(FxRenderTypes.SKY_ALPHA, B);
 
-        RenderSystem.blendFunc(GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE);
-        B.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
+        B = SkyDraw.begin(FxRenderTypes.GLOW);
         addPass(t, q);
-        BufferUploader.drawWithShader(B.end());
-
-        RenderSystem.defaultBlendFunc();
-        RenderSystem.disableBlend();
-        RenderSystem.depthMask(true);
+        SkyDraw.end(FxRenderTypes.GLOW, B);
         B = null;
         M = null;
     }

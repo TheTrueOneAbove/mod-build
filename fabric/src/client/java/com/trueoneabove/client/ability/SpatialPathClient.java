@@ -1,5 +1,8 @@
 package com.trueoneabove.client.ability;
 
+import com.trueoneabove.client.BlockDraw;
+import com.trueoneabove.client.Buffers;
+
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
@@ -10,7 +13,6 @@ import com.trueoneabove.client.FxRenderTypes;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.LevelRenderer;
-import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.core.BlockPos;
 import net.minecraft.util.Mth;
@@ -132,11 +134,11 @@ final class SpatialPathClient extends Part {
     // ------------------------------------------------------------------ the field
 
     @Override
-    public void render(PoseStack ps, MultiBufferSource.BufferSource buf, Camera cam, float pt) {
+    public void render(PoseStack ps, Buffers buf, Camera cam, float pt) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null) return;
         Draw.axes(cam);
-        Vec3 c = cam.getPosition();
+        Vec3 c = cam.position();
         Matrix4f m = ps.last().pose();
         VertexConsumer add = buf.getBuffer(FxRenderTypes.GATE_ADD);
         float t = now() + pt;
@@ -194,12 +196,12 @@ final class SpatialPathClient extends Part {
     // ------------------------------------------------------------------ the ground parting
 
     @Override
-    public boolean renderBlocks(PoseStack ps, MultiBufferSource.BufferSource buf, Camera cam, float pt) {
+    public boolean renderBlocks(PoseStack ps, Buffers buf, Camera cam, float pt) {
         if (lifted.isEmpty()) return false;
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null) return false;
-        Vec3 c = cam.getPosition();
-        var blocks = mc.getBlockRenderer();
+        Vec3 c = cam.position();
+        var blocks = BlockDraw.get();
         float t = now() + pt;
         int drawn = 0;
         // each owner's position and heading, once a frame
@@ -250,7 +252,7 @@ final class SpatialPathClient extends Part {
             float side = (float) (sx * -hz + sz * hx);
             float wob = Mth.sin(t * 0.07f + v.h * 9f) * 4f * k;
             float sc = 0.97f + 0.03f * home;
-            int light = LevelRenderer.getLightColor(mc.level, BlockPos.containing(bx + ox, by + oy, bz + oz));
+            int light = net.minecraft.util.LightCoordsUtil.getLightCoords(mc.level, BlockPos.containing(bx + ox, by + oy, bz + oz));
             ps.pushPose();
             ps.translate(bx + ox - c.x, by + oy - c.y, bz + oz - c.z);
             ps.mulPose(Axis.YP.rotation((float) Math.atan2(hx, hz)));

@@ -1,5 +1,7 @@
 package com.trueoneabove.client.ability;
 
+import com.trueoneabove.client.Buffers;
+
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
@@ -11,8 +13,7 @@ import com.trueoneabove.client.FxRenderTypes;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.LevelRenderer;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.block.BlockRenderDispatcher;
+import com.trueoneabove.client.BlockDraw;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.core.BlockPos;
 import net.minecraft.util.Mth;
@@ -294,11 +295,11 @@ final class PurpleClient extends Part {
     // ------------------------------------------------------------------ light
 
     @Override
-    public void render(PoseStack ps, MultiBufferSource.BufferSource buf, Camera cam, float pt) {
+    public void render(PoseStack ps, Buffers buf, Camera cam, float pt) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null) return;
         Draw.axes(cam);
-        Vec3 cp = cam.getPosition();
+        Vec3 cp = cam.position();
         Matrix4f m = ps.last().pose();
         VertexConsumer add = buf.getBuffer(FxRenderTypes.GATE_ADD);
         VertexConsumer core = buf.getBuffer(FxRenderTypes.CORE);
@@ -588,11 +589,11 @@ final class PurpleClient extends Part {
     // ------------------------------------------------------------------ blocks
 
     @Override
-    public boolean renderBlocks(PoseStack ps, MultiBufferSource.BufferSource buf, Camera cam, float pt) {
+    public boolean renderBlocks(PoseStack ps, Buffers buf, Camera cam, float pt) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null || (bits.isEmpty() && hollows.isEmpty())) return false;
-        Vec3 cp = cam.getPosition();
-        BlockRenderDispatcher br = mc.getBlockRenderer();
+        Vec3 cp = cam.position();
+        BlockDraw br = BlockDraw.get();
         BlockPos.MutableBlockPos lp = new BlockPos.MutableBlockPos();
         float t = now() + pt;
         boolean any = false;
@@ -605,7 +606,7 @@ final class PurpleClient extends Part {
             float sw = (1f - e) * 1.5f, th = u * 6f + bit.spin * 6f;
             float x = Mth.lerp(e, bit.x, (float) to.x) + Mth.cos(th) * sw, y = Mth.lerp(e, bit.y, (float) to.y), z = Mth.lerp(e, bit.z, (float) to.z) + Mth.sin(th) * sw;
             float s = 0.9f * (1f - 0.85f * e);
-            block(ps, buf, br, cp, bit.state, x, y, z, s, (t - bit.at) * 25f * (bit.spin + 0.6f), LevelRenderer.getLightColor(mc.level, lp.set(x, y, z)));
+            block(ps, buf, br, cp, bit.state, x, y, z, s, (t - bit.at) * 25f * (bit.spin + 0.6f), net.minecraft.util.LightCoordsUtil.getLightCoords(mc.level, lp.set(x, y, z)));
             any = true;
         }
         // the world lifting into Hollow Purple, flung away when it goes off
@@ -628,14 +629,14 @@ final class PurpleClient extends Part {
                     s *= 1f - f;
                 }
                 if (s <= 0.03f) continue;
-                block(ps, buf, br, cp, bit.state, x, y, z, s, la * 8f * (bit.spin + 0.3f), LevelRenderer.getLightColor(mc.level, lp.set(x, y, z)));
+                block(ps, buf, br, cp, bit.state, x, y, z, s, la * 8f * (bit.spin + 0.3f), net.minecraft.util.LightCoordsUtil.getLightCoords(mc.level, lp.set(x, y, z)));
                 any = true;
             }
         }
         return any;
     }
 
-    private static void block(PoseStack ps, MultiBufferSource.BufferSource buf, BlockRenderDispatcher br, Vec3 cp, BlockState st,
+    private static void block(PoseStack ps, Buffers buf, BlockDraw br, Vec3 cp, BlockState st,
                               float x, float y, float z, float s, float spin, int light) {
         ps.pushPose();
         ps.translate(x - cp.x, y - cp.y, z - cp.z);

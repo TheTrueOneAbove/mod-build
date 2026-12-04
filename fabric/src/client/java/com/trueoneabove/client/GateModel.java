@@ -171,13 +171,13 @@ final class GateModel {
                 float s = G[o], w = G[o + 1], k = G[o + 2];
                 float x = tx + ux * s + vx * w + px * k, y = ty + uy * s + vy * w + py * k, z = tz + uz * s + vz * w + pz * k;
                 if (hot) {
-                    vc.vertex(m, x, y, z).color(0xFF, 0xF6, 0xDC, 0xFF).endVertex();
+                    vc.addVertex(m, x, y, z).setColor(0xFF, 0xF6, 0xDC, 0xFF);
                     continue;
                 }
                 float ns = G[o + 3], nw = G[o + 4], nk = G[o + 5];
                 float nx = dx * ns + wx * nw + kx * nk, ny = dy * ns + wy * nw + ky * nk, nz = dz * ns + wz * nw + kz * nk;
                 light(nx, ny, nz, x, y, z, rgb, GE[i]);
-                vc.vertex(m, x, y, z).color(RGB[0], RGB[1], RGB[2], 1f).endVertex();
+                vc.addVertex(m, x, y, z).setColor(RGB[0], RGB[1], RGB[2], 1f);
             }
         }
     }
@@ -267,9 +267,9 @@ final class GateModel {
             g = Math.min(1f, bg * lit + rim * 0.95f + spec);
             b = Math.min(1f, bb * lit + rim * 0.8f + spec * 0.9f);
         }
-        vc.vertex(m, x0, y0, z0).color(r, g, b, 1f).endVertex();
-        vc.vertex(m, x1, y1, z1).color(r, g, b, 1f).endVertex();
-        vc.vertex(m, x2, y2, z2).color(r, g, b, 1f).endVertex();
-        vc.vertex(m, x3, y3, z3).color(r, g, b, 1f).endVertex();
+        vc.addVertex(m, x0, y0, z0).setColor(r, g, b, 1f);
+        vc.addVertex(m, x1, y1, z1).setColor(r, g, b, 1f);
+        vc.addVertex(m, x2, y2, z2).setColor(r, g, b, 1f);
+        vc.addVertex(m, x3, y3, z3).setColor(r, g, b, 1f);
     }
 }

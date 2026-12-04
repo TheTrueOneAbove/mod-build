@@ -8,15 +8,12 @@ import com.trueoneabove.Gate;
 import com.trueoneabove.Packets;
 import com.trueoneabove.TOAConfig;
 import com.trueoneabove.TrueOneAboveMod;
-import net.minecraft.Util;
+import net.minecraft.util.Util;
 import net.minecraft.client.Camera;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.PostChain;
-import net.minecraft.client.renderer.PostPass;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.core.BlockPos;
@@ -37,8 +34,7 @@ import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.client.event.ViewportEvent;
-import org.joml.Matrix3f;
+import com.trueoneabove.client.event.ViewportEvent;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
@@ -274,11 +270,17 @@ public final class GateClient {
     private static final Map<UUID, G> GATES = new HashMap<>();
     private static G localGate;
     private static CameraType savedCamera;
-    private static PostChain film;
     private static boolean filmBroken;
-    private static int filmW, filmH;
 
     public static boolean active() { return !GATES.isEmpty(); }
+
+    /** The people in a Gate's scene are never culled (see the entity-renderer mixin). */
+    public static boolean noCull(Entity e) {
+        if (GATES.isEmpty()) return false;
+        int id = e.getId();
+        for (G g : GATES.values()) if (g.casterId == id || g.targetId == id) return true;
+        return false;
+    }
 
     /** Ticks into the Gate's story (it stands still while the Gate waits for its caster). */
     static float story(G g, float pt) {
@@ -629,7 +631,7 @@ public final class GateClient {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null) return fallback;
         int h = mc.level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, Mth.floor(x), Mth.floor(z));
-        return h > mc.level.getMinBuildHeight() + 1 ? h : fallback;
+        return h > mc.level.getMinY() + 1 ? h : fallback;
     }
 
     // ---------------------------------------------------------------- sound
@@ -662,9 +664,6 @@ public final class GateClient {
             G g = it.next();
             // the people in the scene are never hidden by an occlusion culler (Entity Culling): the swords themselves
             // are drawn by this mod's own renderer, not as entities, so no culler can touch them
-            Entity cullCaster = mc.level.getEntity(g.casterId), cullTarget = g.targetId >= 0 ? mc.level.getEntity(g.targetId) : null;
-            if (cullCaster != null) cullCaster.noCulling = true;
-            if (cullTarget != null) cullTarget.noCulling = true;
             if (g.holding) {
                 g.held++;
                 // never stuck: if the word from the server never comes, it goes on its own
@@ -1260,7 +1259,7 @@ public final class GateClient {
             altFired = false;
             return;
         }
-        if (mc.player == null || mc.screen != null || localGate != null || !ClientEvents.GATE_KEY.isDown()) {
+        if (mc.player == null || mc.gui.screen() != null || localGate != null || !ClientEvents.GATE_KEY.isDown()) {
             altHeld = 0;
             if (!ClientEvents.GATE_KEY.isDown()) altFired = false;
             return;
@@ -1281,10 +1280,10 @@ public final class GateClient {
     static void quad(VertexConsumer vc, Matrix4f m, float cx, float cy, float cz,
                              float ax, float ay, float az, float bx, float by, float bz,
                              float u0, float v0, float u1, float v1, float r, float g, float b, float a) {
-        vc.vertex(m, cx - ax - bx, cy - ay - by, cz - az - bz).color(r, g, b, a).uv(u0, v1).endVertex();
-        vc.vertex(m, cx + ax - bx, cy + ay - by, cz + az - bz).color(r, g, b, a).uv(u1, v1).endVertex();
-        vc.vertex(m, cx + ax + bx, cy + ay + by, cz + az + bz).color(r, g, b, a).uv(u1, v0).endVertex();
-        vc.vertex(m, cx - ax + bx, cy - ay + by, cz - az + bz).color(r, g, b, a).uv(u0, v0).endVertex();
+        vc.addVertex(m, cx - ax - bx, cy - ay - by, cz - az - bz).setColor(r, g, b, a).setUv(u0, v1);
+        vc.addVertex(m, cx + ax - bx, cy + ay - by, cz + az - bz).setColor(r, g, b, a).setUv(u1, v1);
+        vc.addVertex(m, cx + ax + bx, cy + ay + by, cz + az + bz).setColor(r, g, b, a).setUv(u1, v0);
+        vc.addVertex(m, cx - ax + bx, cy - ay + by, cz - az + bz).setColor(r, g, b, a).setUv(u0, v0);
     }
 
     static void billboard(VertexConsumer vc, Matrix4f m, float cx, float cy, float cz, float s,
@@ -1292,10 +1291,10 @@ public final class GateClient {
         quad(vc, m, cx, cy, cz, rx * s, ry * s, rz * s, ux * s, uy * s, uz * s, u0, v0, u1, v1, r, g, b, a);
     }
 
-    private static void bladeVertex(VertexConsumer vc, Matrix4f m, Matrix3f nm, float x, float y, float z,
+    private static void bladeVertex(VertexConsumer vc, Matrix4f m, PoseStack.Pose nm, float x, float y, float z,
                                     float u, float v, float nx, float ny, float nz) {
-        vc.vertex(m, x, y, z).color(1f, 1f, 1f, 1f).uv(u, v).overlayCoords(OverlayTexture.NO_OVERLAY)
-                .uv2(Fx.FULL_BRIGHT).normal(nm, nx, ny, nz).endVertex();
+        vc.addVertex(m, x, y, z).setColor(1f, 1f, 1f, 1f).setUv(u, v).setOverlay(OverlayTexture.NO_OVERLAY)
+                .setLight(Fx.FULL_BRIGHT).setNormal(nm, nx, ny, nz);
     }
 
     /**
@@ -1315,7 +1314,7 @@ public final class GateClient {
      * one further off), then its glow, and a streak when it flies. Sprites cost two triangles a sword, where the 3D
      * model cost hundreds: this is what keeps a wall of thousands of swords cheap on a phone.
      */
-    private static void weapon(VertexConsumer blade, VertexConsumer add, Matrix4f m, Matrix3f nm,
+    private static void weapon(VertexConsumer blade, VertexConsumer add, Matrix4f m, PoseStack.Pose nm,
                                float cx, float cy, float cz, float dx, float dy, float dz, float len, int variant,
                                float glow, float trail) {
         float d2 = cx * cx + cy * cy + cz * cz, near = len * 14f;
@@ -1356,15 +1355,15 @@ public final class GateClient {
         }
     }
 
-    public static void render(PoseStack ps, MultiBufferSource.BufferSource buf, Camera cam, float pt) {
+    public static void render(PoseStack ps, Buffers buf, Camera cam, float pt) {
         if (GATES.isEmpty()) return;
-        Vector3f lk = cam.getLookVector(), lf = cam.getLeftVector(), up = cam.getUpVector();
+        org.joml.Vector3fc lk = cam.forwardVector(), lf = cam.leftVector(), up = cam.upVector();
         rx = -lf.x(); ry = -lf.y(); rz = -lf.z();
         ux = up.x(); uy = up.y(); uz = up.z();
         lx = lk.x(); ly = lk.y(); lz = lk.z();
-        Vec3 c = cam.getPosition();
+        Vec3 c = cam.position();
         Matrix4f m = ps.last().pose();
-        Matrix3f nm = ps.last().normal();
+        PoseStack.Pose nm = ps.last();
         VertexConsumer add = buf.getBuffer(FxRenderTypes.GATE_ADD);
         VertexConsumer blade = buf.getBuffer(FxRenderTypes.GW_BLADE);
         swordAdd = buf.getBuffer(FxRenderTypes.GW_SWORD_ADD);
@@ -1377,7 +1376,7 @@ public final class GateClient {
         swordAdd = null;
     }
 
-    private static void draw(G g, Matrix4f m, Matrix3f nm, VertexConsumer add, VertexConsumer blade, VertexConsumer smoke,
+    private static void draw(G g, Matrix4f m, PoseStack.Pose nm, VertexConsumer add, VertexConsumer blade, VertexConsumer smoke,
                              VertexConsumer solid, Vec3 c, float pt) {
         float age = story(g, pt), wallAge = wall(g, pt), oAge = openAge(g, age);
         float closing = g.end >= 0 ? Fx.smooth((ClientState.tick - g.end + pt) / 24f) : Fx.smooth((age - CLOSE_FROM) / 16f);
@@ -1756,7 +1755,7 @@ public final class GateClient {
         }
     }
 
-    private static void drawSky(G g, float age, Matrix4f m, Matrix3f nm, VertexConsumer add, VertexConsumer blade, VertexConsumer smoke,
+    private static void drawSky(G g, float age, Matrix4f m, PoseStack.Pose nm, VertexConsumer add, VertexConsumer blade, VertexConsumer smoke,
                                 Vec3 c, Vec3 tgt) {
         // no cloud ceiling or sky fog: the sky stays clear while the Gate is open
         if (g.wall.length == 0 || age < 88f || age >= SWIRL_FROM) return;
@@ -1791,7 +1790,7 @@ public final class GateClient {
         }
     }
 
-    private static void drawRings(G g, float age, float pt, Vec3 c, Vec3 tgt, Matrix4f m, Matrix3f nm, VertexConsumer add, VertexConsumer blade) {
+    private static void drawRings(G g, float age, float pt, Vec3 c, Vec3 tgt, Matrix4f m, PoseStack.Pose nm, VertexConsumer add, VertexConsumer blade) {
         if (g.ringR.length == 0) return;
         float grow = Fx.smooth((age - 34f) / 60f);
         float out = 1f - Fx.smooth((age - SWIRL_FROM) / 40f);
@@ -1841,7 +1840,7 @@ public final class GateClient {
      * The giant ring: it closes round the caster as the gates burst open (a front sweeping from behind them round
      * both sides to meet in front), turns slowly, every blade slanted at the opponent, and breaks into the swirl.
      */
-    private static void drawHalo(G g, float age, float wallAge, float pt, Vec3 c, Vec3 tgt, Matrix4f m, Matrix3f nm,
+    private static void drawHalo(G g, float age, float wallAge, float pt, Vec3 c, Vec3 tgt, Matrix4f m, PoseStack.Pose nm,
                                  VertexConsumer add, VertexConsumer blade) {
         if (g.haloR.length == 0 || age < BANG) return;
         float out = 1f - Fx.smooth((age - SWIRL_FROM) / 8f);
@@ -1938,7 +1937,7 @@ public final class GateClient {
         SW[0] = g.ax + ox; SW[1] = oy; SW[2] = g.az + oz;
     }
 
-    private static void drawSwirl(G g, float age, Vec3 c, Matrix4f m, Matrix3f nm, VertexConsumer add, VertexConsumer blade) {
+    private static void drawSwirl(G g, float age, Vec3 c, Matrix4f m, PoseStack.Pose nm, VertexConsumer add, VertexConsumer blade) {
         if (g.swirl.isEmpty() || !g.finaleSet) return;
         // a Gate cut short: the swirl fades with it
         float gone = g.end >= 0 && !g.finaleHit ? 1f - Fx.smooth((ClientState.tick - g.end) / 12f) : 1f;
@@ -1970,87 +1969,49 @@ public final class GateClient {
 
     // ---------------------------------------------------------------- the film grade (the caster's view only)
 
-    private static void openFilm(Minecraft mc) {
-        closeFilm();
-        if (filmBroken || !TOAConfig.GATE_FILM.get()) return;
-        try {
-            film = new PostChain(mc.getTextureManager(), mc.getResourceManager(), mc.getMainRenderTarget(),
-                    Identifier.fromNamespaceAndPath(TrueOneAboveMod.MODID, "shaders/post/gate.json"));
-            filmW = mc.getWindow().getWidth();
-            filmH = mc.getWindow().getHeight();
-            film.resize(filmW, filmH);
-            findPasses();
-        } catch (Exception | LinkageError e) {
-            filmBroken = true;
-            film = null;
-            com.mojang.logging.LogUtils.getLogger().warn("TheTrueOneAbove: the Gate's film grade couldn't load ({}); playing without it", e.toString());
-        }
-    }
+    /*
+     * 26.2's post chains take their uniforms from JSON only, so the 1.20 film shader (driven every frame) can't come
+     * across. The grade is drawn over the world image instead, before the HUD: the night darkening, a warm wash, a
+     * vignette and the flash. The colour inversion of the ink frames is gone.
+     */
+    private static void openFilm(Minecraft mc) {}
 
-    private static void closeFilm() {
-        if (film != null) {
-            film.close();
-            film = null;
-        }
-        filmPasses = List.of();
-    }
-
-    /** The film's passes, found once per chain (by type: works with any mappings). */
-    private static List<PostPass> filmPasses = List.of();
-
-    @SuppressWarnings("unchecked")
-    private static void findPasses() {
-        filmPasses = List.of();
-        if (film == null) return;
-        try {
-            for (Field f : PostChain.class.getDeclaredFields()) {
-                if (!List.class.isAssignableFrom(f.getType())) continue;
-                f.setAccessible(true);
-                List<?> l = (List<?>) f.get(film);
-                if (!l.isEmpty() && l.get(0) instanceof PostPass) { filmPasses = (List<PostPass>) l; return; }
-            }
-        } catch (Exception | LinkageError e) {
-            // uniforms keep their defaults
-        }
-    }
-
-    private static void uniform(String name, float v) {
-        for (PostPass p : filmPasses) p.getEffect().safeGetUniform(name).set(v);
-    }
+    private static void closeFilm() {}
 
     /** Before the HUD is drawn: grade the world image. */
-    public static void filmPass(float pt) {
+    public static void filmPass(net.minecraft.client.gui.GuiGraphicsExtractor gg, float pt) {
         G g = localGate;
-        if (g == null || film == null) return;
+        if (g == null || filmBroken || !TOAConfig.GATE_FILM.get()) return;
         long t0 = System.nanoTime();
-        Minecraft mc = Minecraft.getInstance();
-        int w = mc.getWindow().getWidth(), h = mc.getWindow().getHeight();
-        if (w != filmW || h != filmH) { filmW = w; filmH = h; film.resize(w, h); }
+        int w = gg.guiWidth(), h = gg.guiHeight();
         float age = story(g, pt);
-        float inten = Fx.smooth(age / 20f) * (1f - Fx.smooth((age - (DURATION - 18f)) / 18f));
-        uniform("Intensity", 0.92f * inten);
-        uniform("Flash", Math.min(1f, g.flash));
-        uniform("Aberration", Math.min(1f, g.shake * 0.6f));
-        uniform("Quality", q());
+        float inten = 0.92f * Fx.smooth(age / 20f) * (1f - Fx.smooth((age - (DURATION - 18f)) / 18f));
         float night = 0.62f * Fx.smooth((age - 30f) / 50f) * (1f - Fx.smooth((age - (DURATION - 30f)) / 30f));
-        uniform("Night", night);
-        uniform("Ink", g.ink > 0.4f ? (g.inkInvert ? 2f : 1f) : 0f);
-        RenderSystem.disableBlend();
-        RenderSystem.disableDepthTest();
-        RenderSystem.resetTextureMatrix();
-        film.process(pt);
-        mc.getMainRenderTarget().bindWrite(true);
-        RenderSystem.enableBlend();
-        RenderSystem.defaultBlendFunc();
-        RenderSystem.enableDepthTest();
+        // warm gold wash
+        gg.fill(0, 0, w, h, argb(0.10f * inten, 1f, 0.78f, 0.38f));
+        // night: the world sinks into a deep blue dark
+        if (night > 0.01f) gg.fill(0, 0, w, h, argb(night * 0.75f, 0.02f, 0.03f, 0.08f));
+        // vignette: dark from the top and bottom edges
+        int band = h / 3;
+        int edge = argb(0.55f * inten, 0f, 0f, 0f), clear = argb(0f, 0f, 0f, 0f);
+        gg.fillGradient(0, 0, w, band, edge, clear);
+        gg.fillGradient(0, h - band, w, h, clear, edge);
+        // the ink frames: a hard black (or white) flash
+        if (g.ink > 0.4f) gg.fill(0, 0, w, h, g.inkInvert ? argb(0.55f, 1f, 1f, 1f) : argb(0.55f, 0f, 0f, 0f));
+        float flash = Math.min(1f, g.flash);
+        if (flash > 0.01f) gg.fill(0, 0, w, h, argb(0.8f * flash, 1f, 0.97f, 0.88f));
         com.trueoneabove.Perf.CLIENT_FRAME.add(com.trueoneabove.Perf.F_FILM, t0);
+    }
+
+    private static int argb(float a, float r, float gr, float b) {
+        return ((int) (Mth.clamp(a, 0f, 1f) * 255f) << 24) | ((int) (r * 255f) << 16) | ((int) (gr * 255f) << 8) | (int) (b * 255f);
     }
 
     /** The HUD is hidden while the camera directs. */
     public static boolean hidesHud() { return localGate != null && TOAConfig.GATE_CAMERA.get(); }
 
     /** After the HUD: letterbox, and the flashes when there's no film grade. */
-    public static void overlay(GuiGraphics gg, int w, int h, float pt) {
+    public static void overlay(GuiGraphicsExtractor gg, int w, int h, float pt) {
         G g = localGate;
         if (g == null) return;
         float age = story(g, pt);
@@ -2070,7 +2031,7 @@ public final class GateClient {
                 gg.fill(x, Math.max(0, y0 - len), x + 1 + lr.nextInt(2), y0, (a << 24) | 0xFFFFFF);
             }
         }
-        if (film == null && g.flash > 0.02f) {
+        if ((filmBroken || !TOAConfig.GATE_FILM.get()) && g.flash > 0.02f) {
             int a = (int) (Math.min(1f, g.flash) * 255f);
             gg.fill(0, 0, w, h, (a << 24) | 0xFFF8EC);
         }
@@ -2090,8 +2051,8 @@ public final class GateClient {
             int left = Math.max(0, (g.waitMax - g.held + 19) / 20);
             String line2 = g.waitMax >= Gate.FOREVER ? "(or Alt)  -  they wait for you" : "(or Alt)  -  they fly on their own in " + left + "s";
             int a1 = (int) (255 * in * pulse), a2 = (int) (200 * in);
-            if (a1 > 8) gg.drawString(mc.font, line1, (w - mc.font.width(line1)) / 2, h - 64, (a1 << 24) | 0xFFF3D6, true);
-            if (a2 > 8) gg.drawString(mc.font, line2, (w - mc.font.width(line2)) / 2, h - 51, (a2 << 24) | 0xC9B98F, true);
+            if (a1 > 8) gg.text(mc.font, line1, (w - mc.font.width(line1)) / 2, h - 64, (a1 << 24) | 0xFFF3D6, true);
+            if (a2 > 8) gg.text(mc.font, line2, (w - mc.font.width(line2)) / 2, h - 51, (a2 << 24) | 0xC9B98F, true);
         }
     }
 
@@ -2132,7 +2093,7 @@ public final class GateClient {
         BlockPos.MutableBlockPos bp = new BlockPos.MutableBlockPos();
         for (int i = 0; i < 12; i++) {
             bp.set(Mth.floor(camX), Mth.floor(camY), Mth.floor(camZ));
-            if (!mc.level.getBlockState(bp).isSolidRender(mc.level, bp)) break;
+            if (!mc.level.getBlockState(bp).isSolidRender()) break;
             camY += 1.0D;
         }
         camValid = true;

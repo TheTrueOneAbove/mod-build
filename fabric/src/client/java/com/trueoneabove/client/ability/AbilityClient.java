@@ -1,5 +1,7 @@
 package com.trueoneabove.client.ability;
 
+import com.trueoneabove.client.Buffers;
+
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.trueoneabove.Armor;
 import com.trueoneabove.Packets;
@@ -11,7 +13,6 @@ import com.trueoneabove.client.ClientEvents;
 import com.trueoneabove.client.GateClient;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.MultiBufferSource;
 
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
@@ -65,7 +66,7 @@ public final class AbilityClient {
     /** Every client tick: Alt down / up for the chosen ability (the Gate keeps its own handling in GateClient). */
     public static void input(Minecraft mc) {
         Ability sel = selected();
-        boolean down = mc.player != null && mc.screen == null && mc.isWindowActive() && ClientEvents.GATE_KEY.isDown();
+        boolean down = mc.player != null && mc.gui.screen() == null && mc.isWindowActive() && ClientEvents.GATE_KEY.isDown();
         if (sent != null) {
             if (!down || sel != sent) {
                 send(sent, Abilities.RELEASE);
@@ -164,12 +165,12 @@ public final class AbilityClient {
         return false;
     }
 
-    public static void render(PoseStack ps, MultiBufferSource.BufferSource buf, Camera cam, float pt) {
+    public static void render(PoseStack ps, Buffers buf, Camera cam, float pt) {
         for (Part p : PARTS.values()) if (p.active()) p.render(ps, buf, cam, pt);
     }
 
     /** After the effects are flushed: real blocks in flight (flushed here if any were drawn). */
-    public static void renderBlocks(PoseStack ps, MultiBufferSource.BufferSource buf, Camera cam, float pt) {
+    public static void renderBlocks(PoseStack ps, Buffers buf, Camera cam, float pt) {
         boolean any = false;
         for (Part p : PARTS.values()) if (p.active()) any |= p.renderBlocks(ps, buf, cam, pt);
         if (any) buf.endBatch();

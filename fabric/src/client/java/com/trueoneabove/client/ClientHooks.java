@@ -63,8 +63,8 @@ public final class ClientHooks {
         // sword just follows through along the slash
         if (mc.player.getUUID().equals(m.owner)) {
             ClientState.cutSwingStart = ClientState.tick;
-            var cam = mc.gameRenderer.getMainCamera();
-            org.joml.Vector3f left = cam.getLeftVector();
+            var cam = mc.gameRenderer.mainCamera();
+            org.joml.Vector3fc left = cam.leftVector();
             ClientState.cutSwingSide = (m.ax * left.x() + m.ay * left.y() + m.az * left.z()) > 0f ? -1f : 1f;
         }
     }
@@ -72,7 +72,7 @@ public final class ClientHooks {
     public static void onWillMenu(boolean full, java.util.List<String> dims) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null) return;
-        mc.setScreen(new WillScreen(full, dims));
+        mc.gui.setScreen(new WillScreen(full, dims));
     }
 
     public static void onWhiteHole(UUID owner, double x, double y, double z, boolean lesser, boolean active) {
@@ -102,7 +102,7 @@ public final class ClientHooks {
         }
         if (state == 1) {
             wc.done = ClientState.tick;
-            if (mc.player.chunkPosition().x == cx && mc.player.chunkPosition().z == cz) {
+            if (mc.player.chunkPosition().x() == cx && mc.player.chunkPosition().z() == cz) {
                 ClientState.addShake(0.5f);
                 ClientState.flash(0.45f, 1f, 1f, 1f);
             }
@@ -170,7 +170,7 @@ public final class ClientHooks {
             mc.level.addParticle(ParticleTypes.END_ROD, x, y, z, ax / len * sp, ay / len * sp, az / len * sp);
         }
         if (density > 0) {
-            mc.level.addParticle(ParticleTypes.FLASH, x, y, z, 0, 0, 0);
+            mc.level.addParticle(net.minecraft.core.particles.ColorParticleOption.create(ParticleTypes.FLASH, 0xFFFFFFFF), x, y, z, 0, 0, 0);
         }
     }
 }

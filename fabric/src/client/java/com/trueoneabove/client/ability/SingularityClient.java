@@ -1,5 +1,7 @@
 package com.trueoneabove.client.ability;
 
+import com.trueoneabove.client.Buffers;
+
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
@@ -10,8 +12,7 @@ import com.trueoneabove.client.FxRenderTypes;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.LevelRenderer;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.block.BlockRenderDispatcher;
+import com.trueoneabove.client.BlockDraw;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.core.BlockPos;
 import net.minecraft.util.Mth;
@@ -193,11 +194,11 @@ final class SingularityClient extends Part {
     // ------------------------------------------------------------------ light
 
     @Override
-    public void render(PoseStack ps, MultiBufferSource.BufferSource buf, Camera cam, float pt) {
+    public void render(PoseStack ps, Buffers buf, Camera cam, float pt) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null) return;
         Draw.axes(cam);
-        Vec3 c = cam.getPosition();
+        Vec3 c = cam.position();
         Matrix4f m = ps.last().pose();
         VertexConsumer add = buf.getBuffer(FxRenderTypes.GATE_ADD);
         VertexConsumer core = buf.getBuffer(FxRenderTypes.CORE);
@@ -276,19 +277,19 @@ final class SingularityClient extends Part {
     // ------------------------------------------------------------------ rock
 
     @Override
-    public boolean renderBlocks(PoseStack ps, MultiBufferSource.BufferSource buf, Camera cam, float pt) {
+    public boolean renderBlocks(PoseStack ps, Buffers buf, Camera cam, float pt) {
         if (tasks.isEmpty()) return false;
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null) return false;
-        Vec3 c = cam.getPosition();
-        BlockRenderDispatcher br = mc.getBlockRenderer();
+        Vec3 c = cam.position();
+        BlockDraw br = BlockDraw.get();
         float t = now() + pt;
         float[] p = new float[3];
         boolean any = false;
         for (Task k : tasks.values()) {
             if (k.done >= 0) continue;
             if ((k.sx - c.x) * (k.sx - c.x) + (k.sz - c.z) * (k.sz - c.z) > 200.0D * 200.0D) continue;
-            int light = LevelRenderer.getLightColor(mc.level, BlockPos.containing(k.sx, k.sy, k.sz));
+            int light = net.minecraft.util.LightCoordsUtil.getLightCoords(mc.level, BlockPos.containing(k.sx, k.sy, k.sz));
             for (Rock r : k.rocks) {
                 rockAt(k, r, t, p);
                 float o = out(k, r, t);

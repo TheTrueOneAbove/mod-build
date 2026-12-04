@@ -8,9 +8,7 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.HumanoidArm;
-import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
-import net.minecraftforge.client.extensions.common.IClientItemExtensions;
 
 /**
  * Flarial / Atlas sword animations.
@@ -23,13 +21,13 @@ public final class SwordClient {
     /** Ticks of the first-person follow-through after a cut. */
     private static final float SWING = 7f;
 
-    public static final HumanoidModel.ArmPose DRAW = HumanoidModel.ArmPose.create("TRUEONEABOVE_DRAW", false,
-            (model, entity, arm) -> {
-                float used = entity.getTicksUsingItem();
+    /** Third person: the iai stance, applied after the model's own animation. */
+    public static void drawPose(HumanoidModel<?> model, float used, float age, HumanoidArm arm) {
+                float tickCount = age;
                 float k = Fx.easeOutBack(Math.min(1f, used / 5f));
                 boolean ready = used >= JayRSkySword.CHARGE;
-                float breath = Mth.sin(entity.tickCount * 0.25f) * 0.04f;
-                float tremble = ready ? Mth.sin(entity.tickCount * 2.3f) * 0.025f : 0f;
+                float breath = Mth.sin(tickCount * 0.25f) * 0.04f;
+                float tremble = ready ? Mth.sin(tickCount * 2.3f) * 0.025f : 0f;
                 int s = arm == HumanoidArm.RIGHT ? 1 : -1;
                 var a = arm == HumanoidArm.RIGHT ? model.rightArm : model.leftArm;
                 var o = arm == HumanoidArm.RIGHT ? model.leftArm : model.rightArm;
@@ -42,16 +40,10 @@ public final class SwordClient {
                 o.yRot = Mth.lerp(k, o.yRot, s * 0.35f);
                 o.zRot = Mth.lerp(k, o.zRot, 0f);
                 model.body.yRot = Mth.lerp(k, model.body.yRot, s * 0.3f);
-            });
+    }
 
-    public static final IClientItemExtensions EXTENSIONS = new IClientItemExtensions() {
-        @Override
-        public HumanoidModel.ArmPose getArmPose(LivingEntity entity, InteractionHand hand, ItemStack stack) {
-            return entity.isUsingItem() && entity.getUsedItemHand() == hand ? DRAW : null;
-        }
-
-        @Override
-        public boolean applyForgeHandTransform(PoseStack ps, LocalPlayer player, HumanoidArm arm, ItemStack stack,
+    /** First person: moves the held sword; true if it did (vanilla's own transforms are then skipped). */
+    public static boolean handTransform(PoseStack ps, net.minecraft.client.player.AbstractClientPlayer player, HumanoidArm arm, ItemStack stack,
                                                float pt, float equip, float swing) {
             InteractionHand hand = arm == player.getMainArm() ? InteractionHand.MAIN_HAND : InteractionHand.OFF_HAND;
             int side = arm == HumanoidArm.RIGHT ? 1 : -1;
@@ -87,5 +79,4 @@ public final class SwordClient {
             }
             return false;
         }
-    };
-}
+    }

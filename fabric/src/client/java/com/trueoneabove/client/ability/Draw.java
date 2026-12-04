@@ -20,7 +20,7 @@ final class Draw {
     static float rx, ry, rz, ux, uy, uz, lx, ly, lz;
 
     static void axes(Camera cam) {
-        Vector3f lk = cam.getLookVector(), lf = cam.getLeftVector(), up = cam.getUpVector();
+        org.joml.Vector3fc lk = cam.forwardVector(), lf = cam.leftVector(), up = cam.upVector();
         rx = -lf.x(); ry = -lf.y(); rz = -lf.z();
         ux = up.x(); uy = up.y(); uz = up.z();
         lx = lk.x(); ly = lk.y(); lz = lk.z();
@@ -30,10 +30,10 @@ final class Draw {
     static void quad(VertexConsumer vc, Matrix4f m, float cx, float cy, float cz,
                      float ax, float ay, float az, float bx, float by, float bz,
                      float u0, float v0, float u1, float v1, float r, float g, float b, float a) {
-        vc.vertex(m, cx - ax - bx, cy - ay - by, cz - az - bz).color(r, g, b, a).uv(u0, v1).endVertex();
-        vc.vertex(m, cx + ax - bx, cy + ay - by, cz + az - bz).color(r, g, b, a).uv(u1, v1).endVertex();
-        vc.vertex(m, cx + ax + bx, cy + ay + by, cz + az + bz).color(r, g, b, a).uv(u1, v0).endVertex();
-        vc.vertex(m, cx - ax + bx, cy - ay + by, cz - az + bz).color(r, g, b, a).uv(u0, v0).endVertex();
+        vc.addVertex(m, cx - ax - bx, cy - ay - by, cz - az - bz).setColor(r, g, b, a).setUv(u0, v1);
+        vc.addVertex(m, cx + ax - bx, cy + ay - by, cz + az - bz).setColor(r, g, b, a).setUv(u1, v1);
+        vc.addVertex(m, cx + ax + bx, cy + ay + by, cz + az + bz).setColor(r, g, b, a).setUv(u1, v0);
+        vc.addVertex(m, cx - ax + bx, cy - ay + by, cz - az + bz).setColor(r, g, b, a).setUv(u0, v0);
     }
 
     static void billboard(VertexConsumer vc, Matrix4f m, float cx, float cy, float cz, float s,
@@ -92,10 +92,10 @@ final class Draw {
             for (int j = 0; j < sl; j++) {
                 float t0 = Mth.TWO_PI * j / sl, t1 = Mth.TWO_PI * (j + 1) / sl;
                 float c0 = Mth.cos(t0), n0 = Mth.sin(t0), c1 = Mth.cos(t1), n1 = Mth.sin(t1);
-                vc.vertex(m, cx + s0 * c0, cy + y0, cz + s0 * n0).color(cr, cg, cb, 1f).endVertex();
-                vc.vertex(m, cx + s0 * c1, cy + y0, cz + s0 * n1).color(cr, cg, cb, 1f).endVertex();
-                vc.vertex(m, cx + s1 * c1, cy + y1, cz + s1 * n1).color(cr, cg, cb, 1f).endVertex();
-                vc.vertex(m, cx + s1 * c0, cy + y1, cz + s1 * n0).color(cr, cg, cb, 1f).endVertex();
+                vc.addVertex(m, cx + s0 * c0, cy + y0, cz + s0 * n0).setColor(cr, cg, cb, 1f);
+                vc.addVertex(m, cx + s0 * c1, cy + y0, cz + s0 * n1).setColor(cr, cg, cb, 1f);
+                vc.addVertex(m, cx + s1 * c1, cy + y1, cz + s1 * n1).setColor(cr, cg, cb, 1f);
+                vc.addVertex(m, cx + s1 * c0, cy + y1, cz + s1 * n0).setColor(cr, cg, cb, 1f);
             }
         }
     }
