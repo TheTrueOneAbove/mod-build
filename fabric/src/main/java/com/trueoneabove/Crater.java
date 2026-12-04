@@ -134,7 +134,7 @@ public final class Crater {
     private static void ticket(Job j, long[] chunks) {
         j.tickets = chunks;
         for (long c : chunks) {
-            ChunkPos cp = ChunkPos.containing(c);
+            ChunkPos cp = ChunkPos.unpack(c);
             j.level.getChunkSource().addTicketWithRadius(TICKET, cp, 0);
         }
         com.trueoneabove.compat.DistantHorizonsCompat.busy(120);
@@ -148,7 +148,7 @@ public final class Crater {
             for (int cz = c0z; cz <= c1z; cz++) {
                 // nearest point of the chunk to the centre
                 int nx = Mth.clamp(x, cx << 4, (cx << 4) + 15), nz = Mth.clamp(z, cz << 4, (cz << 4) + 15);
-                if ((long) (nx - x) * (nx - x) + (long) (nz - z) * (nz - z) <= (long) reach * reach) out.add(ChunkPos.asLong(cx, cz));
+                if ((long) (nx - x) * (nx - x) + (long) (nz - z) * (nz - z) <= (long) reach * reach) out.add(ChunkPos.pack(cx, cz));
             }
         }
         return out.toLongArray();
@@ -169,7 +169,7 @@ public final class Crater {
                 if (shared) break;
             }
             if (shared) continue;
-            ChunkPos cp = ChunkPos.containing(c);
+            ChunkPos cp = ChunkPos.unpack(c);
             j.level.getChunkSource().removeTicketWithRadius(TICKET, cp, 0);
         }
         j.tickets = null;
@@ -205,7 +205,7 @@ public final class Crater {
             for (var en : e.getValue().long2ObjectEntrySet()) {
                 long key = en.getLongKey();
                 int sx = SectionPos.x(key), sy = SectionPos.y(key), sz = SectionPos.z(key);
-                long ck = ChunkPos.asLong(sx, sz);
+                long ck = ChunkPos.pack(sx, sz);
                 java.util.BitSet bits = lit.get(ck);
                 if (bits == null) { bits = new java.util.BitSet(); lit.put(ck, bits); }
                 int lo = sy - 1 - light.getMinLightSection(), n = light.getLightSectionCount();
@@ -224,9 +224,9 @@ public final class Crater {
             var relight = RELIGHT.computeIfAbsent(level, l -> new it.unimi.dsi.fastutil.longs.LongOpenHashSet());
             for (var en : lit.long2ObjectEntrySet()) {
                 long ck = en.getLongKey();
-                ChunkPos cp = ChunkPos.containing(ck);
+                ChunkPos cp = ChunkPos.unpack(ck);
                 relight.add(ck);
-                net.minecraft.world.level.chunk.LevelChunk ch = cache.getChunkNow(cp.x, cp.z);
+                net.minecraft.world.level.chunk.LevelChunk ch = cache.getChunkNow(cp.x(), cp.z());
                 if (ch == null) continue;
                 List<net.minecraft.server.level.ServerPlayer> watching = cache.chunkMap.getPlayers(cp, false);
                 if (watching.isEmpty()) continue;
@@ -254,8 +254,8 @@ public final class Crater {
             var cache = level.getChunkSource();
             it.unimi.dsi.fastutil.longs.LongIterator li = e.getValue().iterator();
             while (li.hasNext()) {
-                ChunkPos cp = new ChunkPos(li.nextLong());
-                if (cache.getChunkNow(cp.x, cp.z) == null) continue;
+                ChunkPos cp = ChunkPos.unpack(li.nextLong());
+                if (cache.getChunkNow(cp.x(), cp.z()) == null) continue;
                 List<net.minecraft.server.level.ServerPlayer> watching = cache.chunkMap.getPlayers(cp, false);
                 if (watching.isEmpty()) continue;
                 var pkt = new net.minecraft.network.protocol.game.ClientboundLightUpdatePacket(cp, level.getLightEngine(), null, null);
@@ -311,7 +311,7 @@ public final class Crater {
         j.rx = new int[n]; j.rz = new int[n]; j.rd = new int[n]; j.rl = new int[n];
         for (int[] c : cells.values()) { j.rx[i] = c[0]; j.rz[i] = c[1]; j.rd[i] = c[2]; j.rl[i] = c[3]; i++; }
         it.unimi.dsi.fastutil.longs.LongLinkedOpenHashSet rc = new it.unimi.dsi.fastutil.longs.LongLinkedOpenHashSet();
-        for (int k = 0; k < n; k++) rc.add(ChunkPos.asLong(j.rx[k] >> 4, j.rz[k] >> 4));
+        for (int k = 0; k < n; k++) rc.add(ChunkPos.pack(j.rx[k] >> 4, j.rz[k] >> 4));
         ticket(j, rc.toLongArray());
         JOBS.add(j);
     }

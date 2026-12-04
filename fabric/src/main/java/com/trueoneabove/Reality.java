@@ -313,7 +313,7 @@ public final class Reality {
             if (h.age >= h.life) {
                 if (!h.ended) {
                     h.ended = true;
-                    sound(h.level, h.pos, SoundEvents.GENERIC_EXPLODE, h.lesser ? 1.2F : 2.0F, 0.7F);
+                    sound(h.level, h.pos, SoundEvents.GENERIC_EXPLODE.value(), h.lesser ? 1.2F : 2.0F, 0.7F);
                     sound(h.level, h.pos, SoundEvents.END_GATEWAY_SPAWN, h.lesser ? 1.2F : 2.0F, 0.9F);
                     for (Capture c : h.captured.values()) if (c.e.isAlive() && c.e.level() == h.level) swallow(h, c.e);
                     h.captured.clear();

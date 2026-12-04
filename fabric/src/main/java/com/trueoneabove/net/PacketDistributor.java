@@ -47,5 +47,5 @@ public final class PacketDistributor<T> {
         return out;
     });
 
-    public static final PacketDistributor<Entity> TRACKING_ENTITY = new PacketDistributor<>(PlayerLookup::tracking);
+    public static final PacketDistributor<Entity> TRACKING_ENTITY = new PacketDistributor<Entity>(e -> () -> PlayerLookup.tracking(e));
 }

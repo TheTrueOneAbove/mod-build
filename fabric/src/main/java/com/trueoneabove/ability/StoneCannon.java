@@ -142,7 +142,7 @@ public final class StoneCannon extends Power {
         p.push(-look.x * rec, -look.y * rec * 0.4D + 0.12D, -look.z * rec);
         p.hurtMarked = true;
         lvl.sendParticles(ParticleTypes.SONIC_BOOM, from.x, from.y, from.z, 1, 0.0D, 0.0D, 0.0D, 0.0D);
-        lvl.sendParticles(ParticleTypes.FLASH, from.x, from.y, from.z, 1, 0.0D, 0.0D, 0.0D, 0.0D);
+        lvl.sendParticles(net.minecraft.core.particles.ColorParticleOption.create(ParticleTypes.FLASH, 0xFFFFFFFF), from.x, from.y, from.z, 1, 0.0D, 0.0D, 0.0D, 0.0D);
         lvl.sendParticles(ParticleTypes.SWEEP_ATTACK, from.x, from.y, from.z, 3, 0.2D, 0.2D, 0.2D, 0.05D);
         lvl.playSound(null, p.getX(), p.getY(), p.getZ(), Sfx.CRACK.get(), SoundSource.PLAYERS, 1.15F, Sfx.p(1.4F));
         lvl.playSound(null, p.getX(), p.getY(), p.getZ(), Sfx.SLAM.get(), SoundSource.PLAYERS, 0.85F, Sfx.p(0.5F));
@@ -186,7 +186,7 @@ public final class StoneCannon extends Power {
                 impact(s, owner, at, s.vel.normalize().reverse(), hitE);
                 it.remove();
             } else if (bh.getType() != HitResult.Type.MISS) {
-                Vec3 n = Vec3.atLowerCornerOf(bh.getDirection().getNormal());
+                Vec3 n = Vec3.atLowerCornerOf(bh.getDirection().getUnitVec3i());
                 impact(s, owner, bh.getLocation(), n, null);
                 it.remove();
             } else {

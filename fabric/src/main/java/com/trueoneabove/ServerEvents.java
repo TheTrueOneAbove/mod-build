@@ -50,7 +50,7 @@ public class ServerEvents {
     }
 
     /** Re-applies an effect only when it is about to run out, so we don't spam update packets every tick. */
-    private static void keep(ServerPlayer player, MobEffect effect, int duration, int refreshBelow, int amp) {
+    private static void keep(ServerPlayer player, net.minecraft.core.Holder<MobEffect> effect, int duration, int refreshBelow, int amp) {
         MobEffectInstance current = player.getEffect(effect);
         if (current == null || current.getDuration() < refreshBelow || current.getAmplifier() < amp) {
             player.addEffect(new MobEffectInstance(effect, duration, amp, false, false));
@@ -191,11 +191,11 @@ public class ServerEvents {
                                     return Math.max(1, n);
                                 })))
                 .then(Commands.literal("list").executes(ctx -> {
-                    var cache = ctx.getSource().getServer().getProfileCache();
+                    var cache = ctx.getSource().getServer().services().nameToIdCache();
                     StringBuilder sb = new StringBuilder();
                     for (UUID id : Below.list()) {
                         if (sb.length() > 0) sb.append(", ");
-                        String name = cache == null ? null : cache.get(id).map(com.mojang.authlib.GameProfile::name).orElse(null);
+                        String name = cache == null ? null : cache.get(id).map(net.minecraft.server.players.NameAndId::name).orElse(null);
                         sb.append(name == null ? id.toString() : name);
                     }
                     ctx.getSource().sendSuccess(() -> Component.literal("Holding TheTrueOneAbove's power (with the armor on): "

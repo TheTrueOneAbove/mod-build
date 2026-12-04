@@ -20,7 +20,6 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
-import org.joml.Vector3f;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -49,7 +48,7 @@ public final class EarthDrill extends Power {
     private static final int[] PIT_R = {8, 13, 18, 23};
     private static final int[] PIT_D = {19, 28, 41, 54};
     private static final float[] MULT = {1.2F, 1.8F, 2.8F, 3.8F};
-    private static final Vector3f RED = new Vector3f(1.0F, 0.05F, 0.12F);
+    private static final int RED = 0xFF0D1F;
 
     /** How high above the target the boulder gathers. */
     public static double hover(double boulder) { return 18.0D + 2.2D * boulder + 2.0D * Math.max(0.0D, boulder - 5.0D); }
@@ -121,7 +120,7 @@ public final class EarthDrill extends Power {
         int stage = level(t);
         BlockPos target = p.isAlive() ? aim(p, stage) : null;
         if (target == null) {
-            if (p.isAlive()) p.displayClientMessage(net.minecraft.network.chat.Component.literal("§7Earth Drill: nothing in reach"), true);
+            if (p.isAlive()) p.sendSystemMessage(net.minecraft.network.chat.Component.literal("§7Earth Drill: nothing in reach"), true);
             Abilities.fx(lvl, p.position(), 96.0D, new Packets.AbilityFx(Ability.EARTH_DRILL, FX_CANCEL, p.getId(), p.position()));
             return;
         }

@@ -67,7 +67,7 @@ public final class UniverseCut {
 
     public static void perform(ServerPlayer sp, int kind, InteractionHand hand) {
         if (!canCut(sp)) return;
-        if (sp.getCooldowns().isOnCooldown(ModContent.FLARIAL_SWORD.get())) return;
+        if (sp.getCooldowns().isOnCooldown(new net.minecraft.world.item.ItemStack(ModContent.FLARIAL_SWORD.get()))) return;
         boolean full = TrueOneAboveMod.isTheOne(sp);
         int pieces = Armor.pieces(sp);
         boolean sunder = sunder(sp.getItemInHand(hand == null ? InteractionHand.MAIN_HAND : hand));
@@ -113,20 +113,20 @@ public final class UniverseCut {
                 new Packets.Cut(sp.getUUID(), vkind, o, f, a, (float) len, (float) h));
 
         sound(level, o, SoundEvents.PLAYER_ATTACK_SWEEP, 2.0F, 0.6F);
-        sound(level, o, SoundEvents.TRIDENT_RIPTIDE_3, 1.6F, 1.5F);
+        sound(level, o, SoundEvents.TRIDENT_RIPTIDE_3.value(), 1.6F, 1.5F);
         sound(level, o.add(f.scale(len * 0.5D)), SoundEvents.WARDEN_SONIC_BOOM, full ? 3.0F : 1.8F, 1.6F);
         sound(level, o.add(f.scale(len * 0.5D)), SoundEvents.GLASS_BREAK, 3.0F, 0.5F);
-        if (sunder) sound(level, o.add(f.scale(len * 0.5D)), SoundEvents.GENERIC_EXPLODE, 3.0F, 0.6F);
+        if (sunder) sound(level, o.add(f.scale(len * 0.5D)), SoundEvents.GENERIC_EXPLODE.value(), 3.0F, 0.6F);
 
         while (CARVES.size() >= MAX_CARVES) CARVES.remove(0);
         CARVES.add(new Carve(level, o, f, a, len, h));
         // carving sweeps ~8 blocks a tick (longer when the per-tick budget runs out)
         com.trueoneabove.compat.DistantHorizonsCompat.busy((int) Math.max(len / 8.0D, len * h / BUDGET) + 40);
         int cd = full ? 30 : 60;
-        sp.getCooldowns().addCooldown(ModContent.FLARIAL_SWORD.get(), cd);
-        sp.getCooldowns().addCooldown(ModContent.ATLAS_SWORD.get(), cd);
+        sp.getCooldowns().addCooldown(new net.minecraft.world.item.ItemStack(ModContent.FLARIAL_SWORD.get()), cd);
+        sp.getCooldowns().addCooldown(new net.minecraft.world.item.ItemStack(ModContent.ATLAS_SWORD.get()), cd);
         if (!(sp.getMainHandItem().getItem() instanceof JayRSkySword) && bladeKind(sp.getMainHandItem()) >= 0) {
-            sp.getCooldowns().addCooldown(sp.getMainHandItem().getItem(), cd);
+            sp.getCooldowns().addCooldown(sp.getMainHandItem(), cd);
         }
         sp.swing(hand == null ? InteractionHand.MAIN_HAND : hand, true);
     }
@@ -135,15 +135,15 @@ public final class UniverseCut {
     public static int bladeKind(ItemStack st) {
         if (st.getItem() instanceof JayRSkySword s) return s.kind;
         if (!st.isEnchanted()) return -1;
-        if (st.getEnchantmentLevel(ModContent.ATLAS_EDGE.get()) > 0) return 1;
-        if (st.getEnchantmentLevel(ModContent.FLARIAL_EDGE.get()) > 0) return 0;
+        if (Ench.level(st, Ench.ATLAS_EDGE) > 0) return 1;
+        if (Ench.level(st, Ench.FLARIAL_EDGE) > 0) return 0;
         return -1;
     }
 
     /** Flarial / Atlas Sunder: the cut is ten times stronger. */
     public static boolean sunder(ItemStack st) {
-        return st.isEnchanted() && (st.getEnchantmentLevel(ModContent.ATLAS_SUNDER.get()) > 0
-                || st.getEnchantmentLevel(ModContent.FLARIAL_SUNDER.get()) > 0);
+        return st.isEnchanted() && (Ench.level(st, Ench.ATLAS_SUNDER) > 0
+                || Ench.level(st, Ench.FLARIAL_SUNDER) > 0);
     }
 
     /** Right Shift with a sword in hand. */

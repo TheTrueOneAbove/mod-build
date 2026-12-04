@@ -18,7 +18,7 @@ public final class Load {
         boolean on;
         try { on = TOAServerConfig.ADAPTIVE_LOAD.get(); } catch (RuntimeException e) { on = false; }
         if (!on) { stressed = false; return; }
-        double ms = server.getAverageTickTime();
+        double ms = server.getAverageTickTimeNanos() / 1.0E6D;
         // a gap between the two limits so it doesn't flicker
         stressed = stressed ? ms > 41.0D : ms > 47.0D;
     }

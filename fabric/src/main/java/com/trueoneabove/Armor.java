@@ -57,8 +57,8 @@ public final class Armor {
         if (st.isEmpty()) return -1;
         if (st.getItem() instanceof JayRSkyArmorItem a) return a.kind;
         if (!st.isEnchanted()) return -1;
-        if (st.getEnchantmentLevel(ModContent.ATLAS_WARD.get()) > 0) return 1;
-        if (st.getEnchantmentLevel(ModContent.FLARIAL_WARD.get()) > 0) return 0;
+        if (Ench.level(st, Ench.ATLAS_WARD) > 0) return 1;
+        if (Ench.level(st, Ench.FLARIAL_WARD) > 0) return 0;
         return -1;
     }
 

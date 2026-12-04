@@ -30,7 +30,7 @@ public final class Spell {
             ResourceKey.create(Registries.DAMAGE_TYPE, Identifier.fromNamespaceAndPath(TrueOneAboveMod.MODID, "god_wand"));
 
     public static DamageSource source(ServerPlayer caster) {
-        return new DamageSource(caster.level().registryAccess().registryOrThrow(Registries.DAMAGE_TYPE).getHolderOrThrow(DAMAGE),
+        return new DamageSource(caster.level().registryAccess().lookupOrThrow(Registries.DAMAGE_TYPE).getOrThrow(DAMAGE),
                 null, caster);
     }
 
@@ -39,14 +39,14 @@ public final class Spell {
         if (e == null || e == caster || !e.isAlive() || e.isRemoved() || e.isSpectator() || e.level() != caster.level()) return false;
         if (e instanceof ArmorStand) return false;
         if (e instanceof Player p && (p.isCreative() || TrueOneAboveMod.isTheOne(p))) return false;
-        return !(e instanceof TamableAnimal t && caster.getUUID().equals(t.getOwnerUUID()));
+        return !(e instanceof TamableAnimal t && caster.getUUID().equals((t.getOwnerReference() == null ? null : t.getOwnerReference().getUUID())));
     }
 
     /** One hit, through the usual half-second of invulnerability. */
     public static boolean hurt(LivingEntity e, ServerPlayer caster, float dmg) {
         if (!target(e, caster) || !(dmg > 0.0F)) return false;
         e.invulnerableTime = 0;
-        boolean hit = e.hurt(source(caster), dmg);
+        boolean hit = e.hurtServer(caster.level(), source(caster), dmg);
         e.invulnerableTime = 0;
         return hit;
     }

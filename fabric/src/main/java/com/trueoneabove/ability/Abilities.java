@@ -140,7 +140,7 @@ public final class Abilities {
         if (cd == null) return true;
         long left = cd[a.ordinal()] - p.level().getServer().getTickCount();
         if (left <= 0) return true;
-        p.displayClientMessage(Component.literal("§7" + a.title + ": " + String.format(java.util.Locale.ROOT, "%.1f", left / 20.0) + "s"), true);
+        p.sendSystemMessage(Component.literal("§7" + a.title + ": " + String.format(java.util.Locale.ROOT, "%.1f", left / 20.0) + "s"), true);
         return false;
     }
 
@@ -149,7 +149,7 @@ public final class Abilities {
         cd[a.ordinal()] = p.level().getServer().getTickCount() + (long) ticks;
     }
 
-    public static PacketDistributor.PacketTarget near(ServerLevel level, Vec3 at, double r) {
+    public static PacketDistributor.Target near(ServerLevel level, Vec3 at, double r) {
         return PacketDistributor.NEAR.with(() -> new PacketDistributor.TargetPoint(at.x, at.y, at.z, r, level.dimension()));
     }
 

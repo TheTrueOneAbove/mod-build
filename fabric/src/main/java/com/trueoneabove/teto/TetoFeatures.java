@@ -12,20 +12,23 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.feature.Feature;
 import net.minecraft.world.level.levelgen.feature.FeaturePlaceContext;
 import net.minecraft.world.level.levelgen.feature.configurations.NoneFeatureConfiguration;
-import net.minecraftforge.registries.DeferredRegister;
+import net.minecraft.core.Registry;
+import net.minecraft.resources.Identifier;
 import net.minecraft.core.registries.BuiltInRegistries;
-import com.trueoneabove.RegistryObject;
 
 /** YuyoUru's landmarks: Teto's twin drills rising out of the ground, and baguettes lying about. */
 public final class TetoFeatures {
     private TetoFeatures() {}
 
-    public static final DeferredRegister<Feature<?>> FEATURES = DeferredRegister.create(ForgeRegistries.FEATURES, TrueOneAboveMod.MODID);
+    public static final Feature<NoneFeatureConfiguration> TWIN_DRILL = reg("teto_drill", new TwinDrillFeature());
+    public static final Feature<NoneFeatureConfiguration> BAGUETTE = reg("baguette", new BaguetteFeature());
 
-    public static final RegistryObject<Feature<NoneFeatureConfiguration>> TWIN_DRILL =
-            FEATURES.register("teto_drill", () -> new TwinDrillFeature());
-    public static final RegistryObject<Feature<NoneFeatureConfiguration>> BAGUETTE =
-            FEATURES.register("baguette", () -> new BaguetteFeature());
+    private static <F extends Feature<?>> F reg(String name, F f) {
+        return Registry.register(BuiltInRegistries.FEATURE, Identifier.fromNamespaceAndPath(TrueOneAboveMod.MODID, name), f);
+    }
+
+    /** Loads the class, which registers the features. */
+    public static void init() {}
 
     /** One or two spiral drills, point up: red and crimson bands winding round a cone. Stays within 8 blocks. */
     static final class TwinDrillFeature extends Feature<NoneFeatureConfiguration> {

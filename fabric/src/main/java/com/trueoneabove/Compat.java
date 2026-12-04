@@ -20,6 +20,23 @@ public final class Compat {
                 new TicketType(timeout, TicketType.FLAG_LOADING | TicketType.FLAG_SIMULATION));
     }
 
+    /** Saved data kept as a plain compound tag, read and written by the old load / save code. */
+    public static <T extends net.minecraft.world.level.saveddata.SavedData> net.minecraft.world.level.saveddata.SavedDataType<T> savedData(
+            String name, java.util.function.Supplier<T> make, java.util.function.Function<net.minecraft.nbt.CompoundTag, T> load,
+            java.util.function.BiFunction<T, net.minecraft.nbt.CompoundTag, net.minecraft.nbt.CompoundTag> save) {
+        return new net.minecraft.world.level.saveddata.SavedDataType<>(Identifier.fromNamespaceAndPath(TrueOneAboveMod.MODID, name), make,
+                net.minecraft.nbt.CompoundTag.CODEC.xmap(load, d -> save.apply(d, new net.minecraft.nbt.CompoundTag())),
+                net.minecraft.util.datafix.DataFixTypes.SAVED_DATA_COMMAND_STORAGE);
+    }
+
+    public static net.minecraft.nbt.Tag uuidTag(java.util.UUID id) {
+        return new net.minecraft.nbt.IntArrayTag(net.minecraft.core.UUIDUtil.uuidToIntArray(id));
+    }
+
+    public static java.util.UUID uuid(net.minecraft.nbt.Tag t) {
+        return net.minecraft.core.UUIDUtil.uuidFromIntArray(((net.minecraft.nbt.IntArrayTag) t).getAsIntArray());
+    }
+
     /** The world spawn of a level. */
     public static BlockPos sharedSpawn(ServerLevel level) { return level.getRespawnData().pos(); }
 

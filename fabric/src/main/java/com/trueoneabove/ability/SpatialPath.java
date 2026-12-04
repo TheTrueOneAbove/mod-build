@@ -98,7 +98,7 @@ public final class SpatialPath extends Power {
         lastPos.put(p.getUUID(), p.position());
         Abilities.cooldown(p, Ability.SPATIAL_PATH, 20);
         ServerLevel lvl = p.level();
-        p.displayClientMessage(Component.literal("§bSpatial Path: on"), true);
+        p.sendSystemMessage(Component.literal("§bSpatial Path: on"), true);
         lvl.playSound(null, p.getX(), p.getY(), p.getZ(), Sfx.POWER_UP.get(), SoundSource.PLAYERS, 0.75F, Sfx.p(1.25F));
         lvl.playSound(null, p.getX(), p.getY(), p.getZ(), Sfx.SURGE.get(), SoundSource.PLAYERS, 0.55F, Sfx.p(1.4F));
         lvl.playSound(null, p.getX(), p.getY(), p.getZ(), Sfx.CHIME.get(), SoundSource.PLAYERS, 0.65F, Sfx.p(1.15F));
@@ -118,7 +118,7 @@ public final class SpatialPath extends Power {
         Abilities.fx(lvl, p.position(), 128.0D, new Packets.AbilityFx(Ability.SPATIAL_PATH, FX_OFF, p.getId(), p.position()));
         if (!loud) return;
         Abilities.cooldown(p, Ability.SPATIAL_PATH, 20);
-        p.displayClientMessage(Component.literal("§7Spatial Path: off"), true);
+        p.sendSystemMessage(Component.literal("§7Spatial Path: off"), true);
         lvl.playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.RESPAWN_ANCHOR_DEPLETE.value(), SoundSource.PLAYERS, 0.45F, 0.9F);
         lvl.playSound(null, p.getX(), p.getY(), p.getZ(), Sfx.POWER_DOWN.get(), SoundSource.PLAYERS, 0.55F, Sfx.p(1.2F));
         // the field lets go with a shove
@@ -358,9 +358,7 @@ public final class SpatialPath extends Power {
             pr.setDeltaMovement(out);
             pr.hurtMarked = true;
             if (pr instanceof AbstractHurtingProjectile h) {
-                h.xPower = out.x * 0.1D * 0.35D;
-                h.yPower = out.y * 0.1D * 0.35D;
-                h.zPower = out.z * 0.1D * 0.35D;
+                h.accelerationPower = 0.035D;
             }
             hit(p, lvl, c.add(n.scale(SHIELD_R)));
         }
@@ -411,7 +409,7 @@ public final class SpatialPath extends Power {
     private static boolean pierces(Entity e) {
         if (e == null) return false;
         EntityType<?> t = e.getType();
-        return t == EntityType.GUARDIAN || t == EntityType.ELDER_GUARDIAN || t == EntityType.CREEPER || t == EntityType.WARDEN;
+        return t == net.minecraft.world.entity.EntityTypes.GUARDIAN || t == net.minecraft.world.entity.EntityTypes.ELDER_GUARDIAN || t == net.minecraft.world.entity.EntityTypes.CREEPER || t == net.minecraft.world.entity.EntityTypes.WARDEN;
     }
 
     // ------------------------------------------------------------------ lifecycle

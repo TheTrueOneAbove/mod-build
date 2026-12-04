@@ -150,7 +150,7 @@ public final class Domain {
             if (e instanceof ServerPlayer sp) {
                 sp.connection.teleport(bx, by, bz, sp.getYRot(), sp.getXRot());
             } else {
-                e.moveTo(bx, by, bz, e.getYRot(), e.getXRot());
+                e.snapTo(bx, by, bz, e.getYRot(), e.getXRot());
             }
             e.setDeltaMovement(out.scale(0.5D).add(0.0D, 0.1D, 0.0D));
             e.hurtMarked = true;

@@ -1,90 +1,70 @@
 package com.trueoneabove;
 
-import com.mojang.serialization.Codec;
-import com.mojang.serialization.codecs.RecordCodecBuilder;
-import net.minecraft.core.Holder;
-import net.minecraft.core.HolderSet;
+import net.fabricmc.fabric.api.biome.v1.BiomeModifications;
+import net.fabricmc.fabric.api.biome.v1.BiomeSelectionContext;
+import net.fabricmc.fabric.api.biome.v1.BiomeSelectors;
+import net.fabricmc.fabric.api.biome.v1.ModificationPhase;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobCategory;
-import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.MobSpawnSettings;
 import net.minecraft.world.level.levelgen.GenerationStep;
 import net.minecraft.world.level.levelgen.placement.PlacedFeature;
-import net.minecraftforge.common.world.BiomeModifier;
-import net.minecraftforge.common.world.ModifiableBiomeInfo;
-import net.minecraftforge.registries.DeferredRegister;
-import net.minecraft.core.registries.BuiltInRegistries;
-import com.trueoneabove.RegistryObject;
+
+import java.util.List;
+import java.util.function.Predicate;
 
 /**
- * Biome changes that depend on what's installed, so they're made in code rather than in JSON (a JSON spawn list
- * naming a wonderland.jar creature would break the world when wonderland.jar isn't there).
+ * Biome changes, made in code:
+ *  - Flarial, Atlas and Teto ore in every overworld biome and every wonderland biome.
  *  - YuyoUru's Teto Territory gets living things: sheep, pigs, chickens, rabbits, the usual monsters, and every
- *    creature of wonderland.jar.
- *  - Every wonderland.jar biome gets Flarial, Atlas and Teto ore.
+ *    wonderland creature that is installed.
  */
 public final class WonderlandBiomes {
     private WonderlandBiomes() {}
 
-    public static final DeferredRegister<Codec<? extends BiomeModifier>> SERIALIZERS =
-            DeferredRegister.create(ForgeRegistries.Keys.BIOME_MODIFIER_SERIALIZERS, TrueOneAboveMod.MODID);
-
-    public static final RegistryObject<Codec<YuyoUruSpawns>> YUYOURU_SPAWNS =
-            SERIALIZERS.register("yuyouru_spawns", () -> Codec.unit(new YuyoUruSpawns()));
-
-    public static final RegistryObject<Codec<WonderlandOres>> WONDERLAND_ORES = SERIALIZERS.register("wonderland_ores",
-            () -> RecordCodecBuilder.create(b -> b.group(
-                    PlacedFeature.LIST_CODEC.fieldOf("features").forGetter(WonderlandOres::features)
-            ).apply(b, WonderlandOres::new)));
-
     private static final Identifier TETO_TERRITORY = Identifier.fromNamespaceAndPath(TrueOneAboveMod.MODID, "teto_territory");
 
-    private static boolean is(Holder<Biome> biome, Identifier id) {
-        return biome.unwrapKey().map(k -> k.identifier().equals(id)).orElse(false);
+    private static final List<ResourceKey<PlacedFeature>> ORES = List.of(
+            ore("flarial_ore_overworld"), ore("atlas_ore_overworld"), ore("teto_ore_overworld"));
+
+    private static ResourceKey<PlacedFeature> ore(String name) {
+        return ResourceKey.create(Registries.PLACED_FEATURE, Identifier.fromNamespaceAndPath(TrueOneAboveMod.MODID, name));
     }
 
-    private static boolean wonderland(Holder<Biome> biome) {
-        return biome.unwrapKey().map(k -> k.identifier().getNamespace().equals(Wonderland.NAMESPACE)).orElse(false);
-    }
+    public static void init() {
+        Predicate<BiomeSelectionContext> wonderland =
+                c -> c.getBiomeKey().identifier().getNamespace().equals(Wonderland.NAMESPACE);
+        Predicate<BiomeSelectionContext> oreBiomes = BiomeSelectors.foundInOverworld().or(wonderland);
+        BiomeModifications.create(Identifier.fromNamespaceAndPath(TrueOneAboveMod.MODID, "ores"))
+                .add(ModificationPhase.ADDITIONS, oreBiomes, (sel, ctx) -> {
+                    // never twice: a feature listed twice in one biome breaks world generation
+                    for (ResourceKey<PlacedFeature> f : ORES) {
+                        if (!sel.hasPlacedFeature(f)) ctx.getGenerationSettings().addFeature(GenerationStep.Decoration.UNDERGROUND_ORES, f);
+                    }
+                });
 
-    public record YuyoUruSpawns() implements BiomeModifier {
-        @Override
-        public void modify(Holder<Biome> biome, Phase phase, ModifiableBiomeInfo.BiomeInfo.Builder builder) {
-            if (phase != Phase.ADD || !is(biome, TETO_TERRITORY)) return;
-            var spawns = builder.getMobSpawnSettings();
-            spawns.addSpawn(MobCategory.CREATURE, new MobSpawnSettings.SpawnerData(EntityType.SHEEP, 10, 2, 4));
-            spawns.addSpawn(MobCategory.CREATURE, new MobSpawnSettings.SpawnerData(EntityType.PIG, 8, 2, 4));
-            spawns.addSpawn(MobCategory.CREATURE, new MobSpawnSettings.SpawnerData(EntityType.CHICKEN, 8, 2, 4));
-            spawns.addSpawn(MobCategory.CREATURE, new MobSpawnSettings.SpawnerData(EntityType.RABBIT, 6, 2, 3));
-            spawns.addSpawn(MobCategory.MONSTER, new MobSpawnSettings.SpawnerData(EntityType.ZOMBIE, 80, 2, 4));
-            spawns.addSpawn(MobCategory.MONSTER, new MobSpawnSettings.SpawnerData(EntityType.SKELETON, 80, 2, 4));
-            spawns.addSpawn(MobCategory.MONSTER, new MobSpawnSettings.SpawnerData(EntityType.SPIDER, 60, 2, 3));
-            spawns.addSpawn(MobCategory.MONSTER, new MobSpawnSettings.SpawnerData(EntityType.CREEPER, 60, 1, 2));
-            spawns.addSpawn(MobCategory.MONSTER, new MobSpawnSettings.SpawnerData(EntityType.ENDERMAN, 10, 1, 2));
-            for (EntityType<?> t : BuiltInRegistries.ENTITY_TYPE) {
-                if (!WonderlandOptimizer.isWonderland(t) || !t.canSummon()) continue;
-                MobCategory cat = t.getCategory();
-                if (cat == MobCategory.MISC) continue;
-                spawns.addSpawn(cat, new MobSpawnSettings.SpawnerData(t, 12, 1, 2));
-            }
-        }
-
-        @Override public Codec<? extends BiomeModifier> codec() { return YUYOURU_SPAWNS.get(); }
-    }
-
-    public record WonderlandOres(HolderSet<PlacedFeature> features) implements BiomeModifier {
-        @Override
-        public void modify(Holder<Biome> biome, Phase phase, ModifiableBiomeInfo.BiomeInfo.Builder builder) {
-            // last phase, and never twice: a feature listed twice in one biome breaks world generation
-            if (phase != Phase.AFTER_EVERYTHING || !wonderland(biome)) return;
-            var gen = builder.getGenerationSettings();
-            var present = gen.getFeatures(GenerationStep.Decoration.UNDERGROUND_ORES);
-            for (Holder<PlacedFeature> f : features) {
-                if (!present.contains(f)) gen.addFeature(GenerationStep.Decoration.UNDERGROUND_ORES, f);
-            }
-        }
-
-        @Override public Codec<? extends BiomeModifier> codec() { return WONDERLAND_ORES.get(); }
+        BiomeModifications.create(Identifier.fromNamespaceAndPath(TrueOneAboveMod.MODID, "yuyouru_spawns"))
+                .add(ModificationPhase.ADDITIONS, c -> c.getBiomeKey().identifier().equals(TETO_TERRITORY), (sel, ctx) -> {
+                    var spawns = ctx.getMobSpawnSettings();
+                    spawns.addSpawn(MobCategory.CREATURE, new MobSpawnSettings.SpawnerData(net.minecraft.world.entity.EntityTypes.SHEEP, 2, 4), 10);
+                    spawns.addSpawn(MobCategory.CREATURE, new MobSpawnSettings.SpawnerData(net.minecraft.world.entity.EntityTypes.PIG, 2, 4), 8);
+                    spawns.addSpawn(MobCategory.CREATURE, new MobSpawnSettings.SpawnerData(net.minecraft.world.entity.EntityTypes.CHICKEN, 2, 4), 8);
+                    spawns.addSpawn(MobCategory.CREATURE, new MobSpawnSettings.SpawnerData(net.minecraft.world.entity.EntityTypes.RABBIT, 2, 3), 6);
+                    spawns.addSpawn(MobCategory.MONSTER, new MobSpawnSettings.SpawnerData(net.minecraft.world.entity.EntityTypes.ZOMBIE, 2, 4), 80);
+                    spawns.addSpawn(MobCategory.MONSTER, new MobSpawnSettings.SpawnerData(net.minecraft.world.entity.EntityTypes.SKELETON, 2, 4), 80);
+                    spawns.addSpawn(MobCategory.MONSTER, new MobSpawnSettings.SpawnerData(net.minecraft.world.entity.EntityTypes.SPIDER, 2, 3), 60);
+                    spawns.addSpawn(MobCategory.MONSTER, new MobSpawnSettings.SpawnerData(net.minecraft.world.entity.EntityTypes.CREEPER, 1, 2), 60);
+                    spawns.addSpawn(MobCategory.MONSTER, new MobSpawnSettings.SpawnerData(net.minecraft.world.entity.EntityTypes.ENDERMAN, 1, 2), 10);
+                    for (EntityType<?> t : BuiltInRegistries.ENTITY_TYPE) {
+                        if (!WonderlandOptimizer.isWonderland(t) || !t.canSummon()) continue;
+                        MobCategory cat = t.getCategory();
+                        if (cat == MobCategory.MISC) continue;
+                        spawns.addSpawn(cat, new MobSpawnSettings.SpawnerData(t, 1, 2), 12);
+                    }
+                });
     }
 }
