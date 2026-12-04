@@ -24,7 +24,6 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
-import org.joml.Vector3f;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -47,7 +46,7 @@ public final class Singularity extends Power {
     private static final int[] RADIUS = Platform.ANDROID ? new int[]{5, 9, 13} : new int[]{5, 10, 16};
     private static final int SHOWN = Platform.ANDROID ? 320 : 700;
     private static final int PER_TICK = Platform.ANDROID ? 700 : 2500;
-    private static final Vector3f VIOLET = new Vector3f(1.0F, 0.0F, 0.95F);
+    private static final int VIOLET = 0xFF00F2;
 
     private final Set<UUID> charging = new HashSet<>();
 
@@ -148,7 +147,7 @@ public final class Singularity extends Power {
         double rec = stage == 1 ? 0.45D : stage == 2 ? 0.85D : 1.35D;
         p.push(-look.x * rec, -look.y * rec * 0.4D + 0.18D, -look.z * rec);
         p.hurtMarked = true;
-        lvl.sendParticles(ParticleTypes.FLASH, from.x, from.y, from.z, 2, 0.1D, 0.1D, 0.1D, 0.0D);
+        lvl.sendParticles(net.minecraft.core.particles.ColorParticleOption.create(ParticleTypes.FLASH, 0xFFFFFFFF), from.x, from.y, from.z, 2, 0.1D, 0.1D, 0.1D, 0.0D);
         lvl.sendParticles(ParticleTypes.SONIC_BOOM, from.x, from.y, from.z, 1, 0.0D, 0.0D, 0.0D, 0.0D);
         lvl.sendParticles(new DustParticleOptions(VIOLET, 1.5F), from.x, from.y, from.z, 20, 0.3D, 0.3D, 0.3D, 0.2D);
         lvl.playSound(null, p.getX(), p.getY(), p.getZ(), Sfx.SURGE.get(), SoundSource.PLAYERS, 0.75F, Sfx.p(1.3F));
@@ -229,7 +228,7 @@ public final class Singularity extends Power {
                     boolean open = false;
                     for (Direction d : Direction.values()) {
                         BlockState n = lvl.getBlockState(np.setWithOffset(mp, d));
-                        if (!n.isSolidRender(lvl, np)) { open = true; break; }
+                        if (!n.isSolidRender()) { open = true; break; }
                     }
                     if (open) { surface.add(mp.immutable()); surfaceState.add(st); }
                     else { t.inside.add(mp.immutable()); t.insideState.add(st); }
@@ -258,7 +257,7 @@ public final class Singularity extends Power {
                 center.getX(), center.getY(), center.getZ(), new float[]{(float) t.orb.x, (float) t.orb.y, (float) t.orb.z, o.lvl}, n, l));
 
         Vec3 c = Vec3.atCenterOf(center);
-        lvl.sendParticles(ParticleTypes.FLASH, t.orb.x, t.orb.y, t.orb.z, 4, 0.2D, 0.2D, 0.2D, 0.0D);
+        lvl.sendParticles(net.minecraft.core.particles.ColorParticleOption.create(ParticleTypes.FLASH, 0xFFFFFFFF), t.orb.x, t.orb.y, t.orb.z, 4, 0.2D, 0.2D, 0.2D, 0.0D);
         lvl.sendParticles(ParticleTypes.SONIC_BOOM, t.orb.x, t.orb.y, t.orb.z, 2, 0.1D, 0.1D, 0.1D, 0.0D);
         lvl.sendParticles(ParticleTypes.EXPLOSION_EMITTER, c.x, c.y, c.z, 3, 1.0D, 1.0D, 1.0D, 0.0D);
         lvl.sendParticles(new DustParticleOptions(VIOLET, 1.8F), t.orb.x, t.orb.y, t.orb.z, 60, 1.5D, 1.5D, 1.5D, 0.45D);
@@ -275,7 +274,7 @@ public final class Singularity extends Power {
             e.push(v.x, v.y, v.z);
             e.hurtMarked = true;
         }
-        owner.displayClientMessage(Component.literal("§dDeployed. Tap Alt to collapse."), true);
+        owner.sendSystemMessage(Component.literal("§dDeployed. Tap Alt to collapse."), true);
     }
 
     /** One tick of a landed star; true when it's finished. */
@@ -347,15 +346,15 @@ public final class Singularity extends Power {
         lvl.playSound(null, c.x, c.y, c.z, Sfx.CRACK.get(), SoundSource.BLOCKS, 3.2F, Sfx.p(1.7F));
         lvl.playSound(null, c.x, c.y, c.z, Sfx.ZAP.get(), SoundSource.BLOCKS, 3.0F, Sfx.p(1.35F));
         lvl.playSound(null, c.x, c.y, c.z, SoundEvents.RESPAWN_ANCHOR_DEPLETE.value(), SoundSource.BLOCKS, 2.0F, 0.8F);
-        lvl.sendParticles(ParticleTypes.FLASH, t.orb.x, t.orb.y, t.orb.z, 4, 0.4D, 0.4D, 0.4D, 0.0D);
+        lvl.sendParticles(net.minecraft.core.particles.ColorParticleOption.create(ParticleTypes.FLASH, 0xFFFFFFFF), t.orb.x, t.orb.y, t.orb.z, 4, 0.4D, 0.4D, 0.4D, 0.0D);
         lvl.sendParticles(ParticleTypes.SONIC_BOOM, t.orb.x, t.orb.y, t.orb.z, 1, 0.0D, 0.0D, 0.0D, 0.0D);
         ServerPlayer owner = lvl.getServer().getPlayerList().getPlayer(t.owner);
         if (owner == null) return;
-        if (!t.early) owner.displayClientMessage(Component.literal("§dCollapsed!"), true);
+        if (!t.early) owner.sendSystemMessage(Component.literal("§dCollapsed!"), true);
         // whatever was inside is crushed as the ground closes on it
         for (LivingEntity e : Spell.around(owner, c, t.r * 1.05D)) {
             BlockPos feet = e.blockPosition(), eye = BlockPos.containing(e.getEyePosition());
-            boolean buried = lvl.getBlockState(feet).isSolidRender(lvl, feet) || lvl.getBlockState(eye).isSolidRender(lvl, eye);
+            boolean buried = lvl.getBlockState(feet).isSolidRender() || lvl.getBlockState(eye).isSolidRender();
             Spell.hurt(e, owner, buried ? 105.0F : 70.0F);
         }
     }

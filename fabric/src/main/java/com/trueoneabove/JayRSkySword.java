@@ -44,7 +44,7 @@ public class JayRSkySword extends Item {
         if (!UniverseCut.canCut(player) || player.getCooldowns().isOnCooldown(stack)) return InteractionResult.PASS;
         player.startUsingItem(hand);
         if (!level.isClientSide()) {
-            level.playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.TRIDENT_RIPTIDE_1,
+            level.playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.TRIDENT_RIPTIDE_1.value(),
                     SoundSource.PLAYERS, 0.8F, 1.6F);
         }
         return InteractionResult.CONSUME;

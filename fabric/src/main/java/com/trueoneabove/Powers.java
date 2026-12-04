@@ -71,7 +71,7 @@ public final class Powers {
     }
 
     /** Re-applies an effect only when it is about to run out (no update-packet spam). Hidden, no particles. */
-    public static void keep(ServerPlayer player, MobEffect effect, int duration, int refreshBelow, int amp) {
+    public static void keep(ServerPlayer player, net.minecraft.core.Holder<MobEffect> effect, int duration, int refreshBelow, int amp) {
         MobEffectInstance current = player.getEffect(effect);
         if (current == null || current.getDuration() < refreshBelow || current.getAmplifier() < amp) {
             player.addEffect(new MobEffectInstance(effect, duration, amp, false, false));
@@ -90,7 +90,7 @@ public final class Powers {
         if (nv != null && !nv.isVisible()) sp.removeEffect(MobEffects.NIGHT_VISION);
     }
 
-    private static void strip(ServerPlayer sp, MobEffect e) {
+    private static void strip(ServerPlayer sp, net.minecraft.core.Holder<MobEffect> e) {
         MobEffectInstance i = sp.getEffect(e);
         // Only remove the hidden ones this mod applied, never a potion the player drank.
         if (i != null && !i.isVisible()) sp.removeEffect(e);

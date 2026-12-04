@@ -113,7 +113,7 @@ public final class Supernova extends Power {
         if (!Abilities.ready(p, Ability.SUPERNOVA)) return;
         BlockPos g = findTarget(p);
         if (g == null) {
-            p.displayClientMessage(Component.literal("§7Supernova: nothing in reach"), true);
+            p.sendSystemMessage(Component.literal("§7Supernova: nothing in reach"), true);
             return;
         }
         charges.put(p.getUUID(), new Charge(g));
@@ -141,7 +141,7 @@ public final class Supernova extends Power {
             lvl.sendParticles(ParticleTypes.REVERSE_PORTAL, core.x, core.y, core.z, 6, 2.0D, 2.0D, 2.0D, 0.2D);
         }
         if (t == CHARGE) {
-            p.displayClientMessage(Component.literal("§5Supernova ready: let go"), true);
+            p.sendSystemMessage(Component.literal("§5Supernova ready: let go"), true);
             lvl.playSound(null, p.getX(), p.getY(), p.getZ(), Sfx.AWAKEN.get(), SoundSource.PLAYERS, 0.6F, Sfx.p(1.4F));
         }
     }
@@ -153,7 +153,7 @@ public final class Supernova extends Power {
         ServerLevel lvl = p.level();
         Vec3 core = Vec3.atCenterOf(ch.ground).add(0.0D, HEIGHT, 0.0D);
         if (t < CHARGE || !p.isAlive()) {
-            if (p.isAlive()) p.displayClientMessage(Component.literal("§7Supernova: hold Alt for 7 seconds"), true);
+            if (p.isAlive()) p.sendSystemMessage(Component.literal("§7Supernova: hold Alt for 7 seconds"), true);
             Sfx.stop(lvl, core, 640.0D, Sfx.GW_SUPERNOVA_SEQUENCE);
             lvl.playSound(null, core.x, core.y, core.z, Sfx.POWER_DOWN.get(), SoundSource.PLAYERS, 2.0F, Sfx.p(0.6F));
             Abilities.fx(lvl, core, 320.0D, new Packets.AbilityFx(Ability.SUPERNOVA, FX_CANCEL, p.getId(), core));
@@ -162,7 +162,7 @@ public final class Supernova extends Power {
         Abilities.cooldown(p, Ability.SUPERNOVA, 600);
         Task task = new Task(lvl, p.getUUID(), nextId++, ch.ground, core, peelCols());
         tasks.add(task);
-        p.displayClientMessage(Component.literal("§5Released."), true);
+        p.sendSystemMessage(Component.literal("§5Released."), true);
         lvl.playSound(null, core.x, core.y, core.z, Sfx.AWAKEN.get(), SoundSource.PLAYERS, 6.0F, Sfx.p(0.5F));
         lvl.playSound(null, core.x, core.y, core.z, Sfx.RIFT.get(), SoundSource.PLAYERS, 4.0F, Sfx.p(0.6F));
         Abilities.fx(lvl, core, 320.0D, new Packets.AbilityFx(Ability.SUPERNOVA.ordinal(), FX_CAST, p.getId(), core.x, core.y, core.z,

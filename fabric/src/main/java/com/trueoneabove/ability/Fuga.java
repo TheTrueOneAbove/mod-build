@@ -126,7 +126,7 @@ public final class Fuga extends Power {
         }
         if (held == CHARGE) {
             lvl.playSound(null, p.getX(), p.getY(), p.getZ(), Sfx.FIREBALL.get(), SoundSource.PLAYERS, 1.2F, Sfx.p(0.5F));
-            p.displayClientMessage(Component.literal("§6Fuga ready: let go"), true);
+            p.sendSystemMessage(Component.literal("§6Fuga ready: let go"), true);
             Abilities.fx(lvl, p.position(), 160.0D, new Packets.AbilityFx(Ability.FUGA, FX_READY, p.getId(), p.position()));
         }
     }
@@ -138,7 +138,7 @@ public final class Fuga extends Power {
         if (held < CHARGE || !p.isAlive()) {
             cancel(t);
             tasks.remove(p.getUUID());
-            if (p.isAlive()) p.displayClientMessage(Component.literal("§7Fuga: hold Alt 10 seconds"), true);
+            if (p.isAlive()) p.sendSystemMessage(Component.literal("§7Fuga: hold Alt 10 seconds"), true);
             return;
         }
         ServerLevel lvl = t.level;
@@ -157,7 +157,7 @@ public final class Fuga extends Power {
         lvl.playSound(null, p.getX(), p.getY(), p.getZ(), Sfx.IGNITE.get(), SoundSource.PLAYERS, 3.0F, Sfx.p(0.5F));
         lvl.playSound(null, p.getX(), p.getY(), p.getZ(), Sfx.CRACK.get(), SoundSource.PLAYERS, 1.5F, Sfx.p(1.4F));
         for (ServerPlayer pl : lvl.players()) {
-            if (pl.position().distanceToSqr(p.position()) < 64.0D * 64.0D) pl.displayClientMessage(Component.literal("§6§lFuga."), true);
+            if (pl.position().distanceToSqr(p.position()) < 64.0D * 64.0D) pl.sendSystemMessage(Component.literal("§6§lFuga."), true);
         }
         Abilities.fx(lvl, t.origin, 320.0D, new Packets.AbilityFx(Ability.FUGA, FX_LAUNCH, p.getId(), t.origin,
                 (float) t.target.x, (float) t.target.y, (float) t.target.z));

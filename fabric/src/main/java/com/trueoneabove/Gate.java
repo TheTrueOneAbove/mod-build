@@ -136,7 +136,7 @@ public final class Gate {
         level.playSound(null, p.x, p.y, p.z, e, SoundSource.PLAYERS, vol, pitch);
     }
 
-    private static PacketDistributor.PacketTarget near(Active a, Vec3 p) {
+    private static PacketDistributor.Target near(Active a, Vec3 p) {
         return PacketDistributor.NEAR.with(() -> new PacketDistributor.TargetPoint(p.x, p.y, p.z, 256.0D, a.level.dimension()));
     }
 
@@ -169,13 +169,13 @@ public final class Gate {
         // once only; with Flatlas armor on, without end
         boolean free = wearsFlatlas(sp);
         if (!free && spent(sp)) {
-            sp.displayClientMessage(Component.literal("§6§oThe Gate opens only once. Wear Flatlas armor to open it again."), true);
+            sp.sendSystemMessage(Component.literal("§6§oThe Gate opens only once. Wear Flatlas armor to open it again."), true);
             return;
         }
         long now = sp.level().getServer().getTickCount();
         Long last = COOLDOWN.get(sp.getUUID());
         if (last != null && now >= last && now - last < 200) {
-            sp.displayClientMessage(Component.literal("§6§oThe Gate is still closing..."), true);
+            sp.sendSystemMessage(Component.literal("§6§oThe Gate is still closing..."), true);
             return;
         }
         Active a = new Active(sp.getUUID(), sp.level(), sp.getRandom().nextLong());
@@ -209,7 +209,7 @@ public final class Gate {
         if (e == null || e == sp || !e.isAlive() || e.isRemoved() || e.isSpectator() || e.level() != sp.level()) return false;
         if (e instanceof ArmorStand) return false;
         if (e instanceof Player p && (p.isCreative() || TrueOneAboveMod.isTheOne(p))) return false;
-        if (e instanceof TamableAnimal t && sp.getUUID().equals(t.getOwnerUUID())) return false;
+        if (e instanceof TamableAnimal t && sp.getUUID().equals((t.getOwnerReference() == null ? null : t.getOwnerReference().getUUID()))) return false;
         return e.distanceToSqr(sp) < (RANGE + 24.0D) * (RANGE + 24.0D);
     }
 
@@ -252,7 +252,7 @@ public final class Gate {
     // ------------------------------------------------------------------ the barrage
 
     private static DamageSource source(ServerPlayer sp) {
-        return new DamageSource(sp.level().registryAccess().registryOrThrow(Registries.DAMAGE_TYPE).getHolderOrThrow(DAMAGE), null, sp);
+        return new DamageSource(sp.level().registryAccess().lookupOrThrow(Registries.DAMAGE_TYPE).getOrThrow(DAMAGE), null, sp);
     }
 
     /** One hit, through the usual half-second of invulnerability. */
@@ -327,7 +327,7 @@ public final class Gate {
         }
         sendTarget(a, sp);
         TrueOneAboveMod.PACKET_HANDLER.send(near(a, sp.position()), new Packets.GateGo(a.caster));
-        sound(a.level, sp.position(), SoundEvents.TRIDENT_THUNDER, 2.5F, 0.8F);
+        sound(a.level, sp.position(), SoundEvents.TRIDENT_THUNDER.value(), 2.5F, 0.8F);
         sound(a.level, sp.position(), SoundEvents.BELL_RESONATE, 2.5F, 0.5F);
     }
 
@@ -423,7 +423,7 @@ public final class Gate {
                 e.hurtMarked = true;
             }
         }
-        sound(a.level, c, SoundEvents.GENERIC_EXPLODE, 4.0F, 0.6F);
+        sound(a.level, c, SoundEvents.GENERIC_EXPLODE.value(), 4.0F, 0.6F);
         sound(a.level, c, SoundEvents.LIGHTNING_BOLT_THUNDER, 4.0F, 0.8F);
         sound(a.level, c, SoundEvents.WARDEN_SONIC_BOOM, 3.0F, 0.7F);
         if (a.crater && a.finale != null) {
@@ -474,7 +474,7 @@ public final class Gate {
                     }
                 }
             }
-            f.level().playSound(null, c.x, c.y, c.z, SoundEvents.GENERIC_EXPLODE, SoundSource.PLAYERS, 3.0F, 0.7F);
+            f.level().playSound(null, c.x, c.y, c.z, SoundEvents.GENERIC_EXPLODE.value(), SoundSource.PLAYERS, 3.0F, 0.7F);
             f.level().playSound(null, c.x, c.y, c.z, SoundEvents.LIGHTNING_BOLT_THUNDER, SoundSource.PLAYERS, 3.0F, 0.9F);
             if (TOAServerConfig.GATE_CRATER.get()
                     && f.level().getFluidState(new BlockPos(x, y, z)).isEmpty() && f.level().getFluidState(new BlockPos(x, y - 1, z)).isEmpty()) {

@@ -3,7 +3,7 @@ package com.trueoneabove;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.TieredItem;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.item.enchantment.Enchantment;
 
 /**
@@ -17,28 +17,25 @@ public final class Gifts {
     public static void tick(ServerPlayer sp) {
         if ((sp.tickCount % 10) != 0 || !TrueOneAboveMod.isTheOne(sp)) return;
         Inventory inv = sp.getInventory();
-        for (int i = 0; i < inv.getContainerSize(); i++) gift(inv.getItem(i));
+        for (int i = 0; i < inv.getContainerSize(); i++) gift(sp, inv.getItem(i));
     }
 
-    private static void gift(ItemStack st) {
+    private static void gift(ServerPlayer sp, ItemStack st) {
         if (st.isEmpty()) return;
         if (st.getItem() instanceof JayRSkyArmorItem a) {
-            if (a.both) add(st, ModContent.FLARIAL_WARD.get());
-            add(st, a.kind == 0 ? ModContent.FLARIAL_WARD.get() : ModContent.ATLAS_WARD.get());
+            if (a.both) add(sp, st, Ench.FLARIAL_WARD);
+            add(sp, st, a.kind == 0 ? Ench.FLARIAL_WARD : Ench.ATLAS_WARD);
             return;
         }
         int kind = -1;
         if (st.getItem() instanceof JayRSkySword s) kind = s.kind;
-        else if (st.getItem() instanceof TieredItem t) {
-            if (t.getTier() == JayRSkyGear.FLARIAL_TIER) kind = 0;
-            else if (t.getTier() == JayRSkyGear.ATLAS_TIER) kind = 1;
-        }
+        else if (JayRSkyTools.kindOf(st.getItem()) >= 0) kind = JayRSkyTools.kindOf(st.getItem());
         if (kind < 0) return;
-        add(st, kind == 0 ? ModContent.FLARIAL_EDGE.get() : ModContent.ATLAS_EDGE.get());
-        add(st, kind == 0 ? ModContent.FLARIAL_SUNDER.get() : ModContent.ATLAS_SUNDER.get());
+        add(sp, st, kind == 0 ? Ench.FLARIAL_EDGE : Ench.ATLAS_EDGE);
+        add(sp, st, kind == 0 ? Ench.FLARIAL_SUNDER : Ench.ATLAS_SUNDER);
     }
 
-    private static void add(ItemStack st, Enchantment e) {
-        if (st.getEnchantmentLevel(e) <= 0) st.enchant(e, 1);
+    private static void add(ServerPlayer sp, ItemStack st, ResourceKey<Enchantment> e) {
+        if (Ench.level(st, e) <= 0) st.enchant(Ench.holder(sp.level(), e), 1);
     }
 }

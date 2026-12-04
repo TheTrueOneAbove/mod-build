@@ -55,25 +55,27 @@ public final class Below {
 
         static Data load(CompoundTag tag) {
             Data d = new Data();
-            for (Tag t : tag.getListOrEmpty("granted")) d.ids.add(NbtUtils.loadUUID(t));
-            for (Tag t : tag.getListOrEmpty("awake")) d.awake.add(NbtUtils.loadUUID(t));
+            for (Tag t : tag.getListOrEmpty("granted")) d.ids.add(Compat.uuid(t));
+            for (Tag t : tag.getListOrEmpty("awake")) d.awake.add(Compat.uuid(t));
             return d;
         }
 
-        @Override
         public CompoundTag save(CompoundTag tag) {
             ListTag list = new ListTag();
-            for (UUID id : ids) list.add(NbtUtils.createUUID(id));
+            for (UUID id : ids) list.add(Compat.uuidTag(id));
             tag.put("granted", list);
             ListTag a = new ListTag();
-            for (UUID id : awake) a.add(NbtUtils.createUUID(id));
+            for (UUID id : awake) a.add(Compat.uuidTag(id));
             tag.put("awake", a);
             return tag;
         }
     }
 
+    private static final net.minecraft.world.level.saveddata.SavedDataType<Data> TYPE =
+            Compat.savedData("below", Data::new, Data::load, Data::save);
+
     private static Data data(MinecraftServer server) {
-        return server.overworld().getDataStorage().computeIfAbsent(Data::load, Data::new, "trueoneabove_below");
+        return server.overworld().getDataStorage().computeIfAbsent(TYPE);
     }
 
     public static void load(MinecraftServer server) {

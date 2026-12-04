@@ -18,6 +18,15 @@ import net.minecraft.world.item.component.TooltipDisplay;
 public final class JayRSkyTools {
     private JayRSkyTools() {}
 
+    /** Flarial (0) / Atlas (1) tools, by item; -1 for anything else. */
+    public static int kindOf(Item item) {
+        if (item == ModContent.FLARIAL_PICKAXE.get() || item == ModContent.FLARIAL_AXE.get()
+                || item == ModContent.FLARIAL_SHOVEL.get() || item == ModContent.FLARIAL_HOE.get()) return 0;
+        if (item == ModContent.ATLAS_PICKAXE.get() || item == ModContent.ATLAS_AXE.get()
+                || item == ModContent.ATLAS_SHOVEL.get() || item == ModContent.ATLAS_HOE.get()) return 1;
+        return -1;
+    }
+
     private static Item.Properties props() { return ModContent.props().rarity(Rarity.EPIC).fireResistant(); }
 
     private static void tip(int kind, Consumer<Component> tip) {

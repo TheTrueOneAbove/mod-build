@@ -33,7 +33,6 @@ public final class Monolith {
 
         static Data load(CompoundTag tag) { Data d = new Data(); d.built = tag.getBooleanOr("built", false); return d; }
 
-        @Override
         public CompoundTag save(CompoundTag tag) { tag.putBoolean("built", built); return tag; }
     }
 
@@ -55,8 +54,11 @@ public final class Monolith {
         return dx * dx + dz * dz <= (PLATFORM_R + 2) * (PLATFORM_R + 2) && p.getY() >= MIN_Y - 2 && p.getY() <= TOP + 2;
     }
 
+    private static final net.minecraft.world.level.saveddata.SavedDataType<Data> TYPE =
+            Compat.savedData("monolith", Data::new, Data::load, Data::save);
+
     private static Data data(ServerLevel sky) {
-        return sky.getDataStorage().computeIfAbsent(Data::load, Data::new, "trueoneabove_monolith");
+        return sky.getDataStorage().computeIfAbsent(TYPE);
     }
 
     public static void tick(MinecraftServer server) {
@@ -113,8 +115,8 @@ public final class Monolith {
             double r = Math.sqrt(r2);
             if (r > R - 1.1D) return Blocks.SEA_LANTERN.defaultBlockState();
             if (Math.abs(r - 12.0D) < 0.55D) return Blocks.STAINED_GLASS.pick(net.minecraft.world.item.DyeColor.CYAN).defaultBlockState();
-            if (Math.abs(x) == Math.abs(z) && r > 8.5D) return Blocks.LIGHT_BLUE_CONCRETE.defaultBlockState();
-            return Blocks.BLACK_CONCRETE.defaultBlockState();
+            if (Math.abs(x) == Math.abs(z) && r > 8.5D) return Blocks.CONCRETE.pick(net.minecraft.world.item.DyeColor.LIGHT_BLUE).defaultBlockState();
+            return Blocks.CONCRETE.pick(net.minecraft.world.item.DyeColor.BLACK).defaultBlockState();
         }
         int h = y - BASE_Y;
         int ax = Math.abs(x), az = Math.abs(z);
@@ -127,7 +129,7 @@ public final class Monolith {
             if (ax == s && az == s) return Blocks.SEA_LANTERN.defaultBlockState();
             int u = ax == s ? (x > 0 ? z : -z) : (z > 0 ? -x : x);
             if (Math.floorMod(h + u, 10) < 4) {
-                return (t < 0.34D ? Blocks.CYAN_CONCRETE : t < 0.67D ? Blocks.LIGHT_BLUE_CONCRETE : Blocks.BLUE_CONCRETE).defaultBlockState();
+                return (t < 0.34D ? Blocks.CONCRETE.pick(net.minecraft.world.item.DyeColor.CYAN) : t < 0.67D ? Blocks.CONCRETE.pick(net.minecraft.world.item.DyeColor.LIGHT_BLUE) : Blocks.CONCRETE.pick(net.minecraft.world.item.DyeColor.BLUE)).defaultBlockState();
             }
             return Blocks.OBSIDIAN.defaultBlockState();
         }

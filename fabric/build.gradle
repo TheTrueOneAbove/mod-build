@@ -26,7 +26,7 @@ processResources {
 	filesMatching("fabric.mod.json") { expand "version": version }
 }
 
-tasks.withType(JavaCompile).configureEach { it.options.release = 25; it.options.encoding = 'UTF-8' }
+tasks.withType(JavaCompile).configureEach { it.options.release = 25; it.options.encoding = 'UTF-8'; it.options.compilerArgs += ['-Xmaxerrs', '5000'] }
 
 java {
 	sourceCompatibility = JavaVersion.VERSION_25

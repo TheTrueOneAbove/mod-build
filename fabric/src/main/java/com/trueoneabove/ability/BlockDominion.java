@@ -108,7 +108,7 @@ public final class BlockDominion extends Power {
         if (t == null || t.firing) return;
         if (t.slots.isEmpty()) {
             tasks.remove(p.getUUID());
-            if (p.isAlive()) p.displayClientMessage(Component.literal("§7Block Dominion: nothing loose to take"), true);
+            if (p.isAlive()) p.sendSystemMessage(Component.literal("§7Block Dominion: nothing loose to take"), true);
             return;
         }
         if (!p.isAlive()) {
@@ -154,7 +154,7 @@ public final class BlockDominion extends Power {
                 p.getX(), p.getY(), p.getZ(), new float[]{lvl.getGameTime() - t.start}, nn, l));
         if (t.grabbed % 4 == 1) lvl.playSound(null, p.getX(), p.getY(), p.getZ(), Sfx.GW_DOMINION_PICKUP.get(), SoundSource.PLAYERS, 3.0F, 0.9F + 0.2F * (float) Purple.hash(t.grabbed));
         if ((lvl.getGameTime() - t.start) % 80 < 2) lvl.playSound(null, p.getX(), p.getY(), p.getZ(), Sfx.GW_DOMINION_ORBIT_LOOP.get(), SoundSource.PLAYERS, 3.0F, 1.0F);
-        if (t.grabbed >= CAPACITY) p.displayClientMessage(Component.literal("§6Block Dominion§7: full. Let go to fire"), true);
+        if (t.grabbed >= CAPACITY) p.sendSystemMessage(Component.literal("§6Block Dominion§7: full. Let go to fire"), true);
     }
 
     private static boolean wet(ServerLevel lvl, BlockPos p) {

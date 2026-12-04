@@ -51,7 +51,7 @@ import java.util.UUID;
 public final class TetoCurse {
     /** Slots already taken by the curse, as bits (head, chest, legs, feet). Survives death via Forge's persisted tag. */
     private static final String TAG = "trueoneabove_teto_curse";
-    private static final UUID HEALTH_ID = UUID.fromString("7e70c0de-7e70-4e70-8e70-7e70c0de0001");
+    private static final net.minecraft.resources.Identifier HEALTH_ID = net.minecraft.resources.Identifier.fromNamespaceAndPath(com.trueoneabove.TrueOneAboveMod.MODID, "teto_curse");
     private static final EquipmentSlot[] SLOTS = {EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET};
     public static final ResourceKey<DamageType> CURSE_DAMAGE =
             ResourceKey.create(Registries.DAMAGE_TYPE, Identifier.fromNamespaceAndPath(TrueOneAboveMod.MODID, "teto_curse"));
@@ -87,9 +87,9 @@ public final class TetoCurse {
             if (cur != null) maxHp.removeModifier(HEALTH_ID);
             return;
         }
-        if (cur == null || cur.getAmount() != amount) {
+        if (cur == null || cur.amount() != amount) {
             if (cur != null) maxHp.removeModifier(HEALTH_ID);
-            maxHp.addPermanentModifier(new AttributeModifier(HEALTH_ID, "Teto's curse", amount, AttributeModifier.Operation.ADDITION));
+            maxHp.addPermanentModifier(new AttributeModifier(HEALTH_ID, amount, AttributeModifier.Operation.ADD_VALUE));
         }
         if (sp.getHealth() > sp.getMaxHealth()) sp.setHealth(sp.getMaxHealth());
     }
@@ -132,7 +132,7 @@ public final class TetoCurse {
     // ------------------------------------------------------------------ the weapons bite back
 
     private static DamageSource curseSource(Player p) {
-        return new DamageSource(p.level().registryAccess().registryOrThrow(Registries.DAMAGE_TYPE).getHolderOrThrow(CURSE_DAMAGE));
+        return new DamageSource(p.level().registryAccess().lookupOrThrow(Registries.DAMAGE_TYPE).getOrThrow(CURSE_DAMAGE));
     }
 
     @SubscribeEvent
@@ -179,7 +179,7 @@ public final class TetoCurse {
             for (int y = sp.getBlockY() + 6; y >= sp.getBlockY() - 10; y--) {
                 p.set(x, y - 1, z);
                 if (!level.getBlockState(p).isFaceSturdy(level, p, Direction.UP)) continue;
-                if (!level.noCollision(type.getAABB(x + 0.5D, y, z + 0.5D))) continue;
+                if (!level.noCollision(type.getSpawnAABB(x + 0.5D, y, z + 0.5D))) continue;
                 try {
                     if (type.spawn(level, new BlockPos(x, y, z), EntitySpawnReason.EVENT) != null) {
                         level.playSound(null, x + 0.5D, y, z + 0.5D, SoundEvents.ENDERMAN_TELEPORT, SoundSource.HOSTILE, 0.6F, 0.6F);

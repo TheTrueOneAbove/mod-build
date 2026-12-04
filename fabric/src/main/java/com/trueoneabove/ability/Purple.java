@@ -223,7 +223,7 @@ public final class Purple extends Power {
         if (held == RED_FULL) {
             r.full = true;
             lvl.playSound(null, p.getX(), p.getY(), p.getZ(), Sfx.SURGE.get(), SoundSource.PLAYERS, 1.2F, Sfx.p(1.4F));
-            p.displayClientMessage(Component.literal("§cRed§7: full. Let go to fire, or keep holding to fold Blue into your hand"), true);
+            p.sendSystemMessage(Component.literal("§cRed§7: full. Let go to fire, or keep holding to fold Blue into your hand"), true);
             Abilities.fx(lvl, p.position(), 128.0D, new Packets.AbilityFx(Ability.PURPLE, FX_RED_FULL, p.getId(), p.position()));
         }
         if (held == SHOT_START) {
@@ -234,12 +234,12 @@ public final class Purple extends Power {
             r.shot = true;
             r.shotAt = lvl.getGameTime();
             lvl.playSound(null, p.getX(), p.getY(), p.getZ(), Sfx.GW_PURPLE_FORMATION.get(), SoundSource.PLAYERS, 8.0F, 1.0F);
-            p.displayClientMessage(Component.literal("§5Purple§7 forming..."), true);
+            p.sendSystemMessage(Component.literal("§5Purple§7 forming..."), true);
             Abilities.fx(lvl, p.position(), 160.0D, new Packets.AbilityFx(Ability.PURPLE, FX_SHOT_FORM, p.getId(), p.position()));
         }
         if (r.shot && held == SHOT_START + SHOT_FORM) {
             lvl.playSound(null, p.getX(), p.getY(), p.getZ(), Sfx.PULSE.get(), SoundSource.PLAYERS, 1.5F, Sfx.p(0.6F));
-            p.displayClientMessage(Component.literal("§5Purple§7: let go"), true);
+            p.sendSystemMessage(Component.literal("§5Purple§7: let go"), true);
         }
     }
 
@@ -253,7 +253,7 @@ public final class Purple extends Power {
             b.vel = b.vel.add(p.getLookAngle().scale(0.5D));
             b.level.playSound(null, b.pos.x, b.pos.y, b.pos.z, Sfx.CHIME.get(), SoundSource.PLAYERS, 1.5F, Sfx.p(0.5F));
             if (p.isAlive()) {
-                p.displayClientMessage(Component.literal(b.ready ? "§9Blue§7 stays. Hold Alt for §cRed§7 and fire it into Blue"
+                p.sendSystemMessage(Component.literal(b.ready ? "§9Blue§7 stays. Hold Alt for §cRed§7 and fire it into Blue"
                         : "§9Blue§7 (not ready) stays a moment. Hold Alt for §cRed"), true);
             }
             broadcast(b);
@@ -271,7 +271,7 @@ public final class Purple extends Power {
         }
         if (held < RED_MIN) {
             cancelRed(r);
-            p.displayClientMessage(Component.literal("§7Red: hold Alt a moment longer"), true);
+            p.sendSystemMessage(Component.literal("§7Red: hold Alt a moment longer"), true);
             return;
         }
         r.charged = held;
@@ -379,7 +379,7 @@ public final class Purple extends Power {
             b.ready = true;
             lvl.playSound(null, b.pos.x, b.pos.y, b.pos.z, Sfx.PULSE.get(), SoundSource.PLAYERS, 1.6F, Sfx.p(1.5F));
             lvl.playSound(null, b.pos.x, b.pos.y, b.pos.z, Sfx.GW_BLUE_READY.get(), SoundSource.PLAYERS, 5.0F, 1.0F);
-            if (b.held) owner.displayClientMessage(Component.literal("§9Blue§7 is ready: let go to leave it there"), true);
+            if (b.held) owner.sendSystemMessage(Component.literal("§9Blue§7 is ready: let go to leave it there"), true);
             if (!b.held) b.life = Math.max(b.life, BLUE_LIFE / 2);
         }
         if (b.age % 80 == 1) lvl.playSound(null, b.pos.x, b.pos.y, b.pos.z, Sfx.GW_BLUE_HOLD.get(), SoundSource.PLAYERS, 3.0F, 1.0F);
@@ -545,7 +545,7 @@ public final class Purple extends Power {
     private static final Carve.Lining STAINED = (r, rr) -> {
         float f = r.nextFloat();
         if (f < 0.35F) return null;
-        return (f < 0.55F ? Blocks.CRYING_OBSIDIAN : f < 0.7F ? Blocks.OBSIDIAN : f < 0.85F ? Blocks.PURPLE_TERRACOTTA : Blocks.AMETHYST_BLOCK)
+        return (f < 0.55F ? Blocks.CRYING_OBSIDIAN : f < 0.7F ? Blocks.OBSIDIAN : f < 0.85F ? Blocks.DYED_TERRACOTTA.pick(net.minecraft.world.item.DyeColor.PURPLE) : Blocks.AMETHYST_BLOCK)
                 .defaultBlockState();
     };
 
@@ -577,7 +577,7 @@ public final class Purple extends Power {
             lvl.playSound(null, b.pos.x, b.pos.y, b.pos.z, Sfx.GW_PURPLE_SMALL.get(), SoundSource.PLAYERS, 12.0F, 1.0F);
             Abilities.fx(lvl, b.pos, 256.0D, new Packets.AbilityFx(Ability.PURPLE, FX_SMALL, caster.getId(), b.pos, radius, power,
                     (float) r.pos.x, (float) r.pos.y, (float) r.pos.z));
-            caster.displayClientMessage(Component.literal(!b.ready ? "§5Purple§7 (small: Blue wasn't ready)" : "§5Purple§7 (small: Red wasn't full)"), true);
+            caster.sendSystemMessage(Component.literal(!b.ready ? "§5Purple§7 (small: Blue wasn't ready)" : "§5Purple§7 (small: Red wasn't full)"), true);
         }
     }
 
@@ -642,7 +642,7 @@ public final class Purple extends Power {
             lvl.playSound(null, c.x, c.y, c.z, Sfx.POWER_DOWN.get(), SoundSource.PLAYERS, 6.0F, Sfx.p(0.5F));
             for (ServerPlayer pl : lvl.players()) {
                 if (pl.position().distanceToSqr(c) < 160.0D * 160.0D) {
-                    pl.displayClientMessage(Component.literal("§9Blue§7, §cRed§7... §5§lHollow Purple."), true);
+                    pl.sendSystemMessage(Component.literal("§9Blue§7, §cRed§7... §5§lHollow Purple."), true);
                 }
             }
         }
@@ -700,7 +700,7 @@ public final class Purple extends Power {
         lvl.playSound(null, c.x, c.y, c.z, Sfx.CRACK.get(), SoundSource.PLAYERS, 12.0F, Sfx.p(0.5F));
         lvl.playSound(null, c.x, c.y, c.z, Sfx.THUNDER.get(), SoundSource.PLAYERS, 10.0F, Sfx.p(0.6F));
         lvl.playSound(null, c.x, c.y, c.z, Sfx.RIFT.get(), SoundSource.PLAYERS, 10.0F, Sfx.p(0.4F));
-        lvl.sendParticles(ParticleTypes.FLASH, c.x, c.y, c.z, 4, 3.0D, 3.0D, 3.0D, 0.0D);
+        lvl.sendParticles(net.minecraft.core.particles.ColorParticleOption.create(ParticleTypes.FLASH, 0xFFFFFFFF), c.x, c.y, c.z, 4, 3.0D, 3.0D, 3.0D, 0.0D);
         if (caster != null) {
             for (LivingEntity e : Spell.around(caster, c, h.radius * 1.5D)) {
                 if (Spell.hurt(e, caster, PURPLE_DAMAGE)) Spell.knock(e, c, 2.5D, 0.8D);

@@ -205,7 +205,7 @@ public final class SilentGate extends Power {
                     if (a >= BUILD) {
                         t.phase = Phase.WAIT;
                         t.phaseAt = t.level.getGameTime();
-                        caster.displayClientMessage(Component.literal("§fSilent Gate open: §7tap Alt to fire"), true);
+                        caster.sendSystemMessage(Component.literal("§fSilent Gate open: §7tap Alt to fire"), true);
                     }
                 }
                 case WAIT -> {

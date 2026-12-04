@@ -76,7 +76,7 @@ public final class Infinity {
         if (e instanceof ItemEntity || e instanceof ExperienceOrb) return false;
         if (e instanceof Player) return false; // players move on their own client: they are stopped by the damage rule below
         if (e.isPassengerOfSameVehicle(owner) || owner.hasPassenger(e)) return false;
-        return !(e instanceof OwnableEntity pet && owner.getUUID().equals(pet.getOwnerUUID()));
+        return !(e instanceof OwnableEntity pet && owner.getUUID().equals((pet.getOwnerReference() == null ? null : pet.getOwnerReference().getUUID())));
     }
 
     /** True if this blow is something Infinity stops: it came from a body (a mob, a player, an arrow) close to the holder. */

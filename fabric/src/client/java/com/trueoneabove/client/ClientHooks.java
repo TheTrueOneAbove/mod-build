@@ -94,7 +94,7 @@ public final class ClientHooks {
     public static void onWillChunk(int cx, int cz, int state) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null || mc.player == null) return;
-        long key = net.minecraft.world.level.ChunkPos.asLong(cx, cz);
+        long key = net.minecraft.world.level.ChunkPos.pack(cx, cz);
         ClientState.WillChunk wc = ClientState.WILL_CHUNKS.get(key);
         if (wc == null) {
             wc = new ClientState.WillChunk(cx, cz, ClientState.tick);

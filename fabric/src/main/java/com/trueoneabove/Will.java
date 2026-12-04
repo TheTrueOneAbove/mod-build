@@ -109,7 +109,7 @@ public final class Will {
         UUID id = p.getUUID();
         for (Job j : JOBS) {
             if (j.owner.equals(id)) {
-                p.displayClientMessage(Component.literal("§7The Will is still reshaping the world..."), true);
+                p.sendSystemMessage(Component.literal("§7The Will is still reshaping the world..."), true);
                 return;
             }
         }
@@ -151,13 +151,13 @@ public final class Will {
 
         int r = full ? Mth.clamp(radius, 0, 1) : 0;
         ChunkPos tc = p.chunkPosition();
-        ChunkPos sc = fromSpawn ? new ChunkPos(Compat.sharedSpawn(src)) : tc;
+        ChunkPos sc = fromSpawn ? ChunkPos.containing(Compat.sharedSpawn(src)) : tc;
         List<int[]> pairs = new ArrayList<>();
         for (int d = 0; d <= r; d++) {
             for (int dz = -r; dz <= r; dz++) {
                 for (int dx = -r; dx <= r; dx++) {
                     if (Math.max(Math.abs(dx), Math.abs(dz)) != d) continue;
-                    pairs.add(new int[]{sc.x + dx, sc.z + dz, tc.x + dx, tc.z + dz});
+                    pairs.add(new int[]{sc.x() + dx, sc.z() + dz, tc.x() + dx, tc.z() + dz});
                 }
             }
         }
@@ -232,13 +232,13 @@ public final class Will {
             ChunkPos sp = new ChunkPos(pr[0], pr[1]), tp = new ChunkPos(pr[2], pr[3]);
             j.src.getChunkSource().addTicketWithRadius(TICKET, sp, 0);
             j.dst.getChunkSource().addTicketWithRadius(TICKET, tp, 0);
-            LevelChunk sc = j.src.getChunkSource().getChunkNow(sp.x, sp.z);
-            LevelChunk tc = j.dst.getChunkSource().getChunkNow(tp.x, tp.z);
+            LevelChunk sc = j.src.getChunkSource().getChunkNow(sp.x(), sp.z());
+            LevelChunk tc = j.dst.getChunkSource().getChunkNow(tp.x(), tp.z());
             if (sc == null || tc == null) return false; // still generating off-thread
             if (!copy(j, sc, tc, deadline)) return false;
             j.src.getChunkSource().removeTicketWithRadius(TICKET, sp, 0);
             j.dst.getChunkSource().removeTicketWithRadius(TICKET, tp, 0);
-            chunkState(j.dst, tp.x, tp.z, 1);
+            chunkState(j.dst, tp.x(), tp.z(), 1);
             sound(j.dst, new Vec3(tp.getMiddleBlockX(), 80, tp.getMiddleBlockZ()), SoundEvents.AMETHYST_BLOCK_CHIME, 3.0F, 0.6F + 0.1F * j.idx);
             unstick(j.dst, tp);
             j.idx++;
@@ -276,7 +276,7 @@ public final class Will {
                         BlockEntity from = sc.getBlockEntity(spos.set(sbx + lx, y, sbz + lz));
                         BlockEntity to = j.dst.getBlockEntity(tpos);
                         if (from != null && to != null) {
-                            to.load(from.saveWithoutMetadata());
+                            to.loadWithComponents(net.minecraft.world.level.storage.TagValueInput.create(net.minecraft.util.ProblemReporter.DISCARDING, j.dst.registryAccess(), from.saveWithoutMetadata(j.dst.registryAccess())));
                             to.setChanged();
                             j.dst.sendBlockUpdated(tpos, want, want, 2);
                         }

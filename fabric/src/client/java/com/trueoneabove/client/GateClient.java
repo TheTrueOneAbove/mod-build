@@ -417,7 +417,7 @@ public final class GateClient {
             g.flash = Math.max(g.flash, g.local ? 0.5f : 0f);
             g.shake = Math.max(g.shake, g.local ? 1.2f : 0f);
             Vec3 c = casterEye(g, 1f);
-            play(SoundEvents.TRIDENT_THUNDER, c.x, c.y, c.z, 1.4f, 0.8f);
+            play(SoundEvents.TRIDENT_THUNDER.value(), c.x, c.y, c.z, 1.4f, 0.8f);
         }
     }
 
@@ -781,7 +781,7 @@ public final class GateClient {
                     } else {
                         launch(g, p, age, rnd, tgt, grounded, groundT, 1.0D);
                     }
-                    if ((age & 1) == 0 && throwsHeard++ < 2) play(SoundEvents.TRIDENT_THROW, p.x, p.y, p.z, 0.45f, 1.2f + rnd.nextFloat() * 0.7f);
+                    if ((age & 1) == 0 && throwsHeard++ < 2) play(SoundEvents.TRIDENT_THROW.value(), p.x, p.y, p.z, 0.45f, 1.2f + rnd.nextFloat() * 0.7f);
                 }
             }
         }
@@ -900,7 +900,7 @@ public final class GateClient {
             // the roar of it, rising as it tightens
             double tip = GateGiant.tipY(g, age);
             float vs = (age - SWIRL_FROM) / (float) VORTEX;
-            play(SoundEvents.TRIDENT_RIPTIDE_2, g.ax, tip + 40.0D, g.az, 4.0f, 0.5f + 0.5f * vs);
+            play(SoundEvents.TRIDENT_RIPTIDE_2.value(), g.ax, tip + 40.0D, g.az, 4.0f, 0.5f + 0.5f * vs);
             if ((age - SWIRL_FROM) % 40 == 0) play(SoundEvents.ELYTRA_FLYING, g.ax, tip + 30.0D, g.az, 3.0f, 0.6f + 0.4f * vs);
         }
         if (g.finaleSet && age == FORGE_FROM && g.end < 0) {
@@ -1080,7 +1080,7 @@ public final class GateClient {
         // blades stuck in the ground where the crater opens are blown away
         double rr = (crater + 2.0D) * (crater + 2.0D);
         g.stuck.removeIf(st -> (st.x - x) * (st.x - x) + (st.z - z) * (st.z - z) < rr);
-        play(SoundEvents.GENERIC_EXPLODE, x, y, z, 3.0f, 0.6f);
+        play(SoundEvents.GENERIC_EXPLODE.value(), x, y, z, 3.0f, 0.6f);
         play(SoundEvents.LIGHTNING_BOLT_THUNDER, x, y, z, 2.5f, 0.8f);
         play(SoundEvents.WARDEN_SONIC_BOOM, x, y, z, 2.0f, 0.6f);
         if (g.local) { g.flash = Math.max(g.flash, sc); g.shake = Math.max(g.shake, 2.8f * sc); if (sc >= 1f) g.ink = 1f; }
@@ -1187,8 +1187,8 @@ public final class GateClient {
                 }
             }
             if (g.local) { g.shake = Math.max(g.shake, 1.4f); g.flash = Math.max(g.flash, 0.3f); }
-            play(SoundEvents.GENERIC_EXPLODE, g.ox, g.oy + 0.5D, g.oz, 0.7f, 0.55f);
-            play(SoundEvents.TRIDENT_RIPTIDE_3, g.ox, g.oy + 1.0D, g.oz, 1.3f, 0.8f);
+            play(SoundEvents.GENERIC_EXPLODE.value(), g.ox, g.oy + 0.5D, g.oz, 0.7f, 0.55f);
+            play(SoundEvents.TRIDENT_RIPTIDE_3.value(), g.ox, g.oy + 1.0D, g.oz, 1.3f, 0.8f);
             play(SoundEvents.BELL_RESONATE, g.ox, g.oy + 1.0D, g.oz, 1.0f, 1.6f);
         }
         if (age > LAUNCH && age < PEAK) {

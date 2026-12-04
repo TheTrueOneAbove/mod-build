@@ -19,7 +19,6 @@ import net.minecraft.world.level.storage.loot.providers.number.ConstantValue;
 import net.minecraft.world.level.storage.loot.providers.number.UniformGenerator;
 import net.minecraft.world.level.storage.loot.functions.SetItemCountFunction;
 import net.minecraft.world.phys.AABB;
-import com.trueoneabove.event.LootTableLoadEvent;
 import com.trueoneabove.event.LivingAttackEvent;
 import com.trueoneabove.event.LivingHurtEvent;
 import com.trueoneabove.event.MobSpawnEvent;
@@ -93,7 +92,7 @@ public final class WonderlandLink {
                 @SuppressWarnings("unchecked")
                 EntityType<Mob> type = (EntityType<Mob>) p.type;
                 if (!SpawnPlacements.checkSpawnRules(type, p.level, EntitySpawnReason.NATURAL, at, r)) continue;
-                if (!p.level.noCollision(type.getAABB(at.getX() + 0.5D, at.getY(), at.getZ() + 0.5D))) continue;
+                if (!p.level.noCollision(type.getSpawnAABB(at.getX() + 0.5D, at.getY(), at.getZ() + 0.5D))) continue;
                 // EVENT, not NATURAL, so the copies don't multiply again
                 if (type.spawn(p.level, at, EntitySpawnReason.EVENT) != null) i++;
             }
@@ -173,7 +172,6 @@ public final class WonderlandLink {
         if (!vanilla && !wonder) return;
         float chance = wonder ? 0.45F : 0.22F;
         table.withPool(LootPool.lootPool()
-                .name("trueoneabove_jayrsky_shards")
                 .setRolls(ConstantValue.exactly(1))
                 .when(LootItemRandomChanceCondition.randomChance(chance))
                 .add(LootItem.lootTableItem(ModContent.MINI_FLARIAL_SHARD.get()).setWeight(1)

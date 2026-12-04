@@ -126,7 +126,7 @@ public final class Atomic extends Power {
         if (!t.armed) {
             cancel(t);
             tasks.remove(p.getUUID());
-            if (p.isAlive()) p.displayClientMessage(Component.literal("§7I am Atomic: hold Alt 19 seconds"), true);
+            if (p.isAlive()) p.sendSystemMessage(Component.literal("§7I am Atomic: hold Alt 19 seconds"), true);
             return;
         }
         long now = t.level.getGameTime();
@@ -205,7 +205,7 @@ public final class Atomic extends Power {
             t.said = true;
             lvl.playSound(null, c.x, c.y, c.z, Sfx.AWAKEN.get(), SoundSource.PLAYERS, 4.0F, Sfx.p(1.6F));
             for (ServerPlayer pl : lvl.players()) {
-                if (pl.position().distanceToSqr(c) < 128.0D * 128.0D) pl.displayClientMessage(Component.literal("§fI am... §b§lAtomic."), true);
+                if (pl.position().distanceToSqr(c) < 128.0D * 128.0D) pl.sendSystemMessage(Component.literal("§fI am... §b§lAtomic."), true);
             }
         }
         if (ia == 400) lvl.playSound(null, c.x, c.y, c.z, Sfx.POWER_DOWN.get(), SoundSource.PLAYERS, 4.0F, Sfx.p(0.5F));
@@ -227,7 +227,7 @@ public final class Atomic extends Power {
         lvl.playSound(null, c.x, c.y, c.z, Sfx.THUNDER.get(), SoundSource.PLAYERS, 12.0F, Sfx.p(0.5F));
         lvl.playSound(null, c.x, c.y, c.z, Sfx.CRACK.get(), SoundSource.PLAYERS, 10.0F, Sfx.p(0.5F));
         lvl.playSound(null, c.x, c.y, c.z, Sfx.RIFT.get(), SoundSource.PLAYERS, 10.0F, Sfx.p(0.5F));
-        lvl.sendParticles(ParticleTypes.FLASH, c.x, c.y + 1.0D, c.z, 4, 2.0D, 2.0D, 2.0D, 0.0D);
+        lvl.sendParticles(net.minecraft.core.particles.ColorParticleOption.create(ParticleTypes.FLASH, 0xFFFFFFFF), c.x, c.y + 1.0D, c.z, 4, 2.0D, 2.0D, 2.0D, 0.0D);
         Abilities.fx(lvl, c, 512.0D, new Packets.AbilityFx(Ability.ATOMIC, FX_BOOM, t.entity, c));
         // the ground inside the column is burnt away, sixteen blocks under its own surface
         int r = (int) MAX_R;
