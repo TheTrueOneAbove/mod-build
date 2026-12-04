@@ -11,6 +11,20 @@ All keys are rebindable under Controls > TheTrueOneAbove.
 ## Getting the jar
 Every push builds it in GitHub Actions. Download it from the **Releases** page, then put it in the `mods` folder of Forge 1.20.1 (47.2+, Java 17).
 
+## Fabric 26.2
+The same mod for **Minecraft 26.2 on Fabric** lives in `fabric/`. Its jar is released as `fabric-26.2-<n>` (the Forge one stays `jar-<n>`). It needs **Fabric Loader 0.20+, Fabric API and Java 25**.
+
+What's different from the Forge version:
+- **Gate film grade:** 26.2's post-processing can't be driven every frame any more, so the grade is drawn over the world instead (gold wash, night, vignette, flash, ink frames). The colour inversion, bloom and aberration of the old shader are gone.
+- **Gate swords** are drawn unlit and unfogged, so they stay visible at Distant Horizons' short render distances (this replaces the old fog override).
+- **Menu blur** is vanilla's own menu blur (the Frosted glass toggle still turns it on and off).
+- **Mod menu** lists Fabric mods (name, id, version, description, file).
+- **Loading screens:** 26.2's level-loading screen no longer pauses the game, so only the progress screen is swapped; arriving in JayRSky in armor still skips it.
+
+On a phone (Android launcher): you need a launcher that runs **Java 25** and a renderer that handles 26.2's new rendering. **Iris + Sodium** replace Oculus + Embeddium, and Distant Horizons and wonderland.jar need their **Fabric 26.2** builds. None of the phone stack has been tested on 26.2.
+
+Tested so far: a game-test server loads every dimension, recipe, enchantment and item; a client test (software GL, in CI too) makes a world, wears Flatlas armor, opens the mod menu, looks at the JayRSky sky and casts a whole Gate of Babylon, saving screenshots (CI artifact `fabric-client-test-screenshots`). The other Alt abilities, Domain, the black holes, Will, Teto and wonderland.jar have not been played on 26.2.
+
 ## Flarial / Atlas gear
 - **Swords**: the Flarial Sword is netherite recoloured red, the Atlas Sword netherite recoloured blue, with +2% over netherite (8.16 damage, 1.632 attack speed, 2072 durability). With any Flarial/Atlas armor (or a Ward) on: hold use and release, or press Right Shift, to cut the universe.
 - **Tools**: Flarial (red) and Atlas (blue) pickaxe, axe, shovel and hoe. Netherite +2%. Crafted like vanilla tools from Flarial / Atlas and sticks.
