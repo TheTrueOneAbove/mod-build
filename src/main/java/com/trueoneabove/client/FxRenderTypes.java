@@ -64,6 +64,20 @@ public final class FxRenderTypes extends RenderType {
                     .setWriteMaskState(COLOR_WRITE)
                     .createCompositeState(false));
 
+    public static final net.minecraft.resources.ResourceLocation GW_TEX =
+            new net.minecraft.resources.ResourceLocation(com.trueoneabove.TrueOneAboveMod.MODID, "textures/fx/gw_vfx.png");
+
+    /** God Wand's effect atlas (smoke puffs, lightning, streak beams): textured and additive. */
+    public static final RenderType GW_ADD = create("trueoneabove_gw_add",
+            DefaultVertexFormat.POSITION_COLOR_TEX, VertexFormat.Mode.QUADS, 65536, false, false,
+            RenderType.CompositeState.builder()
+                    .setShaderState(POS_COL_TEX)
+                    .setTextureState(new TextureStateShard(GW_TEX, true, false))
+                    .setTransparencyState(LIGHTNING_TRANSPARENCY)
+                    .setCullState(NO_CULL)
+                    .setWriteMaskState(COLOR_WRITE)
+                    .createCompositeState(false));
+
     public static final net.minecraft.resources.ResourceLocation BLACKHOLE_TEX =
             new net.minecraft.resources.ResourceLocation(com.trueoneabove.TrueOneAboveMod.MODID, "textures/fx/blackhole.png");
 

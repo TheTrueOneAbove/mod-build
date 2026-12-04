@@ -288,6 +288,7 @@ final class SupernovaClient extends Part {
         Draw.glow(add, m, x, y, z, blast * 2.6f * u, 0.6f, 0.2f, 1f, 0.35f * f);
         Draw.streaks(add, m, x, y, z, 56, blast * 1.5f, Fx.clamp01(b / 50f), 3.5f, false, 9157L, 1f, 0.85f, 0.65f, 0.9f);
         Draw.streaks(add, m, x, y, z, 28, blast * 1.1f, Fx.clamp01(b / 36f), 2.2f, false, 4411L, 0.7f, 0.5f, 1f, 0.8f);
+        Draw.gwBurst(Draw.gw(), m, x, y, z, blast * 0.8f, Fx.clamp01(b / 60f), 6203L, 1f, 0.8f, 0.55f, 1f);
         Draw.ring(add, m, x, y, z, 0f, 1f, 0f, blast * 1.3f * u, b * 0.02f, 1f, 0.8f, 0.6f, 0.9f * f);
         Draw.ring(add, m, x, y, z, 1f, 0f, 0f, blast * u, -b * 0.02f, 1f, 0.6f, 0.4f, 0.6f * f);
         Draw.ring(add, m, x, y, z, 0f, 0f, 1f, blast * u, b * 0.015f, 1f, 0.6f, 0.4f, 0.6f * f);

@@ -207,6 +207,7 @@ final class AtomicClient extends Part {
         }
         Draw.streaks(add, m, x, y + 2f, z, 48, 160f, Fx.clamp01(b / 40f), 3f, true, 7311L, 0.8f, 0.9f, 1f, 0.9f);
         Draw.streaks(add, m, x, y + 2f, z, 24, 90f, Fx.clamp01(b / 26f), 2f, true, 1913L, 1f, 1f, 1f, 0.9f);
+        Draw.gwBurst(Draw.gw(), m, x, y + 1f, z, 110f, Fx.clamp01(b / 70f), 5101L, 0.75f, 0.85f, 1f, 1f);
         if (r > 0.2f && h > 0.5f) {
             float bottom = y - Atomic.BEAM_DEPTH, top = y + h;
             // the column: a wall of light, an inner shell and a white-hot heart

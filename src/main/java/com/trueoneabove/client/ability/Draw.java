@@ -138,6 +138,57 @@ final class Draw {
         }
     }
 
+    static VertexConsumer gw() { return com.trueoneabove.client.FxBuffers.get().getBuffer(com.trueoneabove.client.FxRenderTypes.GW_ADD); }
+
+    // ---- God Wand's effect atlas (textures/fx/gw_vfx.png, drawn through FxRenderTypes.GW_ADD)
+
+    private static final float[] GW_BOLT_U = {525f, 650f, 785f, 910f}, GW_BOLT_W = {100f, 110f, 85f, 95f};
+    private static final float[] GW_PUFF_U = {10f, 265f, 530f, 790f}, GW_PUFF_W = {230f, 225f, 210f, 205f};
+
+    /** One of God Wand's four smoke puffs, facing the camera (size = half-width). */
+    static void gwPuff(VertexConsumer vc, Matrix4f m, float x, float y, float z, float size, int variant, float r, float g, float b, float a) {
+        if (a <= 0.004f || size <= 0.01f) return;
+        int k = variant & 3;
+        billboard(vc, m, x, y, z, size, GW_PUFF_U[k] * T, 270f * T, (GW_PUFF_U[k] + GW_PUFF_W[k]) * T, 495f * T, r, g, b, a);
+    }
+
+    /** One of God Wand's four jagged lightning columns standing from (x, y, z) up by height, turned to the camera. */
+    static void gwBolt(VertexConsumer vc, Matrix4f m, float x, float y, float z, float height, float width, int variant,
+                       float r, float g, float b, float a) {
+        if (a <= 0.004f || height <= 0.01f) return;
+        int k = variant & 3;
+        float hl = Mth.sqrt(rx * rx + rz * rz);
+        if (hl < 1.0E-3f) return;
+        float hx = rx / hl * width, hz = rz / hl * width;
+        quad(vc, m, x, y + height * 0.5f, z, hx, 0f, hz, 0f, height * 0.5f, 0f,
+                GW_BOLT_U[k] * T, 2f * T, (GW_BOLT_U[k] + GW_BOLT_W[k]) * T, 255f * T, r, g, b, a);
+    }
+
+    /**
+     * A burst in God Wand's own sprites: smoke puffs rolling out of a point and lightning columns standing round it.
+     * u runs 0..1 over the burst, size is the reach in blocks.
+     */
+    static void gwBurst(VertexConsumer vc, Matrix4f m, float x, float y, float z, float size, float u, long seed,
+                        float r, float g, float b, float a) {
+        if (u <= 0f || u >= 1f || a <= 0.004f) return;
+        int puffs = com.trueoneabove.Platform.ANDROID ? 5 : 9, bolts = com.trueoneabove.Platform.ANDROID ? 3 : 6;
+        float e = 1f - (1f - u) * (1f - u) * (1f - u), fade = a * (1f - u * u);
+        for (int i = 0; i < puffs; i++) {
+            float th = hash(seed + i * 5L) * Mth.TWO_PI, d = size * (0.2f + 0.5f * hash(seed + i * 5L + 1L)) * e;
+            float dy = (hash(seed + i * 5L + 2L) - 0.3f) * size * 0.35f * e;
+            gwPuff(vc, m, x + Mth.cos(th) * d, y + dy, z + Mth.sin(th) * d, size * (0.12f + 0.2f * e) * (0.7f + 0.6f * hash(seed + i * 5L + 3L)),
+                    (int) (hash(seed + i * 5L + 4L) * 4f), r, g, b, fade * 0.7f);
+        }
+        for (int i = 0; i < bolts; i++) {
+            float th = hash(seed + 77L + i * 3L) * Mth.TWO_PI, d = size * (0.1f + 0.45f * hash(seed + 78L + i * 3L)) * e;
+            float flick = hash(seed + (long) (u * 40f) * 13L + i) > 0.35f ? 1f : 0.25f;
+            gwBolt(vc, m, x + Mth.cos(th) * d, y, z + Mth.sin(th) * d, size * (0.5f + 0.6f * hash(seed + 79L + i * 3L)), size * 0.06f,
+                    i, 1f, 1f, 1f, fade * flick);
+            gwBolt(vc, m, x + Mth.cos(th) * d, y, z + Mth.sin(th) * d, size * (0.5f + 0.6f * hash(seed + 79L + i * 3L)), size * 0.09f,
+                    i, r, g, b, fade * 0.6f * flick);
+        }
+    }
+
     static float hash(long v) {
         v ^= v >>> 33;
         v *= 0xff51afd7ed558ccdL;
