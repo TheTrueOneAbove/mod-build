@@ -20,6 +20,10 @@ font) and the 1.8.2 `neoforge.mods.toml` still repeats that wording, so the meta
 the permission above is what this mod relies on. If the owners ever withdraw it, delete `sounds/gw/` and the `gw.*`
 entries in `sounds.json`.
 
+God Wand's art is used too: its effect atlas (`textures/vfx/blue_red.png`, here `assets/trueoneabove/textures/fx/gw_vfx.png`:
+smoke puffs and lightning columns drawn in the big blasts) and its four full-screen impact frames
+(`textures/vfx/impact_frame_*.png`, here downscaled to 1280x720 as `assets/trueoneabove/textures/gui/impact_*.png`).
+
 The remaining effects use sounds this project synthesises itself (`tools/gen_sfx.py`).
 
 MIT License
@@ -41,9 +45,9 @@ OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
 
 ## Gate of Babylon music
 
-`assets/trueoneabove/sounds/music/gate.ogg` is "MONTAGEM POLYCHROME" (super slowed version, full length),
-re-encoded to Ogg Vorbis. It is not covered by this project's licence; all rights belong to its owners. It is
-included at the request of the mod's author for the Gate's soundtrack. To leave it out, delete the file (and the
+`assets/trueoneabove/sounds/music/gate.ogg` is the track "Gate" (about 1:43), supplied by the mod's author, re-encoded
+to Ogg Vorbis. It is not covered by this project's licence; all rights belong to its owners. It is included at the
+request of the mod's author for the Gate's soundtrack. To leave it out, delete the file (and the
 `gate_music` entry in `assets/trueoneabove/sounds.json`), or turn the music off with `music = false` in
 trueoneabove-client.toml.
 

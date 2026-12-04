@@ -215,6 +215,7 @@ final class FugaClient extends Part {
         float rc = Fuga.columnRadius(a), h = Fuga.COLUMN_HEIGHT * Fx.smooth((a - Fuga.ORB) / 14f);
         float burst = 1f - Fx.clamp01((a - Fuga.ORB) / 24f);
         Draw.streaks(add, m, x, y + 4f, z, 44, i.r * 2.4f, Fx.clamp01((a - Fuga.ORB) / 40f), 3f, true, 6203L, 1f, 0.6f, 0.2f, 0.9f);
+        Draw.gwBurst(Draw.gw(), m, x, y + 1f, z, i.r * 1.5f, Fx.clamp01((a - Fuga.ORB) / 60f), 3307L, 1f, 0.55f, 0.2f, 1f);
         if (burst > 0f) {
             Draw.flare(add, m, x, y + 6f, z, 20f + 60f * (1f - burst), 1f, 0.95f, 0.8f, burst);
             Draw.glow(add, m, x, y + 6f, z, 40f + 120f * (1f - burst), 1f, 0.55f, 0.15f, 0.8f * burst);

@@ -558,6 +558,7 @@ final class PurpleClient extends Part {
         float fade = 1f - Fx.smooth((a - Purple.CINEMATIC) / (Purple.END - Purple.CINEMATIC));
         Draw.streaks(add, m, x, y, z, 60, h.r * 2.2f, Fx.clamp01(b / 46f), 3.2f, false, 8101L, 0.85f, 0.55f, 1f, 0.95f);
         Draw.streaks(add, m, x, y, z, 30, h.r * 1.5f, Fx.clamp01(b / 30f), 1.8f, false, 3307L, 1f, 0.9f, 1f, 0.9f);
+        Draw.gwBurst(Draw.gw(), m, x, y, z, h.r * 1.1f, Fx.clamp01(b / 60f), 4409L, 0.75f, 0.5f, 1f, 1f);
         for (int k = 0; k < 6; k++) {
             if (b > 14f + k * 2f) break;
             float th = Draw.hash(500L + k) * Mth.TWO_PI, ph = (Draw.hash(600L + k) - 0.5f) * 1.6f;

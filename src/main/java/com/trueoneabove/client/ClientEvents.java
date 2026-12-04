@@ -1177,6 +1177,12 @@ public class ClientEvents {
             if (GateClient.hidesHud()) event.setCanceled(true);
         }
 
+        private static final net.minecraft.resources.ResourceLocation[] IMPACT_FRAMES = {
+                new net.minecraft.resources.ResourceLocation(TrueOneAboveMod.MODID, "textures/gui/impact_0.png"),
+                new net.minecraft.resources.ResourceLocation(TrueOneAboveMod.MODID, "textures/gui/impact_1.png"),
+                new net.minecraft.resources.ResourceLocation(TrueOneAboveMod.MODID, "textures/gui/impact_2.png"),
+                new net.minecraft.resources.ResourceLocation(TrueOneAboveMod.MODID, "textures/gui/impact_3.png")};
+
         @SubscribeEvent
         public static void onGui(RenderGuiEvent.Post event) {
             GuiGraphics g = event.getGuiGraphics();
@@ -1187,8 +1193,12 @@ public class ClientEvents {
             // anime-style impact frame
             int ft = ClientState.tick - ClientState.impactStart;
             if (flashing && ft >= 0 && ft < 5) {
-                int[] cols = {0xFFFFFFFF, 0xB8000000, 0xA0FFFFFF, 0x78000000, 0x50FFFFFF};
-                g.fill(0, 0, w, h, cols[ft]);
+                // God Wand's four impact frames, one a tick, then the old white fade
+                if (ft < 4) {
+                    g.blit(IMPACT_FRAMES[ft], 0, 0, w, h, 0f, 0f, 1280, 720, 1280, 720);
+                } else {
+                    g.fill(0, 0, w, h, 0x50FFFFFF);
+                }
             }
 
             float a = Mth.lerp(pt, ClientState.prevFlashA, ClientState.flashA) * (flashing ? 1f : 0.2f);

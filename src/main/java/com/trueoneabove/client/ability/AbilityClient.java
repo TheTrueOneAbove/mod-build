@@ -143,6 +143,7 @@ public final class AbilityClient {
             if (f < 0.01f) continue;
             if (s.once) {
                 com.trueoneabove.client.ClientState.addShake(s.shake * f);
+                if (s.shake >= 1.4f && f > 0.45f) com.trueoneabove.client.ClientState.impactStart = com.trueoneabove.client.ClientState.tick;
                 if (s.flash > 0f) com.trueoneabove.client.ClientState.flash(Math.min(1f, s.flash * f * 1.4f), s.r, s.g, s.b);
             } else {
                 // the shake decays 12% a tick, so this holds it near power * 0.6
