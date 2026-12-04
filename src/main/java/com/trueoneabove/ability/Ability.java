@@ -8,7 +8,7 @@ package com.trueoneabove.ability;
  * rebuilt for Forge 1.20.1 and drawn in this mod's own style.
  */
 public enum Ability {
-    GATE("Gate of Babylon", "Hold Alt: golden gates rain swords on your target.", true),
+    GATE("The Gate of JayRSky", "Hold Alt: golden gates rain swords on your target.", true),
     SPATIAL_PATH("Spatial Path", "Hold Alt: toggle. Terrain parts around you, attacks and arrows can't touch you.", true),
     STONE_CANNON("Stone Cannon", "Hold Alt to charge a boulder, let go to fire it.", true),
     SINGULARITY("Singularity", "Hold Alt, let go: a violet star tears up the ground and holds it. Tap Alt to slam it shut.", true),

@@ -1211,7 +1211,6 @@ public class ClientEvents {
             if (mca.player != null && !TrueOneAboveMod.isTheOne(mca.player) && com.trueoneabove.ModContent.AUTHORITY.isPresent()) {
                 var inst = mca.player.getEffect(com.trueoneabove.ModContent.AUTHORITY.get());
                 if (inst != null) authorityHud(g, w, inst.getDuration(), pt);
-                else if (com.trueoneabove.Armor.fullSet(mca.player)) authorityHud(g, w, -1, pt);
             }
 
 
