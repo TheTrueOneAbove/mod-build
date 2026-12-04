@@ -1,0 +1,14 @@
+{
+	"required": true,
+	"package": "com.trueoneabove.mixin",
+	"compatibilityLevel": "JAVA_25",
+	"mixins": [
+		"LivingEntityMixin",
+		"MobMixin",
+		"PlayerMixin",
+		"ServerPlayerMixin"
+	],
+	"injectors": {
+		"defaultRequire": 1
+	}
+}

@@ -4,17 +4,30 @@
 	"version": "${version}",
 	"name": "TheTrueOneAbove",
 	"description": "TheTrueOneAbove, ported to Fabric.",
-	"authors": ["TheTrueOneAbove"],
+	"authors": [
+		"TheTrueOneAbove"
+	],
 	"license": "All Rights Reserved",
 	"environment": "*",
 	"entrypoints": {
-		"main": ["com.trueoneabove.TrueOneAboveMod"],
-		"client": ["com.trueoneabove.client.TrueOneAboveClient"]
+		"main": [
+			"com.trueoneabove.TrueOneAboveMod"
+		],
+		"client": [
+			"com.trueoneabove.client.TrueOneAboveClient"
+		]
 	},
 	"depends": {
 		"fabricloader": ">=0.20.1",
 		"minecraft": "~26.2",
 		"java": ">=25",
 		"fabric-api": "*"
-	}
+	},
+	"mixins": [
+		"trueoneabove.mixins.json",
+		{
+			"config": "trueoneabove.client.mixins.json",
+			"environment": "client"
+		}
+	]
 }

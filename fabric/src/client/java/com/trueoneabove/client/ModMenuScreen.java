@@ -1,0 +1,763 @@
+package com.trueoneabove.client;
+
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.trueoneabove.Packets;
+import com.trueoneabove.TOAConfig;
+import com.trueoneabove.TrueOneAboveMod;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.PostChain;
+import net.minecraft.resources.Identifier;
+import net.minecraft.ChatFormatting;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.network.chat.Component;
+import net.minecraft.util.FormattedCharSequence;
+import net.minecraft.util.Mth;
+import net.minecraftforge.common.ForgeConfigSpec;
+import net.minecraftforge.fml.ModList;
+import net.minecraftforge.forgespi.language.IModInfo;
+import org.lwjgl.glfw.GLFW;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Locale;
+
+/**
+ * Alt menu. Optimised for few draw calls: everything is drawn in one managed batch, fills first and text
+ * second, strings are measured/clipped once, and rounded corners cost 3 fills instead of ~10.
+ */
+public class ModMenuScreen extends Screen {
+    private static final int ROW_H = 30;
+    private static final int CFG_H = 38;
+    private static final int C_PANEL = 0x0B1426;
+    private static final int C_ACCENT = 0x8FD0FF;
+    private static final int C_TEXT = 0xF8FAFF;
+    private static final int C_SUB = 0xB4C0D8;
+    private static final Component TITLE_BOLD = Component.literal("TheTrueOneAbove").withStyle(ChatFormatting.BOLD);
+
+    private enum Tab { MODS, CONFIG, SKY }
+
+    /** One precomputed list row. */
+    private static final class Row {
+        final IModInfo info;
+        final String key, name, sub;
+        String cname = null, csub = null;
+        float hover;
+
+        Row(IModInfo info) {
+            this.info = info;
+            this.name = info.getDisplayName();
+            this.sub = info.getModId() + "  ·  " + info.getVersion();
+            this.key = (name + " " + info.getModId()).toLowerCase(Locale.ROOT);
+        }
+    }
+
+    /** Cached text for the selected mod. */
+    private static final class Detail {
+        String title = "", idLine = "", fileLine = "";
+        List<FormattedCharSequence> lines = List.of();
+    }
+
+    private Tab tab = Tab.MODS;
+    private final List<Row> all = new ArrayList<>();
+    private final List<Row> shown = new ArrayList<>();
+    private int selected = -1;
+    private Detail detail;
+
+    private EditBox search;
+    private String lastSearch = "";
+
+    private int px, py, pw, ph, listX, listY, listW, listH, detX, detW;
+
+    private long lastNanos = System.nanoTime();
+    private float open = 0f;
+    private float tabX = -1f;
+    private float scroll = 0f, scrollTarget = 0f;
+    private final float[] toggleAnim = new float[3];
+    private boolean draggingScrollbar = false;
+    private int draggingSlider = -1;
+    private int hoverIdx = -1;
+    private boolean cCam, cHalo, cFlash, dirty;
+    private float cShake, cPart;
+    private int cQual;
+    private boolean cSky;
+    private float skyAnim;
+    private boolean cBlur;
+    private com.trueoneabove.ability.Ability cAbility = com.trueoneabove.ability.Ability.GATE;
+    private PostChain blur;
+    /** Frost speckles: x fraction, y fraction, alpha (precomputed once). */
+    private static final float[][] FROST = new float[56][3];
+
+    static {
+        java.util.Random r = new java.util.Random(7);
+        for (float[] f : FROST) { f[0] = r.nextFloat(); f[1] = r.nextFloat(); f[2] = 0.05f + r.nextFloat() * 0.12f; }
+    }
+    private final List<String> dims = new ArrayList<>();
+    private int cDest;
+    private float cfgScroll = 0f;
+    private static final String[] QUAL = {"Low", "Medium", "High"};
+    private final String countStr;
+
+    /** The screen to go back to when this one closes (the Options screen it was opened from), or null. */
+    private final Screen parent;
+
+    public ModMenuScreen() { this(null); }
+
+    public ModMenuScreen(Screen parent) {
+        super(Component.literal("TheTrueOneAbove"));
+        this.parent = parent;
+        for (IModInfo info : ModList.get().getMods()) all.add(new Row(info));
+        all.sort(Comparator.comparing(r -> r.name.toLowerCase(Locale.ROOT)));
+        shown.addAll(all);
+        countStr = all.size() + " mods loaded";
+        cCam = TOAConfig.CINEMATIC_CAMERA.get();
+        cHalo = TOAConfig.SHOW_HALO.get();
+        cFlash = TOAConfig.FLASH_EFFECTS.get();
+        cShake = TOAConfig.SHAKE.get().floatValue();
+        cPart = TOAConfig.PARTICLES.get().floatValue();
+        cQual = Mth.clamp(TOAConfig.QUALITY.get(), 0, 2);
+        cBlur = TOAConfig.MENU_BLUR.get();
+        cSky = TOAConfig.RIFT_TO_JAYRSKY.get();
+        try {
+            cAbility = TOAConfig.ALT_ABILITY.get();
+        } catch (RuntimeException ignored) { }
+        if (!cAbility.ready) cAbility = com.trueoneabove.ability.Ability.GATE;
+        skyAnim = cSky ? 1f : 0f;
+        dims.add("");
+        var conn = Minecraft.getInstance().getConnection();
+        if (conn != null) {
+            List<String> found = new ArrayList<>();
+            for (var key : conn.levels()) {
+                String ns = key.identifier().getNamespace();
+                if (ns.equals("the_wonderland") || (!ns.equals("minecraft") && key.identifier().getPath().contains("wonderland"))) {
+                    found.add(key.identifier().toString());
+                }
+            }
+            java.util.Collections.sort(found);
+            dims.addAll(found);
+        }
+        String saved = TOAConfig.DESTINATION.get();
+        if (!saved.isEmpty() && !dims.contains(saved)) dims.add(saved);
+        cDest = Math.max(0, dims.indexOf(saved));
+        toggleAnim[0] = cCam ? 1f : 0f;
+        toggleAnim[1] = cHalo ? 1f : 0f;
+        toggleAnim[2] = cFlash ? 1f : 0f;
+    }
+
+    // ------------------------------------------------------------------ setup
+
+    @Override
+    protected void init() {
+        pw = Math.min(width - 40, 600);
+        ph = Math.min(height - 40, 360);
+        px = (width - pw) / 2;
+        py = (height - ph) / 2;
+        listX = px + 14;
+        listY = py + 104;
+        listH = ph - 104 - 14;
+        listW = (int) ((pw - 28) * 0.54f);
+        detX = listX + listW + 10;
+        detW = px + pw - 14 - detX;
+
+        for (Row r : all) { r.cname = null; r.csub = null; }
+
+        String keep = search != null ? search.getValue() : "";
+        search = new EditBox(font, listX + 8, py + 74 + 5, listW - 16, 12, Component.literal("Search"));
+        search.setBordered(false);
+        search.setHint(Component.literal("Search mods...").withStyle(ChatFormatting.DARK_GRAY));
+        search.setTextColor(C_TEXT);
+        search.setValue(keep);
+        search.setResponder(s -> refilter());
+        addRenderableWidget(search);
+
+        select(selected);
+        makeBlur();
+    }
+
+    /** Real background blur via vanilla's own blur post-effect. Owned by this screen and closed in removed(). */
+    private void makeBlur() {
+        closeBlur();
+        if (!cBlur) return;
+        Minecraft mc = Minecraft.getInstance();
+        try {
+            PostChain chain = new PostChain(mc.getTextureManager(), mc.getResourceManager(),
+                    mc.getMainRenderTarget(), Identifier.parse("shaders/post/blur.json"));
+            chain.resize(mc.getWindow().getWidth(), mc.getWindow().getHeight());
+            blur = chain;
+        } catch (Exception ex) {
+            blur = null;
+        }
+    }
+
+    private void closeBlur() {
+        if (blur != null) {
+            try { blur.close(); } catch (RuntimeException ignored) { }
+            blur = null;
+        }
+    }
+
+    private void refilter() {
+        String q = search.getValue().trim().toLowerCase(Locale.ROOT);
+        if (q.equals(lastSearch)) return;
+        lastSearch = q;
+        Row prev = selected >= 0 && selected < shown.size() ? shown.get(selected) : null;
+        shown.clear();
+        for (Row r : all) if (q.isEmpty() || r.key.contains(q)) shown.add(r);
+        select(prev == null ? -1 : shown.indexOf(prev));
+        scrollTarget = 0f;
+    }
+
+    private void select(int idx) {
+        selected = idx;
+        if (idx < 0 || idx >= shown.size()) { detail = null; return; }
+        IModInfo info = shown.get(idx).info;
+        int w = detW - 28;
+        Detail d = new Detail();
+        d.title = font.plainSubstrByWidth(info.getDisplayName(), w);
+        d.idLine = font.plainSubstrByWidth("ID: " + info.getModId() + "   v" + info.getVersion(), w);
+        try {
+            d.fileLine = font.plainSubstrByWidth(info.getOwningFile().getFile().getFileName(), w);
+        } catch (RuntimeException ignored) { }
+        String desc = info.getDescription() == null ? "" : info.getDescription().trim();
+        if (desc.isEmpty()) desc = "No description provided.";
+        d.lines = font.split(Component.literal(desc), w);
+        detail = d;
+    }
+
+    @Override
+    public void onClose() { minecraft.setScreen(parent); }
+
+    @Override
+    // not a pause screen: pausing singleplayer saves every dimension (~50 with wonderland.jar), every time
+    public boolean isPauseScreen() { return false; }
+
+    // ------------------------------------------------------------------ helpers
+
+    private static float approach(float cur, float target, float dt, float speed) {
+        return cur + (target - cur) * (1f - (float) Math.exp(-speed * dt));
+    }
+
+    /** Alpha is floored at 5/255: vanilla text renders fully opaque below that. */
+    private static int col(int rgb, float a) {
+        int ia = Mth.clamp((int) (a * 255f), 5, 255);
+        return (ia << 24) | (rgb & 0xFFFFFF);
+    }
+
+    /** Rounded rectangle with 1px corners: three fills. */
+    private static void rr(GuiGraphics g, int x, int y, int w, int h, int c) {
+        g.fill(x + 1, y, x + w - 1, y + 1, c);
+        g.fill(x, y + 1, x + w, y + h - 1, c);
+        g.fill(x + 1, y + h - 1, x + w - 1, y + h, c);
+    }
+
+    private float contentHeight() { return shown.size() * ROW_H; }
+
+    private float maxScroll() { return Math.max(0f, contentHeight() - listH); }
+
+    // ------------------------------------------------------------------ render
+
+    @Override
+    public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+        long now = System.nanoTime();
+        float dt = Math.min(0.05f, (now - lastNanos) / 1.0e9f);
+        lastNanos = now;
+
+        open = approach(open, 1f, dt, 11f);
+        float e = Fx.easeOutCubic(Math.min(1f, open * 1.02f));
+        scrollTarget = Mth.clamp(scrollTarget, 0f, maxScroll());
+        scroll = approach(scroll, scrollTarget, dt, 16f);
+        if (Math.abs(scroll - scrollTarget) < 0.05f) scroll = scrollTarget;
+        float tabTarget = tab == Tab.MODS ? px + 18 : tab == Tab.CONFIG ? px + 18 + 74 : px + 18 + 148;
+        skyAnim = approach(skyAnim, cSky ? 1f : 0f, dt, 16f);
+        tabX = tabX < 0 ? tabTarget : approach(tabX, tabTarget, dt, 18f);
+
+        hoverIdx = -1;
+        if (tab == Tab.MODS && mouseX >= listX && mouseX < listX + listW - 8
+                && mouseY >= listY && mouseY < listY + listH) {
+            hoverIdx = (int) ((mouseY - listY + scroll) / ROW_H);
+        }
+        int offNow = Math.round(scroll);
+        int hFirst = Math.max(0, offNow / ROW_H), hLast = Math.min(shown.size() - 1, (offNow + listH) / ROW_H);
+        for (int i = hFirst; i <= hLast; i++) {
+            Row r = shown.get(i);
+            float target = i == hoverIdx ? 1f : 0f;
+            if (r.hover != target) {
+                r.hover = approach(r.hover, target, dt, 20f);
+                if (Math.abs(r.hover - target) < 0.01f) r.hover = target;
+            }
+        }
+        for (int i = 0; i < 3; i++) {
+            boolean v = i == 0 ? cCam : i == 1 ? cHalo : cFlash;
+            toggleAnim[i] = approach(toggleAnim[i], v ? 1f : 0f, dt, 16f);
+        }
+
+        if (blur != null) {
+            try {
+                RenderSystem.disableBlend();
+                RenderSystem.disableDepthTest();
+                RenderSystem.resetTextureMatrix();
+                blur.process(partialTick);
+                Minecraft.getInstance().getMainRenderTarget().bindWrite(true);
+                RenderSystem.enableBlend();
+            } catch (RuntimeException ex) {
+                closeBlur();
+            }
+        }
+
+        final float ee = e;
+        g.drawManaged(() -> {
+            g.pose().pushPose();
+            float sc = 0.965f + 0.035f * ee;
+            g.pose().translate(width / 2f, height / 2f + (1f - ee) * 12f, 0f);
+            g.pose().scale(sc, sc, 1f);
+            g.pose().translate(-width / 2f, -height / 2f, 0f);
+
+            // ---- pass 1: every rectangle ----
+            g.fill(0, 0, width, height, col(0x050A16, (blur != null ? 0.28f : 0.58f) * ee));
+            // soft drop shadow
+            frame(g, px - 1, py - 1, pw + 2, ph + 2, col(0xFFFFFF, 0.30f * ee));
+            frame(g, px - 3, py - 3, pw + 6, ph + 6, col(0x000000, 0.10f * ee));
+            frame(g, px - 5, py - 5, pw + 10, ph + 10, col(0x000000, 0.06f * ee));
+            frame(g, px - 7, py - 7, pw + 14, ph + 14, col(0x000000, 0.03f * ee));
+            // frosted glass body: tinted base, gloss falling off from the top, speckled frost, bright rim
+            rr(g, px, py, pw, ph, col(C_PANEL, 0.58f * ee));
+            g.fillGradient(px + 1, py + 1, px + pw - 1, py + ph / 2, col(0xFFFFFF, 0.14f * ee), 0x00FFFFFF);
+            g.fill(px + 10, py + 1, px + pw - 10, py + 2, col(0xFFFFFF, 0.40f * ee));
+            for (float[] f : FROST) {
+                int fx = px + 3 + (int) (f[0] * (pw - 6)), fy = py + 3 + (int) (f[1] * (ph - 6));
+                g.fill(fx, fy, fx + 1, fy + 1, col(0xFFFFFF, f[2] * ee));
+            }
+            g.fill(px + 12, py + 66, px + pw - 12, py + 67, col(0xFFFFFF, 0.14f * ee));
+            g.fill((int) tabX, py + 62, (int) tabX + 56, py + 64, col(C_ACCENT, ee));
+            if (tab == Tab.MODS) modsFills(g, ee); else if (tab == Tab.CONFIG) configFills(g, mouseX, mouseY, ee); else skyFills(g, mouseX, mouseY, ee);
+
+            // ---- pass 2: all text ----
+            g.drawString(font, TITLE_BOLD, px + 18, py + 14, col(C_ACCENT, ee), false);
+            g.drawString(font, "Installed mods and settings", px + 18, py + 28, col(C_SUB, ee), false);
+            g.drawString(font, countStr, px + pw - 18 - font.width(countStr), py + 20, col(C_SUB, ee), false);
+            tabLabel(g, "Mods", px + 18, Tab.MODS, mouseX, mouseY, ee);
+            tabLabel(g, "Config", px + 18 + 74, Tab.CONFIG, mouseX, mouseY, ee);
+            tabLabel(g, "JayRSky", px + 18 + 148, Tab.SKY, mouseX, mouseY, ee);
+            if (tab == Tab.MODS) modsText(g, ee); else if (tab == Tab.CONFIG) configText(g, ee); else skyText(g, ee);
+            String hint = "Alt or Esc to close";
+            g.drawString(font, hint, px + pw - 18 - font.width(hint), py + ph - 12, col(C_SUB, 0.6f * ee), false);
+
+            search.visible = tab == Tab.MODS;
+            search.active = tab == Tab.MODS;
+            super.render(g, mouseX, mouseY, partialTick);
+            g.pose().popPose();
+        });
+    }
+
+    /** One-pixel outline just outside the given rectangle (four fills, no overlap). */
+    private static void frame(GuiGraphics g, int x, int y, int w, int h, int c) {
+        g.fill(x + 1, y, x + w - 1, y + 1, c);
+        g.fill(x + 1, y + h - 1, x + w - 1, y + h, c);
+        g.fill(x, y + 1, x + 1, y + h - 1, c);
+        g.fill(x + w - 1, y + 1, x + w, y + h - 1, c);
+    }
+
+    private void tabLabel(GuiGraphics g, String label, int x, Tab t, int mx, int my, float e) {
+        boolean hov = mx >= x && mx < x + 56 && my >= py + 42 && my < py + 66;
+        int c = tab == t ? C_TEXT : (hov ? 0xE6EEFF : C_SUB);
+        g.drawString(font, label, x + (56 - font.width(label)) / 2, py + 48, col(c, e), false);
+    }
+
+    // ---- mods tab
+
+    private void modsFills(GuiGraphics g, float e) {
+        rr(g, listX, py + 74, listW, 22, col(0xFFFFFF, 0.10f * e));
+
+        int y0 = listY, y1 = listY + listH, off = Math.round(scroll);
+        g.enableScissor(listX, y0, listX + listW, y1);
+        int first = Math.max(0, off / ROW_H), last = Math.min(shown.size() - 1, (off + listH) / ROW_H);
+        for (int i = first; i <= last; i++) {
+            Row r = shown.get(i);
+            int ry = listY + i * ROW_H - off;
+            boolean sel = i == selected;
+            rr(g, listX, ry + 1, listW - 8, ROW_H - 3,
+                    sel ? col(C_ACCENT, 0.24f * e) : col(0xFFFFFF, (0.05f + 0.11f * r.hover) * e));
+            if (sel) g.fill(listX, ry + 7, listX + 2, ry + ROW_H - 9, col(C_ACCENT, e));
+        }
+        g.disableScissor();
+
+        if (maxScroll() > 0f) {
+            int trackX = listX + listW - 5;
+            int barH = Math.max(24, (int) (listH * (listH / contentHeight())));
+            int barY = listY + (int) ((listH - barH) * (scroll / maxScroll()));
+            g.fill(trackX, listY, trackX + 3, listY + listH, col(0xFFFFFF, 0.05f * e));
+            g.fill(trackX, barY, trackX + 3, barY + barH, col(draggingScrollbar ? C_ACCENT : 0xB9C6E0, 0.7f * e));
+        }
+        rr(g, detX, py + 74, detW, ph - 74 - 14, col(0xFFFFFF, 0.07f * e));
+        if (detail != null) {
+            int ly = py + 88 + 14 + 14 + (detail.fileLine.isEmpty() ? 0 : 14) + 2;
+            g.fill(detX + 14, ly, detX + detW - 14, ly + 1, col(0xFFFFFF, 0.14f * e));
+        }
+    }
+
+    private void modsText(GuiGraphics g, float e) {
+        int y0 = listY, y1 = listY + listH, off = Math.round(scroll);
+        g.enableScissor(listX, y0, listX + listW, y1);
+        int first = Math.max(0, off / ROW_H), last = Math.min(shown.size() - 1, (off + listH) / ROW_H);
+        for (int i = first; i <= last; i++) {
+            Row r = shown.get(i);
+            int ry = listY + i * ROW_H - off;
+            int tx = listX + 11 + Math.round(r.hover * 2f);
+            if (r.cname == null) {
+                r.cname = font.plainSubstrByWidth(r.name, listW - 40);
+                r.csub = font.plainSubstrByWidth(r.sub, listW - 40);
+            }
+            g.drawString(font, r.cname, tx, ry + 5, col(C_TEXT, e), false);
+            g.drawString(font, r.csub, tx, ry + 16, col(C_SUB, e), false);
+        }
+        g.disableScissor();
+        if (shown.isEmpty()) g.drawString(font, "No mods match.", listX + 12, listY + 10, col(C_SUB, e), false);
+
+        if (detail == null) {
+            g.drawString(font, "Select a mod to see details.", detX + 14, py + 90, col(C_SUB, e), false);
+            return;
+        }
+        int x = detX + 14, y = py + 88;
+        g.drawString(font, detail.title, x, y, col(C_TEXT, e), false);
+        y += 14;
+        g.drawString(font, detail.idLine, x, y, col(C_ACCENT, e), false);
+        y += 14;
+        if (!detail.fileLine.isEmpty()) {
+            g.drawString(font, detail.fileLine, x, y, col(C_SUB, e), false);
+            y += 14;
+        }
+        y += 8;
+        int maxY = py + ph - 24;
+        for (FormattedCharSequence line : detail.lines) {
+            if (y + 9 > maxY) break;
+            g.drawString(font, line, x, y, col(0xDCE4F5, e), false);
+            y += 11;
+        }
+    }
+
+    // ---- JayRSky tab
+
+    private int skyHeroY() { return py + 74; }
+    private int skyToggleY() { return py + 74 + 58; }
+    private int skyItemsY() { return skyToggleY() + CFG_H + 4; }
+
+    private void sendDestination() {
+        if (TrueOneAboveMod.isChosen(Minecraft.getInstance().player)) {
+            TrueOneAboveMod.PACKET_HANDLER.sendToServer(new Packets.SetDestination(ClientHooks.effectiveDestination()));
+        }
+    }
+
+    private void skyFills(GuiGraphics g, int mx, int my, float e) {
+        int x = cfgX(), w = cfgW(), y = skyHeroY(), hh = 52;
+        // hero: the JayRSky horizon, deep violet fading into sunset
+        g.fillGradient(x, y, x + w, y + hh, col(0x170B2E, 0.8f * e), col(0x2E7BA8, 0.8f * e));
+        g.fill(x, y, x + w, y + 1, col(0xFFFFFF, 0.35f * e));
+        g.fill(x, y + hh - 10, x + w, y + hh - 9, col(0xFFFFFF, 0.25f * e));
+        // a little keystrokes cluster, Atlas style
+        int k = 10, gx = x + w - 52, gy = y + 9;
+        long ms = System.currentTimeMillis() / 180L;
+        int[][] keys = {{1, 0}, {0, 1}, {1, 1}, {2, 1}};
+        for (int i = 0; i < 4; i++) {
+            boolean down = ((ms * 31 + i * 17) % 5) == 0;
+            int kx = gx + keys[i][0] * (k + 2), ky = gy + keys[i][1] * (k + 2);
+            g.fill(kx, ky, kx + k, ky + k, down ? col(C_ACCENT, 0.9f * e) : col(0x000000, 0.45f * e));
+            g.fill(kx, ky, kx + k, ky + 1, col(0xFFFFFF, 0.6f * e));
+        }
+
+        int ty = skyToggleY();
+        boolean hov = mx >= x && mx < x + w && my >= ty && my < ty + CFG_H;
+        rr(g, x, ty, w, CFG_H, col(0xFFFFFF, (hov ? 0.14f : 0.075f) * e));
+        int tx = x + w - 14 - 34, tyy = ty + (CFG_H - 16) / 2;
+        rr(g, tx, tyy, 34, 16, col(lerpColor(0x6B7A99, C_ACCENT, skyAnim), e));
+        rr(g, tx + 2 + Math.round(skyAnim * 18f), tyy + 2, 12, 12, col(0xFFFFFF, e));
+
+        int iy = skyItemsY();
+        if (iy + CFG_H <= py + ph - 6) {
+            rr(g, x, iy, w, CFG_H, col(0xFFFFFF, 0.075f * e));
+            g.fill(x + w - 40, iy + 13, x + w - 28, iy + 25, col(0xFF4545, e));
+            g.fill(x + w - 24, iy + 13, x + w - 12, iy + 25, col(0x7480FF, e));
+        }
+    }
+
+    private void skyText(GuiGraphics g, float e) {
+        int x = cfgX(), y = skyHeroY();
+        g.pose().pushPose();
+        g.pose().translate(x + 12, y + 8, 0f);
+        g.pose().scale(2f, 2f, 1f);
+        g.drawString(font, "JayRSky", 0, 0, col(0xFFFFFF, e), true);
+        g.pose().popPose();
+        g.drawString(font, "A sky realm built around Atlas Client.", x + 12, y + 29, col(0xF2E8FF, e), false);
+        String dest = ClientHooks.effectiveDestination();
+        String now = dest.isEmpty() ? "Auto" : dest.substring(dest.indexOf(':') + 1);
+        g.drawString(font, font.plainSubstrByWidth("Rifts lead to: " + now, cfgW() - 24), x + 12, y + 43, col(0xFFFFFF, 0.85f * e), false);
+
+        int ty = skyToggleY();
+        g.drawString(font, "Rift leads to JayRSky", x + 14, ty + 8, col(C_TEXT, e), false);
+        g.drawString(font, font.plainSubstrByWidth("Your reality break opens straight into JayRSky.", cfgW() - 80),
+                x + 14, ty + 21, col(C_SUB, e), false);
+
+        int iy = skyItemsY();
+        if (iy + CFG_H <= py + ph - 6) {
+            g.drawString(font, "Flarial & Atlas", x + 14, iy + 8, col(C_TEXT, e), false);
+            g.drawString(font, font.plainSubstrByWidth("Use one for the Power of JayRSky: a lesser TheTrueOneAbove, 1 minute.", cfgW() - 70),
+                    x + 14, iy + 21, col(C_SUB, e), false);
+        }
+    }
+
+    // ---- config tab
+
+    private static final String[] NAMES = {"Cinematic camera", "Golden halo", "Flashing effects"};
+    private static final String[] DESCS = {"Front-facing camera during Let there be light.",
+            "Show the halo while ascending.",
+            "Impact frames and screen flashes. Turn off if flashing bothers you."};
+
+    private int cfgX() { return px + 18; }
+    private int cfgW() { return pw - 36; }
+    /** Config rows: 0-7 as before, 8 = the Alt ability (shown first). */
+    private static final int CFG_ROWS = 9;
+    private int cfgY(int i) { return py + 78 + (i == 8 ? 0 : i + 1) * (CFG_H + 4) - Math.round(cfgScroll); }
+    private int cfgTop() { return py + 72; }
+    private int cfgBottom() { return py + ph - 8; }
+    private float maxCfgScroll() { return Math.max(0f, CFG_ROWS * (CFG_H + 4) - (cfgBottom() - (py + 78))); }
+    private int sliderX() { return cfgX() + cfgW() - 14 - 150; }
+
+    private static int lerpColor(int a, int b, float t) {
+        int r = (int) Mth.lerp(t, (a >> 16) & 255, (b >> 16) & 255);
+        int gg = (int) Mth.lerp(t, (a >> 8) & 255, (b >> 8) & 255);
+        int bl = (int) Mth.lerp(t, a & 255, b & 255);
+        return (r << 16) | (gg << 8) | bl;
+    }
+
+    private void configFills(GuiGraphics g, int mx, int my, float e) {
+        g.enableScissor(px, cfgTop(), px + pw, cfgBottom());
+        for (int i = 0; i < CFG_ROWS; i++) {
+            int y = cfgY(i);
+            if (y + CFG_H < cfgTop() || y > cfgBottom()) continue;
+            boolean hov = my >= cfgTop() && my < cfgBottom() && mx >= cfgX() && mx < cfgX() + cfgW() && my >= y && my < y + CFG_H;
+            rr(g, cfgX(), y, cfgW(), CFG_H, col(0xFFFFFF, ((hov || draggingSlider == i) ? 0.14f : 0.075f) * e));
+            if (i < 3) {
+                int tx = cfgX() + cfgW() - 14 - 34, ty = y + (CFG_H - 16) / 2;
+                float t = toggleAnim[i];
+                rr(g, tx, ty, 34, 16, col(lerpColor(0x6B7A99, C_ACCENT, t), e));
+                rr(g, tx + 2 + Math.round(t * 18f), ty + 2, 12, 12, col(0xFFFFFF, e));
+            } else if (i >= 5) {
+                int bw = i == 6 || i == 8 ? 150 : 84;
+                int bx = cfgX() + cfgW() - 14 - bw, by = y + (CFG_H - 18) / 2;
+                rr(g, bx, by, bw, 18, col(C_ACCENT, (i == 7 && !cBlur ? 0.12f : 0.34f) * e));
+            } else {
+                float v = i == 3 ? cShake : cPart;
+                int sx = sliderX(), sy = y + CFG_H / 2 - 2;
+                g.fill(sx, sy, sx + 150, sy + 4, col(0xFFFFFF, 0.22f * e));
+                g.fill(sx, sy, sx + Math.max(4, (int) (150 * v)), sy + 4, col(C_ACCENT, e));
+                rr(g, sx + (int) (150 * v) - 5, sy - 4, 10, 12, col(0xFFFFFF, e));
+            }
+        }
+        float ms = maxCfgScroll();
+        if (ms > 0f) {
+            int th = cfgBottom() - (py + 78);
+            int barH = Math.max(24, (int) (th * (th / (th + ms))));
+            int barY = py + 78 + (int) ((th - barH) * (cfgScroll / ms));
+            g.fill(px + pw - 12, barY, px + pw - 9, barY + barH, col(C_ACCENT, 0.8f * e));
+        }
+        g.disableScissor();
+    }
+
+    private void configText(GuiGraphics g, float e) {
+        g.enableScissor(px, cfgTop(), px + pw, cfgBottom());
+        for (int i = 0; i < CFG_ROWS; i++) {
+            int y = cfgY(i);
+            if (y + CFG_H < cfgTop() || y > cfgBottom()) continue;
+            if (i == 8) {
+                g.drawString(font, "Alt ability", cfgX() + 14, y + 8, col(C_TEXT, e), false);
+                String hd = font.plainSubstrByWidth(cAbility.help, Math.max(40, cfgW() - 14 - 150 - 28));
+                g.drawString(font, hd, cfgX() + 14, y + 21, col(C_SUB, e), false);
+                String an = font.plainSubstrByWidth(cAbility.title, 140);
+                int bx = cfgX() + cfgW() - 14 - 150, by = y + (CFG_H - 18) / 2;
+                g.drawString(font, an, bx + (150 - font.width(an)) / 2, by + 5, col(0xFFFFFF, e), false);
+                continue;
+            }
+            if (i == 7) {
+                g.drawString(font, "Frosted glass blur", cfgX() + 14, y + 8, col(C_TEXT, e), false);
+                g.drawString(font, "Blurs the game behind this menu. Costs a little GPU time.", cfgX() + 14, y + 21, col(C_SUB, e), false);
+                String bn = cBlur ? "On" : "Off";
+                int bx = cfgX() + cfgW() - 14 - 84, by = y + (CFG_H - 18) / 2;
+                g.drawString(font, bn, bx + (84 - font.width(bn)) / 2, by + 5, col(0xFFFFFF, e), false);
+                continue;
+            }
+            if (i == 6) {
+                g.drawString(font, "Rift destination", cfgX() + 14, y + 8, col(C_TEXT, e), false);
+                g.drawString(font, dims.size() > 1 ? "Click to cycle the Wonderland dimension." : "No Wonderland dimensions found.",
+                        cfgX() + 14, y + 21, col(C_SUB, e), false);
+                String dn = cDest == 0 ? "Auto (random)" : dims.get(cDest);
+                if (cDest != 0) dn = dn.substring(dn.indexOf(':') + 1);
+                if (cSky) dn = "JayRSky (tab)";
+                dn = font.plainSubstrByWidth(dn, 140);
+                int bx = cfgX() + cfgW() - 14 - 150, by = y + (CFG_H - 18) / 2;
+                g.drawString(font, dn, bx + (150 - font.width(dn)) / 2, by + 5, col(0xFFFFFF, e), false);
+                continue;
+            }
+            if (i == 5) {
+                g.drawString(font, "Graphics quality", cfgX() + 14, y + 8, col(C_TEXT, e), false);
+                g.drawString(font, "Tuned for phones (Low/Medium) and desktop GPUs (High).", cfgX() + 14, y + 21, col(C_SUB, e), false);
+                String qn = QUAL[cQual];
+                int bx = cfgX() + cfgW() - 14 - 84, by = y + (CFG_H - 18) / 2;
+                g.drawString(font, qn, bx + (84 - font.width(qn)) / 2, by + 5, col(0xFFFFFF, e), false);
+                continue;
+            }
+            if (i < 3) {
+                g.drawString(font, NAMES[i], cfgX() + 14, y + 8, col(C_TEXT, e), false);
+                g.drawString(font, DESCS[i], cfgX() + 14, y + 21, col(C_SUB, e), false);
+            } else {
+                float v = i == 3 ? cShake : cPart;
+                g.drawString(font, i == 3 ? "Screen shake" : "Particle density", cfgX() + 14, y + 8, col(C_TEXT, e), false);
+                g.drawString(font, Math.round(v * 100f) + "%", cfgX() + 14, y + 21, col(C_SUB, e), false);
+            }
+        }
+        g.disableScissor();
+    }
+
+    private void setSlider(int idx, double mx) {
+        double v = Mth.clamp((mx - sliderX()) / 150.0, 0.0, 1.0);
+        v = Math.round(v * 100.0) / 100.0;
+        if (idx == 3) { cShake = (float) v; save(TOAConfig.SHAKE, v); }
+        else { cPart = (float) v; save(TOAConfig.PARTICLES, v); }
+    }
+
+    /** Updates the in-memory value only; the file is written once by flush(). */
+    private <T> void save(ForgeConfigSpec.ConfigValue<T> cv, T value) {
+        try {
+            cv.set(value);
+            dirty = true;
+        } catch (RuntimeException ignored) { }
+    }
+
+    private void flush() {
+        if (!dirty) return;
+        dirty = false;
+        try {
+            TOAConfig.QUALITY.save();
+        } catch (RuntimeException ignored) { }
+    }
+
+    @Override
+    public void removed() {
+        closeBlur();
+        flush();
+        super.removed();
+    }
+
+    // ------------------------------------------------------------------ input
+
+    @Override
+    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        if (keyCode == GLFW.GLFW_KEY_LEFT_ALT || keyCode == GLFW.GLFW_KEY_RIGHT_ALT) {
+            onClose();
+            return true;
+        }
+        return super.keyPressed(keyCode, scanCode, modifiers);
+    }
+
+    @Override
+    public boolean mouseClicked(double mx, double my, int button) {
+        if (button == 0) {
+            if (my >= py + 42 && my < py + 66) {
+                if (mx >= px + 18 && mx < px + 74) { tab = Tab.MODS; return true; }
+                if (mx >= px + 18 + 74 && mx < px + 18 + 74 + 56) { tab = Tab.CONFIG; cfgScroll = 0f; return true; }
+                if (mx >= px + 18 + 148 && mx < px + 18 + 148 + 56) { tab = Tab.SKY; return true; }
+            }
+            if (tab == Tab.SKY) {
+                int y = skyToggleY();
+                if (mx >= cfgX() && mx < cfgX() + cfgW() && my >= y && my < y + CFG_H) {
+                    cSky = !cSky;
+                    save(TOAConfig.RIFT_TO_JAYRSKY, cSky);
+                    flush();
+                    sendDestination();
+                    return true;
+                }
+                return super.mouseClicked(mx, my, button);
+            }
+            if (tab == Tab.MODS) {
+                if (maxScroll() > 0f && mx >= listX + listW - 9 && mx < listX + listW && my >= listY && my < listY + listH) {
+                    draggingScrollbar = true;
+                    dragScrollbarTo(my);
+                    return true;
+                }
+                if (mx >= listX && mx < listX + listW - 8 && my >= listY && my < listY + listH) {
+                    int idx = (int) ((my - listY + scroll) / ROW_H);
+                    if (idx >= 0 && idx < shown.size()) select(idx);
+                    return true;
+                }
+            } else {
+                for (int i = 0; i < CFG_ROWS; i++) {
+                    int y = cfgY(i);
+                    if (my < cfgTop() || my >= cfgBottom()) break;
+                    if (mx >= cfgX() && mx < cfgX() + cfgW() && my >= y && my < y + CFG_H) {
+                        if (i == 0) { cCam = !cCam; save(TOAConfig.CINEMATIC_CAMERA, cCam); flush(); }
+                        else if (i == 1) { cHalo = !cHalo; save(TOAConfig.SHOW_HALO, cHalo); flush(); }
+                        else if (i == 2) { cFlash = !cFlash; save(TOAConfig.FLASH_EFFECTS, cFlash); flush(); }
+                        else if (i == 7) {
+                            cBlur = !cBlur;
+                            save(TOAConfig.MENU_BLUR, cBlur);
+                            flush();
+                            makeBlur();
+                        }
+                        else if (i == 6) {
+                            if (dims.size() > 1) {
+                                cDest = (cDest + 1) % dims.size();
+                                String v = dims.get(cDest);
+                                save(TOAConfig.DESTINATION, v);
+                                flush();
+                                sendDestination();
+                            }
+                        }
+                        else if (i == 5) { cQual = (cQual + 1) % 3; save(TOAConfig.QUALITY, cQual); flush(); }
+                        else if (i == 8) {
+                            // click: the next ability; Shift-click: the one before
+                            cAbility = cAbility.cycle(hasShiftDown() ? -1 : 1);
+                            save(TOAConfig.ALT_ABILITY, cAbility);
+                            flush();
+                        }
+                        else if (mx >= sliderX() - 8) { draggingSlider = i; setSlider(i, mx); }
+                        return true;
+                    }
+                }
+            }
+        }
+        return super.mouseClicked(mx, my, button);
+    }
+
+    private void dragScrollbarTo(double my) {
+        int barH = Math.max(24, (int) (listH * (listH / contentHeight())));
+        float t = (float) ((my - listY - barH / 2.0) / (listH - barH));
+        scrollTarget = Mth.clamp(t, 0f, 1f) * maxScroll();
+        scroll = scrollTarget;
+    }
+
+    @Override
+    public boolean mouseDragged(double mx, double my, int button, double dx, double dy) {
+        if (draggingScrollbar) { dragScrollbarTo(my); return true; }
+        if (draggingSlider >= 0) { setSlider(draggingSlider, mx); return true; }
+        return super.mouseDragged(mx, my, button, dx, dy);
+    }
+
+    @Override
+    public boolean mouseReleased(double mx, double my, int button) {
+        draggingScrollbar = false;
+        draggingSlider = -1;
+        flush();
+        return super.mouseReleased(mx, my, button);
+    }
+
+    @Override
+    public boolean mouseScrolled(double mx, double my, double delta) {
+        if (tab == Tab.SKY) return true;
+        if (tab == Tab.MODS) {
+            scrollTarget = Mth.clamp(scrollTarget - (float) delta * ROW_H * 1.6f, 0f, maxScroll());
+            return true;
+        }
+        cfgScroll = Mth.clamp(cfgScroll - (float) delta * 24f, 0f, maxCfgScroll());
+        return true;
+    }
+}
