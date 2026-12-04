@@ -193,8 +193,9 @@ The sky wall is now the hex lattice from God Wand's Sword Rain (760 / 460 / 220 
   ripple with a spark, white-hot at first; the rings of swords glow white-hot while they form.
 - **A bigger halo.** The giant ring of swords around you has nearly twice as many: about 3900 swords (2300 on
   Medium, 1300 on Low), with two more rows in the crown, a third wide ring and a new far ring outside it.
-- **New swords.** Every sword is now a light-gold pixel-art sword in Minecraft's item style (our own art). The ones
-  near the camera are real 3D models one pixel thick. Every sword, including the ones in the rings and the wall, slants at the target.
+- **Swords.** Every sword is drawn with God Wand's Sword Rain art (used with the owners' permission): its large golden
+  swords up close, slim ones far off, and its light-swords as the glow; flat sprites turned to face you, so a wall of
+  thousands costs very little. Every sword, including the ones in the rings and the wall, slants at the target.
   The giant sword is the same sword made enormous: each pixel a block of gold, forming pixel by pixel from the tip up.
 - **Terrain** (gateCrater=true): a huge crater where the last sword lands (radius 38, or 24 on phones), a deep
   rift torn across the strike (160 blocks long, about 40 deep, glowing at the bottom; gateRift=false turns it
