@@ -104,6 +104,7 @@ public final class Singularity extends Power {
         ServerLevel lvl = p.serverLevel();
         lvl.playSound(null, p.getX(), p.getY(), p.getZ(), Sfx.PULSE.get(), SoundSource.PLAYERS, 0.6F, Sfx.p(1.6F));
         lvl.playSound(null, p.getX(), p.getY(), p.getZ(), Sfx.WHOOSH.get(), SoundSource.PLAYERS, 0.25F, Sfx.p(1.8F));
+        lvl.playSound(null, p.getX(), p.getY(), p.getZ(), Sfx.GW_BLUE_APPEAR.get(), SoundSource.PLAYERS, 0.8F, 1.0F);
         Abilities.fx(lvl, p.position(), 96.0D, new Packets.AbilityFx(Ability.SINGULARITY, FX_CHARGE, p.getId(), holdPoint(p)));
     }
 
@@ -153,6 +154,7 @@ public final class Singularity extends Power {
         lvl.playSound(null, p.getX(), p.getY(), p.getZ(), Sfx.SURGE.get(), SoundSource.PLAYERS, 0.75F, Sfx.p(1.3F));
         lvl.playSound(null, p.getX(), p.getY(), p.getZ(), Sfx.CRACK.get(), SoundSource.PLAYERS, 0.7F, Sfx.p(1.8F));
         lvl.playSound(null, p.getX(), p.getY(), p.getZ(), Sfx.BOOM.get(), SoundSource.PLAYERS, 0.5F, Sfx.p(1.6F));
+        lvl.playSound(null, p.getX(), p.getY(), p.getZ(), Sfx.GW_RED_FIRE.get(), SoundSource.PLAYERS, 0.9F, 1.0F);
         Abilities.fx(lvl, from, 256.0D, new Packets.AbilityFx(Ability.SINGULARITY.ordinal(), FX_FIRE, p.getId(), from.x, from.y, from.z,
                 new float[]{(float) vel.x, (float) vel.y, (float) vel.z, stage}, new int[]{o.id}, null));
     }
@@ -263,6 +265,7 @@ public final class Singularity extends Power {
         lvl.playSound(null, c.x, c.y, c.z, Sfx.BOOM.get(), SoundSource.PLAYERS, 3.5F, Sfx.p(0.6F));
         lvl.playSound(null, c.x, c.y, c.z, Sfx.CRACK.get(), SoundSource.PLAYERS, 3.0F, Sfx.p(0.8F));
         lvl.playSound(null, c.x, c.y, c.z, Sfx.ZAP.get(), SoundSource.PLAYERS, 2.8F, Sfx.p(0.7F));
+        lvl.playSound(null, c.x, c.y, c.z, Sfx.GW_DOMINION_IMPACT.get(), SoundSource.PLAYERS, 3.0F, 1.0F);
         double reach = r * 1.25D;
         for (LivingEntity e : Spell.around(owner, c, reach)) {
             Vec3 d = e.position().subtract(c);

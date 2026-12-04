@@ -251,6 +251,7 @@ final class SingularityClient extends Part {
                 float gx = (float) (k.cx - c.x), gy = (float) (k.cy - c.y), gz = (float) (k.cz - c.z);
                 Draw.ring(add, m, gx, gy + 0.6f, gz, 0f, 1f, 0f, k.r * 1.6f * Fx.easeOutCubic(burst), burst, 0.9f, 0.45f, 1f, 0.9f * (1f - burst));
                 Draw.flare(add, m, x, y, z, 6f * (1f - burst), 1f, 0.7f, 1f, 1f - burst);
+                Draw.gwBurst(Draw.gw(), m, gx, gy + 0.6f, gz, k.r * 1.4f, burst, 6203L, 0.75f, 0.45f, 1f, 0.9f);
             }
             if (k.done >= 0) {
                 float u = Fx.clamp01((t - k.done) / 20f);
@@ -258,6 +259,7 @@ final class SingularityClient extends Part {
                 Draw.ring(add, m, gx, gy + 0.6f, gz, 0f, 1f, 0f, k.r * 2.2f * Fx.easeOutCubic(u), -u, 1f, 0.6f, 1f, 0.8f * (1f - u));
                 Draw.flare(add, m, x, y, z, 8f * (1f - u), 1f, 0.8f, 1f, (1f - u) * (1f - u));
                 Draw.glow(add, m, gx, gy + 1f, gz, k.r * 1.5f, 0.8f, 0.4f, 1f, 0.4f * (1f - u));
+                Draw.gwBurst(Draw.gw(), m, gx, gy + 1f, gz, k.r * 2f, u, 6207L, 0.8f, 0.5f, 1f, 1f);
             }
         }
     }

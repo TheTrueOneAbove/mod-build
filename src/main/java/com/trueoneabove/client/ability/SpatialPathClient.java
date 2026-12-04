@@ -187,6 +187,7 @@ final class SpatialPathClient extends Part {
             Draw.ring(add, m, x, y, z, h.nx, h.ny, h.nz, 0.3f + 2.2f * Fx.easeOutCubic(u), u * 2f, 0.75f, 0.9f, 1f, 0.9f * f);
             Draw.ring(add, m, x, y, z, h.nx, h.ny, h.nz, 0.2f + 1.2f * Fx.easeOutCubic(u), -u * 3f, 1f, 1f, 1f, 0.6f * f * f);
             Draw.flare(add, m, x, y, z, 0.4f + 0.9f * f, 0.85f, 0.95f, 1f, f * f);
+            Draw.gwBurst(Draw.gw(), m, x, y, z, 3.2f, u, 6301L + (long) (h.x * 5f), 0.7f, 0.9f, 1f, 0.8f);
         }
     }
 

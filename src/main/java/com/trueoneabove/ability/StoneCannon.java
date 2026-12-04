@@ -147,6 +147,7 @@ public final class StoneCannon extends Power {
         lvl.playSound(null, p.getX(), p.getY(), p.getZ(), Sfx.CRACK.get(), SoundSource.PLAYERS, 1.15F, Sfx.p(1.4F));
         lvl.playSound(null, p.getX(), p.getY(), p.getZ(), Sfx.SLAM.get(), SoundSource.PLAYERS, 0.85F, Sfx.p(0.5F));
         lvl.playSound(null, p.getX(), p.getY(), p.getZ(), Sfx.BOOM.get(), SoundSource.PLAYERS, 0.65F, Sfx.p(1.4F));
+        lvl.playSound(null, p.getX(), p.getY(), p.getZ(), Sfx.GW_DOMINION_FIRE.get(), SoundSource.PLAYERS, 0.9F, 1.0F);
         Abilities.fx(lvl, from, 256.0D, new Packets.AbilityFx(Ability.STONE_CANNON.ordinal(), FX_FIRE, p.getId(), from.x, from.y, from.z,
                 new float[]{(float) vel.x, (float) vel.y, (float) vel.z, stage}, new int[]{s.id}, null));
     }
@@ -247,6 +248,7 @@ public final class StoneCannon extends Power {
         lvl.playSound(null, at.x, at.y, at.z, Sfx.BOOM.get(), SoundSource.PLAYERS, 1.4F, Sfx.p(0.6F));
         lvl.playSound(null, at.x, at.y, at.z, Sfx.CRACK.get(), SoundSource.PLAYERS, 0.7F, Sfx.p(1.2F));
         lvl.playSound(null, at.x, at.y, at.z, Sfx.SLAM.get(), SoundSource.PLAYERS, 0.85F, Sfx.p(0.5F));
+        lvl.playSound(null, at.x, at.y, at.z, Sfx.GW_DOMINION_IMPACT.get(), SoundSource.PLAYERS, 1.4F, 1.0F);
         long[] l = new long[sample.size()];
         int[] n = new int[sample.size() + 1];
         n[0] = s.id;

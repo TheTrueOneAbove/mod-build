@@ -102,6 +102,7 @@ public final class SpatialPath extends Power {
         lvl.playSound(null, p.getX(), p.getY(), p.getZ(), Sfx.POWER_UP.get(), SoundSource.PLAYERS, 0.75F, Sfx.p(1.25F));
         lvl.playSound(null, p.getX(), p.getY(), p.getZ(), Sfx.SURGE.get(), SoundSource.PLAYERS, 0.55F, Sfx.p(1.4F));
         lvl.playSound(null, p.getX(), p.getY(), p.getZ(), Sfx.CHIME.get(), SoundSource.PLAYERS, 0.65F, Sfx.p(1.15F));
+        lvl.playSound(null, p.getX(), p.getY(), p.getZ(), Sfx.GW_GATE_COMMAND.get(), SoundSource.PLAYERS, 0.8F, 1.0F);
         lvl.sendParticles(ParticleTypes.END_ROD, p.getX(), p.getY() + 1.0D, p.getZ(), 24, 0.5D, 0.7D, 0.5D, 0.15D);
         lvl.sendParticles(ParticleTypes.ENCHANTED_HIT, p.getX(), p.getY() + 1.0D, p.getZ(), 36, 0.6D, 0.8D, 0.6D, 0.22D);
         Abilities.fx(lvl, p.position(), 128.0D, new Packets.AbilityFx(Ability.SPATIAL_PATH, FX_ON, p.getId(), p.position()));
@@ -323,6 +324,7 @@ public final class SpatialPath extends Power {
         if (last != null && p.tickCount - last < 4 && p.tickCount >= last) return;
         lastChime.put(p.getUUID(), p.tickCount);
         lvl.playSound(null, at.x, at.y, at.z, Sfx.CHIME.get(), SoundSource.PLAYERS, 0.35F, Sfx.p(1.6F));
+        lvl.playSound(null, at.x, at.y, at.z, Sfx.GW_BLUE_VANISH.get(), SoundSource.PLAYERS, 0.6F, 1.0F);
     }
 
     private void hit(ServerPlayer p, ServerLevel lvl, Vec3 at) {
