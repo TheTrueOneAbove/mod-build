@@ -1,0 +1,10 @@
+{
+  "type": "minecraft:smelting",
+  "category": "misc",
+  "ingredient": "trueoneabove:teto_ore",
+  "result": {
+    "id": "trueoneabove:teto_ingot"
+  },
+  "experience": 1.0,
+  "cookingtime": 200
+}

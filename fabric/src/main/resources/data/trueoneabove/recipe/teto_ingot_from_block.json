@@ -1,0 +1,11 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    "trueoneabove:teto_block"
+  ],
+  "result": {
+    "id": "trueoneabove:teto_ingot",
+    "count": 9
+  }
+}

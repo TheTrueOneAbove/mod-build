@@ -26,7 +26,7 @@ public final class Monolith {
     public static final int TOP = BASE_Y + HEIGHT + 4;
     private static final int MIN_Y = BASE_Y - 1, SPAN = PLATFORM_R * 2 + 1;
     private static final long VOLUME = (long) SPAN * SPAN * (TOP - MIN_Y + 1);
-    private static final TicketType TICKET = Compat.ticket("monolith", 400);
+    private static final TicketType TICKET = Tickets.MONOLITH;
 
     public static final class Data extends SavedData {
         boolean built;

@@ -45,7 +45,7 @@ import java.util.UUID;
 public final class Will {
     private Will() {}
 
-    private static final TicketType TICKET = Compat.ticket("will", 400);
+    private static final TicketType TICKET = Tickets.WILL;
     /** Send to clients, keep exact shapes (no neighbour reshaping), no item drops. */
     private static final int FLAGS = 2 | 16 | 32;
     private static final long BUDGET_NANOS = 5_000_000L;

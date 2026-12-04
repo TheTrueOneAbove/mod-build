@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "LEL",
+    "EDE",
+    "LEL"
+  ],
+  "key": {
+    "L": "minecraft:lapis_lazuli",
+    "E": "minecraft:ender_pearl",
+    "D": "minecraft:diamond"
+  },
+  "result": {
+    "id": "trueoneabove:atlas"
+  }
+}

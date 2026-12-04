@@ -1,0 +1,14 @@
+{
+  "layers": {
+    "humanoid": [
+      {
+        "texture": "trueoneabove:teto"
+      }
+    ],
+    "humanoid_leggings": [
+      {
+        "texture": "trueoneabove:teto"
+      }
+    ]
+  }
+}

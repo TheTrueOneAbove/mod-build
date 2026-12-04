@@ -35,7 +35,7 @@ public final class Events {
 
     public static void register() {
         ServerLifecycleEvents.SERVER_STARTING.register(s -> { TrueOneAboveMod.setServer(s); SERVER.onServerStarting(new ServerStartingEvent(s)); });
-        ServerLifecycleEvents.SERVER_STARTED.register(s -> SERVER.onServerStarted(new ServerStartedEvent(s)));
+        ServerLifecycleEvents.SERVER_STARTED.register(s -> { FixedClocks.apply(s); SERVER.onServerStarted(new ServerStartedEvent(s)); });
         ServerLifecycleEvents.SERVER_STOPPING.register(s -> SERVER.onServerStopping(new ServerStoppingEvent(s)));
         ServerLifecycleEvents.SERVER_STOPPED.register(s -> { SERVER.onServerStopped(new ServerStoppedEvent(s)); TrueOneAboveMod.setServer(null); });
 

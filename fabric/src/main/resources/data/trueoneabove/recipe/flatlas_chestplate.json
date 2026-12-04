@@ -1,0 +1,11 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "equipment",
+  "ingredients": [
+    "trueoneabove:atlas_chestplate",
+    "trueoneabove:flarial_chestplate"
+  ],
+  "result": {
+    "id": "trueoneabove:flatlas_chestplate"
+  }
+}

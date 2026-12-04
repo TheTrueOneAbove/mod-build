@@ -1,0 +1,14 @@
+{
+  "layers": {
+    "humanoid": [
+      {
+        "texture": "trueoneabove:flatlas"
+      }
+    ],
+    "humanoid_leggings": [
+      {
+        "texture": "trueoneabove:flatlas"
+      }
+    ]
+  }
+}

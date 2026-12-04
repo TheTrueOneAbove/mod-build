@@ -1,0 +1,11 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "equipment",
+  "ingredients": [
+    "trueoneabove:atlas_helmet",
+    "trueoneabove:flarial_helmet"
+  ],
+  "result": {
+    "id": "trueoneabove:flatlas_helmet"
+  }
+}

@@ -3,30 +3,9 @@
   "temperature": 0.8,
   "downfall": 0.4,
   "effects": {
-    "sky_color": 16740241,
-    "fog_color": 16757702,
-    "water_color": 14696542,
-    "water_fog_color": 10231372,
-    "grass_color": 15227514,
-    "foliage_color": 16744114,
-    "particle": {
-      "options": {
-        "type": "minecraft:cherry_leaves"
-      },
-      "probability": 0.002
-    },
-    "mood_sound": {
-      "sound": "minecraft:ambient.cave",
-      "tick_delay": 6000,
-      "block_search_extent": 8,
-      "offset": 2.0
-    },
-    "music": {
-      "sound": "minecraft:music.overworld.cherry_grove",
-      "min_delay": 6000,
-      "max_delay": 12000,
-      "replace_current_music": false
-    }
+    "water_color": "#e0405e",
+    "grass_color": "#e85a7a",
+    "foliage_color": "#ff7eb2"
   },
   "spawners": {
     "monster": [],
@@ -39,7 +18,7 @@
     "misc": []
   },
   "spawn_costs": {},
-  "carvers": {},
+  "carvers": [],
   "features": [
     [],
     [],
@@ -61,5 +40,33 @@
       "minecraft:patch_grass_plain"
     ],
     []
-  ]
+  ],
+  "attributes": {
+    "minecraft:visual/sky_color": "#ff6f91",
+    "minecraft:visual/fog_color": "#ffb3c6",
+    "minecraft:visual/water_fog_color": "#9c1e4c",
+    "minecraft:visual/ambient_particles": [
+      {
+        "particle": {
+          "type": "minecraft:cherry_leaves"
+        },
+        "probability": 0.002
+      }
+    ],
+    "minecraft:audio/ambient_sounds": {
+      "mood": {
+        "sound": "minecraft:ambient.cave",
+        "tick_delay": 6000,
+        "block_search_extent": 8,
+        "offset": 2.0
+      }
+    },
+    "minecraft:audio/background_music": {
+      "default": {
+        "sound": "minecraft:music.overworld.cherry_grove",
+        "min_delay": 6000,
+        "max_delay": 12000
+      }
+    }
+  }
 }
