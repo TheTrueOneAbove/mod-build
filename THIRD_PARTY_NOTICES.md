@@ -24,6 +24,10 @@ God Wand's art is used too: its effect atlas (`textures/vfx/blue_red.png`, here 
 smoke puffs and lightning columns drawn in the big blasts) and its four full-screen impact frames
 (`textures/vfx/impact_frame_*.png`, here downscaled to 1280x720 as `assets/trueoneabove/textures/gui/impact_*.png`).
 
+The Gate's swords are drawn with God Wand's Sword Rain sprites (`textures/misc/sword_rain.png`, here
+`assets/trueoneabove/textures/fx/gw_swords.png`): its three large swords up close, its six slim ones far off, and its
+light-sword sprites as their glow.
+
 The remaining effects use sounds this project synthesises itself (`tools/gen_sfx.py`).
 
 MIT License
