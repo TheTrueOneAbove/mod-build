@@ -43,8 +43,6 @@ jobs:
           path: build/libs/*.jar
   fabric:
     runs-on: ubuntu-latest
-    # the port is in progress: don't fail the whole run until it compiles
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -57,7 +55,23 @@ jobs:
       - name: Build Fabric 26.2 jar
         working-directory: fabric
         run: ./gradlew build --no-daemon
+      - name: Client test (real client, software GL; world, JayRSky sky, mod menu, Gate) with screenshots
+        working-directory: fabric
+        # software rendering on a CI machine is the least reliable part: it doesn't hold back the jar
+        continue-on-error: true
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq xvfb libgl1-mesa-dri > /dev/null
+          xvfb-run -a -s "-screen 0 1280x720x24" ./gradlew runClientGametest --no-daemon
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: fabric-client-test-screenshots
+          path: fabric/build/clientgametest/screenshots/
       - uses: actions/upload-artifact@v4
         with:
           name: thetrueoneabove-fabric-26.2-jar
           path: fabric/build/libs/*.jar
+      - name: Publish Fabric jar as a release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "fabric-26.2-${{ github.run_number }}" fabric/build/libs/*.jar --title "TheTrueOneAbove Fabric 26.2 jar ${{ github.run_number }}" --notes "Fabric 26.2 mod jar (needs Fabric API and Java 25)"
