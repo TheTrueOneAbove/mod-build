@@ -178,6 +178,7 @@ final class SilentGateClient extends Part {
                 Draw.line(add, m, sx, sy, sz, ex, ey, ez, w * 3f * f, BR, BG, BB, 0.35f * f);
                 if (reach >= 1f) {
                     Draw.flare(add, m, tx, ty, tz, (s.heavy ? 14f : 3f) * (0.4f + f), 1f, 1f, 1f, f);
+                    Draw.gwBurst(Draw.gw(), m, tx, ty, tz, s.heavy ? 30f : 5f, u, 6601L + (long) (tx * 3f), BR, BG, BB, 0.9f);
                     Draw.ring(add, m, tx, ty, tz, 0f, 1f, 0f, (s.heavy ? 6f : 1.5f) + (s.heavy ? 20f : 5f) * u, u, BR, BG, BB, 0.8f * f);
                 }
                 Draw.flare(add, m, sx, sy, sz, (s.heavy ? 18f : 5f) * f, 1f, 0.97f, 0.9f, 0.8f * f);
@@ -234,6 +235,7 @@ final class SilentGateClient extends Part {
         if (a >= SilentGate.DESCENT_END && a < SilentGate.SHOCK + 40) {
             float u = Fx.clamp01((a - SilentGate.DESCENT_END) / 40f);
             Draw.ring(add, m, gx, gy - hh, gz, 0f, 1f, 0f, 20f + 260f * Fx.easeOutCubic(u), 0f, CR, CG, CB, 0.7f * (1f - u));
+            Draw.gwBurst(Draw.gw(), m, gx, gy - hh + 1f, gz, 60f + 140f * u, u, 6609L, CR, CG, CB, 0.9f);
         }
         float bloom = Fx.smooth((a - SilentGate.BLOOM_START) / 20f) * (1f - Fx.smooth((a - SilentGate.BLOOM_START - 20f) / 30f));
         if (bloom > 0f && e < 0f) {

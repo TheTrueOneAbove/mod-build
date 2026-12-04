@@ -174,6 +174,7 @@ final class BlockDominionClient extends Part {
             Draw.streaks(add, m, x, y, z, 8, 3.5f, u, 0.2f, false, 131L + (long) (b.x * 3f + b.z), 1f, 0.8f, 0.5f, 0.9f);
             Draw.flare(add, m, x, y, z, 1.5f + 3f * u, 1f, 0.85f, 0.6f, 1f - u);
             Draw.glow(add, m, x, y, z, 3f + 4f * u, 1f, 0.55f, 0.2f, 0.6f * (1f - u));
+            Draw.gwBurst(Draw.gw(), m, x, y, z, 5f, u, 6501L + (long) (b.x * 3f), 1f, 0.75f, 0.4f, 0.9f);
             Draw.ring(add, m, x, y, z, Draw.lx, Draw.ly, Draw.lz, 1f + 4f * Fx.easeOutCubic(u), 0f, 1f, 0.7f, 0.4f, 0.7f * (1f - u));
         }
     }

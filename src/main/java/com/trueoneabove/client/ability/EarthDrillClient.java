@@ -366,6 +366,7 @@ final class EarthDrillClient extends Part {
                 // the ground tearing up: a brown-red shock ring and a flash
                 Draw.ring(add, m, x, y, z, 0f, 1f, 0f, i.r * (0.5f + 0.9f * Fx.easeOutCubic(u)), u, 0.95f, 0.5f, 0.3f, 0.7f * f);
                 Draw.flare(add, m, x, y + 1f, z, (2f + i.stage) * f * f, 1f, 0.6f, 0.4f, 0.8f * f);
+                Draw.gwBurst(Draw.gw(), m, x, y + 0.5f, z, i.r * 0.9f, u, 6401L + (long) i.x, 1f, 0.55f, 0.35f, 0.9f);
                 continue;
             }
             float reach = i.r * 1.6f;
@@ -373,6 +374,7 @@ final class EarthDrillClient extends Part {
             Draw.streaks(add, m, x, y + 1f, z, 22 + 6 * i.stage, reach * 1.1f, Fx.clamp01(age / 28f), 1.4f + 0.3f * i.stage, true, 211L + (long) i.x, 1f, 0.55f, 0.2f, 0.9f);
             Draw.streaks(add, m, x, y + 1f, z, 10, reach * 0.7f, Fx.clamp01(age / 20f), 0.8f, true, 77L + (long) i.z, 1f, 0.9f, 0.7f, 0.9f);
             Draw.glow(add, m, x, y + 1f, z, reach * 1.2f, 1f, 0.25f, 0.1f, 0.55f * f);
+            Draw.gwBurst(Draw.gw(), m, x, y + 1f, z, reach * 1.3f, Fx.clamp01(age / 40f), 6409L + (long) i.z, 1f, 0.5f, 0.25f, 1f);
             Draw.ring(add, m, x, y, z, 0f, 1f, 0f, 1f + reach * Fx.easeOutCubic(u), u * 2f, 1f, 0.35f, 0.15f, 0.9f * f);
             float u2 = Fx.clamp01(age / 45f);
             Draw.ring(add, m, x, y + 0.3f, z, 0f, 1f, 0f, 1f + reach * 1.7f * Fx.easeOutCubic(u2), -u2, 1f, 0.6f, 0.4f, 0.5f * (1f - u2));

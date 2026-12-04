@@ -223,6 +223,7 @@ final class StoneCannonClient extends Part {
             Draw.flare(add, m, x, y, z, (1.5f + i.stage) * f * f + 0.2f, 1f, 0.95f, 0.85f, f * f);
             Draw.streaks(add, m, x, y, z, 8 + 3 * i.stage, reach * 1.4f, u, 0.35f + 0.1f * i.stage, false, 53L + (long) (i.x * 7f), 1f, 0.9f, 0.7f, 0.9f);
             Draw.glow(add, m, x, y, z, reach * 1.2f, 1f, 0.8f, 0.55f, 0.5f * f * f);
+            Draw.gwBurst(Draw.gw(), m, x, y, z, reach * 1.3f, u, 6101L + (long) (i.x * 7f), 1f, 0.85f, 0.6f, 0.9f);
             Draw.ring(add, m, x, y, z, i.nx, i.ny, i.nz, 0.6f + reach * Fx.easeOutCubic(u), u, 1f, 0.92f, 0.75f, 0.9f * f);
             Draw.ring(add, m, x, y, z, i.nx, i.ny, i.nz, 0.4f + reach * 1.8f * Fx.easeOutCubic(Fx.clamp01((t - i.start) / 26f)), -u,
                     0.85f, 0.8f, 0.7f, 0.45f * (1f - Fx.clamp01((t - i.start) / 26f)));
