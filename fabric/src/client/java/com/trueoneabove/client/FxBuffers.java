@@ -30,7 +30,10 @@ public final class FxBuffers implements Buffers {
     public static FxBuffers get() { return INSTANCE; }
 
     /** Called round the level render event: effects only draw while a collector is set. */
-    public static void begin(SubmitNodeCollector c) { collector = c; }
+    /** Each endBatch() draws after the previous one, as it did with 1.20's immediate buffers. */
+    private static int batchOrder;
+
+    public static void begin(SubmitNodeCollector c) { collector = c; batchOrder = 1; }
 
     /** The frame's collector, for blocks and text (null outside the level pass). */
     public static @Nullable SubmitNodeCollector collector() { return collector; }
@@ -51,11 +54,12 @@ public final class FxBuffers implements Buffers {
         SubmitNodeCollector c = collector;
         if (c != null) {
             PoseStack identity = new PoseStack();
+            var ordered = c.order(batchOrder++);
             for (Map.Entry<RenderType, Recorder> e : open.entrySet()) {
                 Recorder r = e.getValue();
                 if (r.count == 0) continue;
                 Recorder snapshot = r.snapshot();
-                c.submitCustomGeometry(identity, e.getKey(), (pose, vc) -> snapshot.replay(vc));
+                ordered.submitCustomGeometry(identity, e.getKey(), (pose, vc) -> snapshot.replay(vc));
             }
         }
         open.clear();
