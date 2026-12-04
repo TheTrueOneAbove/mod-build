@@ -8,17 +8,15 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.HumanoidArm;
-import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
-import net.minecraftforge.client.extensions.common.IClientItemExtensions;
 
 /** Channel animation for Flarial / Atlas: the item is raised to the sky and trembles as it charges. */
 public final class PowerItemClient {
     private PowerItemClient() {}
 
-    public static final HumanoidModel.ArmPose RAISE = HumanoidModel.ArmPose.create("TRUEONEABOVE_RAISE", false,
-            (model, entity, arm) -> {
-                float tremble = Mth.sin(entity.tickCount * 1.7f) * 0.035f;
+    /** Third person: the arm raised to the sky. */
+    public static void raisePose(HumanoidModel<?> model, float age, HumanoidArm arm) {
+                float tremble = Mth.sin(age * 1.7f) * 0.035f;
                 if (arm == HumanoidArm.RIGHT) {
                     model.rightArm.xRot = -2.9f + tremble;
                     model.rightArm.yRot = -0.12f;
@@ -28,16 +26,10 @@ public final class PowerItemClient {
                     model.leftArm.yRot = 0.12f;
                     model.leftArm.zRot = -0.06f;
                 }
-            });
+    }
 
-    public static final IClientItemExtensions EXTENSIONS = new IClientItemExtensions() {
-        @Override
-        public HumanoidModel.ArmPose getArmPose(LivingEntity entity, InteractionHand hand, ItemStack stack) {
-            return entity.isUsingItem() && entity.getUsedItemHand() == hand ? RAISE : null;
-        }
-
-        @Override
-        public boolean applyForgeHandTransform(PoseStack ps, LocalPlayer player, HumanoidArm arm, ItemStack stack,
+    /** First person: the item raised and trembling while it charges. */
+    public static boolean handTransform(PoseStack ps, net.minecraft.client.player.AbstractClientPlayer player, HumanoidArm arm, ItemStack stack,
                                                float partialTick, float equipProcess, float swingProcess) {
             InteractionHand hand = arm == player.getMainArm() ? InteractionHand.MAIN_HAND : InteractionHand.OFF_HAND;
             if (!player.isUsingItem() || player.getUsedItemHand() != hand) return false;
@@ -55,5 +47,4 @@ public final class PowerItemClient {
             ps.scale(s, s, s);
             return true;
         }
-    };
-}
+    }

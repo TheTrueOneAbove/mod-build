@@ -4,7 +4,6 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
 import net.minecraft.client.Camera;
-import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
@@ -87,7 +86,7 @@ public final class Fx {
     private static float rx, ry, rz, ux, uy, uz, lx, ly, lz;
 
     private static void camBasis(Camera cam) {
-        Vector3f l = cam.getLeftVector(), u = cam.getUpVector(), lk = cam.getLookVector();
+        org.joml.Vector3fc l = cam.leftVector(), u = cam.upVector(), lk = cam.forwardVector();
         rx = -l.x(); ry = -l.y(); rz = -l.z();
         ux = u.x(); uy = u.y(); uz = u.z();
         lx = lk.x(); ly = lk.y(); lz = lk.z();
@@ -109,7 +108,7 @@ public final class Fx {
     private static void flushPC(VertexConsumer vc, Matrix4f m) {
         for (int k = 0; k < 4; k++) {
             int o = k * 7;
-            vc.vertex(m, Q[o], Q[o + 1], Q[o + 2]).color(Q[o + 3], Q[o + 4], Q[o + 5], Q[o + 6]).endVertex();
+            vc.addVertex(m, Q[o], Q[o + 1], Q[o + 2]).setColor(Q[o + 3], Q[o + 4], Q[o + 5], Q[o + 6]);
         }
     }
 
@@ -368,7 +367,7 @@ public final class Fx {
 
     // ---------------------------------------------------------------- "Let there be light"
 
-    public static void drawAscension(PoseStack ps, MultiBufferSource.BufferSource buf, Camera cam,
+    public static void drawAscension(PoseStack ps, Buffers buf, Camera cam,
                                      double px, double py, double pz, double groundY, float age, int duration,
                                      float bodyYaw) {
         float fadeIn = Math.min(1f, spring(age / 16f));
@@ -377,7 +376,7 @@ public final class Fx {
         if (alpha < 0.01f) return;
 
         camBasis(cam);
-        Vec3 c = cam.getPosition();
+        Vec3 c = cam.position();
         int ql = qi();
         VertexConsumer vc = buf.getBuffer(FxRenderTypes.GLOW);
 
@@ -538,10 +537,10 @@ public final class Fx {
         float u0 = (frame % BlackHoleSprites.COLS) / cols + e, u1 = (frame % BlackHoleSprites.COLS + 1) / cols - e;
         float v0 = (frame / BlackHoleSprites.COLS) / rows + e, v1 = (frame / BlackHoleSprites.COLS + 1) / rows - e;
         float px = ax * half, py = ay * half, pz = az * half, qx = bx * half, qy = by * half, qz = bz * half;
-        vc.vertex(m, cx - px - qx, cy - py - qy, cz - pz - qz).color(1f, 1f, 1f, a).uv(u0, v1).endVertex();
-        vc.vertex(m, cx + px - qx, cy + py - qy, cz + pz - qz).color(1f, 1f, 1f, a).uv(u1, v1).endVertex();
-        vc.vertex(m, cx + px + qx, cy + py + qy, cz + pz + qz).color(1f, 1f, 1f, a).uv(u1, v0).endVertex();
-        vc.vertex(m, cx - px + qx, cy - py + qy, cz - pz + qz).color(1f, 1f, 1f, a).uv(u0, v0).endVertex();
+        vc.addVertex(m, cx - px - qx, cy - py - qy, cz - pz - qz).setColor(1f, 1f, 1f, a).setUv(u0, v1);
+        vc.addVertex(m, cx + px - qx, cy + py - qy, cz + pz - qz).setColor(1f, 1f, 1f, a).setUv(u1, v1);
+        vc.addVertex(m, cx + px + qx, cy + py + qy, cz + pz + qz).setColor(1f, 1f, 1f, a).setUv(u1, v0);
+        vc.addVertex(m, cx - px + qx, cy - py + qy, cz - pz + qz).setColor(1f, 1f, 1f, a).setUv(u0, v0);
     }
 
     /**
@@ -551,13 +550,13 @@ public final class Fx {
      * and disc turns, so drawing it costs a few quads: an opaque black disc for the shadow, the sprite (blended between
      * the two nearest viewing angles and the two nearest turns) added on top, and two thin jets out of the poles.
      */
-    public static void drawHole(PoseStack ps, MultiBufferSource.BufferSource buf, Camera cam,
+    public static void drawHole(PoseStack ps, Buffers buf, Camera cam,
                                 ClientState.Hole h, float age, Vec3 puncher) {
         // Timings below are written for a 100-tick rift; lesser rifts play the same animation faster.
         age = age * 100f / h.life;
         if (age < 0f || age > 102f) return;
 
-        Vec3 c = cam.getPosition();
+        Vec3 c = cam.position();
         float hx = (float) (h.x - c.x), hy = (float) (h.y - c.y), hz = (float) (h.z - c.z);
         float dist2 = hx * hx + hy * hy + hz * hz;
         // the jets reach far past the hole, so it stays drawn from much further away
@@ -849,10 +848,10 @@ public final class Fx {
      * outside see a glowing shield with a latitude/longitude cage and a pillar of light. Everyone sees the
      * caster's rotating rings and ground sigil.
      */
-    public static void drawDomain(PoseStack ps, MultiBufferSource.BufferSource buf, Camera cam,
+    public static void drawDomain(PoseStack ps, Buffers buf, Camera cam,
                                   double cx, double cy, double cz, float age, int duration, float insideK) {
         camBasis(cam);
-        Vec3 c = cam.getPosition();
+        Vec3 c = cam.position();
         int ql = qi();
         float wave = waveRadius(age);
         float outFade = 1f - easeInCubic((age - (duration - 25f)) / 25f);
@@ -1026,11 +1025,11 @@ public final class Fx {
     public static final int EMPOWER_TICKS = 60;
 
     /** The moment of empowerment: a beam slams down, light spirals in, then bursts out in rings and rays. */
-    public static void drawEmpower(PoseStack ps, MultiBufferSource.BufferSource buf, Camera cam,
+    public static void drawEmpower(PoseStack ps, Buffers buf, Camera cam,
                                    double px, double py, double pz, float age, int kind) {
         if (age < 0f || age > EMPOWER_TICKS) return;
         camBasis(cam);
-        Vec3 c = cam.getPosition();
+        Vec3 c = cam.position();
         float x0 = (float) (px - c.x), y0 = (float) (py - c.y), z0 = (float) (pz - c.z);
         if (x0 * x0 + y0 * y0 + z0 * z0 > far2(140f) || behind(x0, y0, z0, 40f)) return;
         int ql = qi();
@@ -1094,10 +1093,10 @@ public final class Fx {
     }
 
     /** Subtle ever-present aura on anyone holding borrowed authority. */
-    public static void drawAura(PoseStack ps, MultiBufferSource.BufferSource buf, Camera cam,
+    public static void drawAura(PoseStack ps, Buffers buf, Camera cam,
                                 double px, double py, double pz, float t, int kind, float fade) {
         camBasis(cam);
-        Vec3 c = cam.getPosition();
+        Vec3 c = cam.position();
         float x0 = (float) (px - c.x), y0 = (float) (py - c.y), z0 = (float) (pz - c.z);
         if (x0 * x0 + y0 * y0 + z0 * z0 > far2(64f) || fade < 0.01f) return;
         int ql = qi();
@@ -1129,10 +1128,10 @@ public final class Fx {
      * through magenta to a deep violet as they fall. Bright beads race down each strand, and a collar of light
      * squeezes the body as the tide takes hold. The body itself is stretched in ClientEvents.
      */
-    public static void drawSpaghetti(PoseStack ps, MultiBufferSource.BufferSource buf, Camera cam,
+    public static void drawSpaghetti(PoseStack ps, Buffers buf, Camera cam,
                                      double ex, double ey, double ez, double hx, double hy, double hz, float k, float size) {
         camBasis(cam);
-        Vec3 c = cam.getPosition();
+        Vec3 c = cam.position();
         float x0 = (float) (ex - c.x), y0 = (float) (ey - c.y), z0 = (float) (ez - c.z);
         float x1 = (float) (hx - c.x), y1 = (float) (hy - c.y), z1 = (float) (hz - c.z);
         if (x0 * x0 + y0 * y0 + z0 * z0 > far2(96f)) return;
@@ -1204,10 +1203,10 @@ public final class Fx {
      * A white hole: the opposite of the rift. A blinding core with a lens-flare cross, rays, iridescence, light
      * pouring outward in streams and rings that keep expanding away from it.
      */
-    public static void drawWhiteHole(PoseStack ps, MultiBufferSource.BufferSource buf, Camera cam,
+    public static void drawWhiteHole(PoseStack ps, Buffers buf, Camera cam,
                                      double x, double y, double z, float age, float closing, boolean lesser) {
         camBasis(cam);
-        Vec3 c = cam.getPosition();
+        Vec3 c = cam.position();
         float x0 = (float) (x - c.x), y0 = (float) (y - c.y), z0 = (float) (z - c.z);
         if (x0 * x0 + y0 * y0 + z0 * z0 > far2(160f) || behind(x0, y0, z0, 24f)) return;
         int ql = qi();
@@ -1266,10 +1265,10 @@ public final class Fx {
      * A chunk being reshaped: four light pillars on its borders and a scanning plane while it waits, a white
      * curtain that falls away when the new land arrives.
      */
-    public static void drawWillChunk(PoseStack ps, MultiBufferSource.BufferSource buf, Camera cam,
+    public static void drawWillChunk(PoseStack ps, Buffers buf, Camera cam,
                                      int cx, int cz, double baseY, float age, float doneAge) {
         camBasis(cam);
-        Vec3 c = cam.getPosition();
+        Vec3 c = cam.position();
         float x0 = (float) (cx * 16 - c.x), z0 = (float) (cz * 16 - c.z), x1 = x0 + 16f, z1 = z0 + 16f;
         float yb = (float) (baseY - 24 - c.y), yt = (float) (baseY + 48 - c.y);
         float mx = x0 + 8f, mz = z0 + 8f;
@@ -1324,10 +1323,10 @@ public final class Fx {
      * hairline races out along the blade's path, then a storm of short, crisp slashes snaps open across the cut
      * plane (sweeping outward from the caster), each a white-hot edge in a thin coloured glow. Every slash snaps open in about one tick and is gone within half a second.
      */
-    public static void drawCut(PoseStack ps, MultiBufferSource.BufferSource buf, Camera cam, ClientState.Cut ct, float age) {
+    public static void drawCut(PoseStack ps, Buffers buf, Camera cam, ClientState.Cut ct, float age) {
         if (age < 0f || age > CUT_LIFE) return;
         camBasis(cam);
-        Vec3 c = cam.getPosition();
+        Vec3 c = cam.position();
         float ox = (float) (ct.ox - c.x), oy = (float) (ct.oy - c.y), oz = (float) (ct.oz - c.z);
         float reach = 200f + ct.len + ct.h;
         if (ox * ox + oy * oy + oz * oz > reach * reach) return;
@@ -1452,9 +1451,9 @@ public final class Fx {
     private static final float[] TEAL = {0.15f, 0.65f, 0.72f}, PERI = {0.35f, 0.47f, 0.85f};
 
     /** Beam, rings and a halo of light around the monolith's tip. Returns true when its name should be drawn. */
-    public static boolean drawMonolithCrown(PoseStack ps, MultiBufferSource.BufferSource buf, Camera cam, float t) {
+    public static boolean drawMonolithCrown(PoseStack ps, Buffers buf, Camera cam, float t) {
         camBasis(cam);
-        Vec3 c = cam.getPosition();
+        Vec3 c = cam.position();
         float x0 = (float) (com.trueoneabove.Monolith.CX + 0.5 - c.x), z0 = (float) (com.trueoneabove.Monolith.CZ + 0.5 - c.z);
         float top = (float) (com.trueoneabove.Monolith.TOP + 1 - c.y);
         float d2 = x0 * x0 + z0 * z0;

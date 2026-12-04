@@ -1,5 +1,7 @@
 package com.trueoneabove.client.ability;
 
+import com.trueoneabove.client.Buffers;
+
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
@@ -11,8 +13,7 @@ import com.trueoneabove.client.FxRenderTypes;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.LevelRenderer;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.block.BlockRenderDispatcher;
+import com.trueoneabove.client.BlockDraw;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.core.BlockPos;
 import net.minecraft.util.Mth;
@@ -132,11 +133,11 @@ final class FugaClient extends Part {
     // ------------------------------------------------------------------ light
 
     @Override
-    public void render(PoseStack ps, MultiBufferSource.BufferSource buf, Camera cam, float pt) {
+    public void render(PoseStack ps, Buffers buf, Camera cam, float pt) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null) return;
         Draw.axes(cam);
-        Vec3 cp = cam.getPosition();
+        Vec3 cp = cam.position();
         Matrix4f m = ps.last().pose();
         VertexConsumer add = buf.getBuffer(FxRenderTypes.GATE_ADD);
         float t = now() + pt;
@@ -261,11 +262,11 @@ final class FugaClient extends Part {
     // ------------------------------------------------------------------ rock
 
     @Override
-    public boolean renderBlocks(PoseStack ps, MultiBufferSource.BufferSource buf, Camera cam, float pt) {
+    public boolean renderBlocks(PoseStack ps, Buffers buf, Camera cam, float pt) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null || impacts.isEmpty()) return false;
-        Vec3 cp = cam.getPosition();
-        BlockRenderDispatcher br = mc.getBlockRenderer();
+        Vec3 cp = cam.position();
+        BlockDraw br = BlockDraw.get();
         float t = now() + pt;
         boolean any = false;
         BlockPos.MutableBlockPos lp = new BlockPos.MutableBlockPos();
@@ -279,7 +280,7 @@ final class FugaClient extends Part {
                 int dx = i.spire[s * 4], dz = i.spire[s * 4 + 1], hgt = i.spire[s * 4 + 2], wid = i.spire[s * 4 + 3];
                 float bx = i.x + dx, bz = i.z + dz;
                 float risen = hgt * up;
-                int light = LevelRenderer.getLightColor(mc.level, lp.set(bx, i.y + 2, bz));
+                int light = net.minecraft.util.LightCoordsUtil.getLightCoords(mc.level, lp.set(bx, i.y + 2, bz));
                 float leanX = (Draw.hash(s * 17L) - 0.5f) * 0.12f, leanZ = (Draw.hash(s * 23L) - 0.5f) * 0.12f;
                 for (int k = Math.max(0, (int) Math.floor(hgt - risen) - 1); k < hgt; k++) {
                     float sz = Math.max(0.35f, wid * (1f - k / (float) hgt));

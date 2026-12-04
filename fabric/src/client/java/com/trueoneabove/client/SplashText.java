@@ -2,15 +2,14 @@ package com.trueoneabove.client;
 
 import com.mojang.math.Axis;
 import com.trueoneabove.TrueOneAboveMod;
-import net.minecraft.Util;
+import net.minecraft.util.Util;
+import net.minecraft.network.chat.Component;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.SplashRenderer;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.util.Mth;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.client.event.ScreenEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
@@ -22,11 +21,10 @@ import java.lang.reflect.Modifier;
  * The vanilla splash is swapped for an empty one so it isn't drawn twice. Its field is found by type, so this
  * works with any mappings; if anything about the title screen is unexpected, vanilla's splash is left alone.
  */
-@Mod.EventBusSubscriber(modid = TrueOneAboveMod.MODID, value = Dist.CLIENT, bus = Mod.EventBusSubscriber.Bus.FORGE)
 public final class SplashText {
     private SplashText() {}
 
-    private static final SplashRenderer EMPTY = new SplashRenderer("");
+    private static final SplashRenderer EMPTY = new SplashRenderer(Component.empty());
     private static Field splashField, textField;
     private static boolean broken;
 
@@ -44,16 +42,15 @@ public final class SplashText {
         return null;
     }
 
-    @SubscribeEvent
-    public static void onInit(ScreenEvent.Init.Post event) {
-        if (broken || !(event.getScreen() instanceof TitleScreen ts)) return;
+    static void onInit(Screen screen) {
+        if (broken || !(screen instanceof TitleScreen ts)) return;
         try {
             if (splashField == null) splashField = find(TitleScreen.class, SplashRenderer.class);
-            if (textField == null) textField = find(SplashRenderer.class, String.class);
+            if (textField == null) textField = find(SplashRenderer.class, Component.class);
             if (splashField == null || textField == null) { broken = true; return; }
             Object cur = splashField.get(ts);
             if (cur == null || cur == EMPTY) return;
-            String s = (String) textField.get(cur);
+            String s = ((Component) textField.get(cur)).getString();
             if (s == null || s.isEmpty()) return;
             // a resize re-runs init with a fresh splash: keep the one already playing on this screen
             if (owner != ts) {
@@ -67,32 +64,29 @@ public final class SplashText {
         }
     }
 
-    @SubscribeEvent
-    public static void onRender(ScreenEvent.Render.Post event) {
-        if (broken || event.getScreen() != owner || text == null) return;
+    static void onRender(Screen screen, GuiGraphicsExtractor g) {
+        if (broken || screen != owner || text == null) return;
         Minecraft mc = Minecraft.getInstance();
         long now = Util.getMillis();
         // start once the title screen has faded in
         if (startMs < 0L) startMs = now + 650L;
         float t = (now - startMs) / 1000f;
         if (t < 0f) return;
-        var g = event.getGuiGraphics();
         var font = mc.font;
-        int w = event.getScreen().width;
+        int w = screen.width;
         float settle = Fx.smooth((t - WordReveal.duration(text)) / 0.4f);
         float pulse = 1.8f - Mth.abs(Mth.sin((float) (now % 1000L) / 1000f * Mth.TWO_PI)) * 0.1f * settle;
         float f = pulse * 100f / (font.width(text) + 32);
-        g.pose().pushPose();
-        g.pose().translate(w / 2f + 90f, 70f, 0f);
-        g.pose().mulPose(Axis.ZP.rotationDegrees(-20f));
-        g.pose().scale(f, f, f);
+        g.pose().pushMatrix();
+        g.pose().translate(w / 2f + 90f, 70f);
+        g.pose().rotate((float) Math.toRadians(-20f));
+        g.pose().scale(f, f);
         WordReveal.draw(g, font, text, 0f, -8f, 0xFFFF00, t, 1f, true);
-        g.pose().popPose();
+        g.pose().popMatrix();
     }
 
-    @SubscribeEvent
-    public static void onClose(ScreenEvent.Closing event) {
-        if (event.getScreen() == owner) {
+    static void onClose(Screen screen) {
+        if (screen == owner) {
             owner = null;
             text = null;
         }

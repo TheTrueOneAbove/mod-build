@@ -1,7 +1,7 @@
 package com.trueoneabove.client;
 
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 
 /**
  * iOS-style text entrance: the words come in one after another, each rising a few pixels on a spring, scaling
@@ -25,7 +25,7 @@ public final class WordReveal {
      * Draws {@code text} centred on (cx, y) in the current pose. {@code t} is the time in seconds since the
      * reveal started; {@code alpha} scales everything (for fading the whole line out); {@code rgb} has no alpha.
      */
-    public static void draw(GuiGraphics g, Font font, String text, float cx, float y, int rgb, float t, float alpha,
+    public static void draw(GuiGraphicsExtractor g, Font font, String text, float cx, float y, int rgb, float t, float alpha,
                             boolean shadow) {
         if (alpha < 0.02f || text.isEmpty()) return;
         String[] ws = words(text);
@@ -42,20 +42,20 @@ public final class WordReveal {
                     float rise = (1f - e) * 9f;
                     float sc = 0.85f + 0.15f * e;
                     float blur = Math.max(0f, 1f - p * 1.6f) * 3f;
-                    g.pose().pushPose();
-                    g.pose().translate(x + ww / 2f, y + rise + font.lineHeight / 2f, 0f);
-                    g.pose().scale(sc, sc, 1f);
+                    g.pose().pushMatrix();
+                    g.pose().translate(x + ww / 2f, y + rise + font.lineHeight / 2f);
+                    g.pose().scale(sc, sc);
                     int ox = -ww / 2, oy = -font.lineHeight / 2;
                     if (blur > 0.2f && Fx.q > 0) {
                         int ga = argb(a * 0.28f, rgb);
                         if ((ga >>> 24) >= 5) {
-                            g.drawString(font, w, Math.round(ox - blur), Math.round(oy + blur * 0.6f), ga, false);
-                            g.drawString(font, w, Math.round(ox + blur), Math.round(oy - blur * 0.6f), ga, false);
+                            g.text(font, w, Math.round(ox - blur), Math.round(oy + blur * 0.6f), ga, false);
+                            g.text(font, w, Math.round(ox + blur), Math.round(oy - blur * 0.6f), ga, false);
                         }
                     }
                     int c = argb(a, rgb);
-                    if ((c >>> 24) >= 5) g.drawString(font, w, ox, oy, c, shadow);
-                    g.pose().popPose();
+                    if ((c >>> 24) >= 5) g.text(font, w, ox, oy, c, shadow);
+                    g.pose().popMatrix();
                 }
             }
             x += ww + space;

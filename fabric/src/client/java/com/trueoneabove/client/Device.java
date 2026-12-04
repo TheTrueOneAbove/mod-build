@@ -1,6 +1,5 @@
 package com.trueoneabove.client;
 
-import com.mojang.blaze3d.platform.GlUtil;
 import net.minecraft.client.Minecraft;
 
 import java.io.File;
@@ -33,7 +32,8 @@ public final class Device {
         if (probed) return;
         probed = true;
         try {
-            renderer = String.valueOf(GlUtil.getRenderer()).toLowerCase(Locale.ROOT);
+            var info = com.mojang.blaze3d.systems.RenderSystem.getDevice().getDeviceInfo();
+            renderer = (info.name() + " " + info.vendorName() + " " + info.driverInfo()).toLowerCase(Locale.ROOT);
         } catch (Throwable ignored) {
             renderer = "";
         }

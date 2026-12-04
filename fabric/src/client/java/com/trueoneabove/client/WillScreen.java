@@ -2,7 +2,7 @@ package com.trueoneabove.client;
 
 import com.trueoneabove.Packets;
 import com.trueoneabove.TrueOneAboveMod;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
@@ -71,7 +71,7 @@ public class WillScreen extends Screen {
         return (Mth.clamp((int) (a * 255f), 5, 255) << 24) | (rgb & 0xFFFFFF);
     }
 
-    private static void rr(GuiGraphics g, int x, int y, int w, int h, int c) {
+    private static void rr(GuiGraphicsExtractor g, int x, int y, int w, int h, int c) {
         g.fill(x + 1, y, x + w - 1, y + 1, c);
         g.fill(x, y + 1, x + w, y + h - 1, c);
         g.fill(x + 1, y + h - 1, x + w - 1, y + h, c);
@@ -85,7 +85,7 @@ public class WillScreen extends Screen {
     private int btnY() { return py + ph - 12 - 26; }
 
     @Override
-    public void render(GuiGraphics g, int mx, int my, float pt) {
+    public void extractRenderState(GuiGraphicsExtractor g, int mx, int my, float pt) {
         long now = System.nanoTime();
         float dt = Math.min(0.05f, (now - last) / 1.0e9f);
         last = now;
@@ -96,7 +96,7 @@ public class WillScreen extends Screen {
         hover = (mx >= lx && mx < lx + lw && my >= ly && my < ly + lh) ? (int) ((my - ly + scroll) / ROW) : -1;
         float t = (System.currentTimeMillis() % 100000L) / 50f;
 
-        g.drawManaged(() -> {
+        ((Runnable) () -> {
             g.fill(0, 0, width, height, col(0x02040A, 0.45f * e));
             // glass panel with a soft white bloom: the white hole's light leaking into the UI
             g.fillGradient(px, py, px + pw, py + ph, col(0x101A30, 0.78f * e), col(0x0A1020, 0.86f * e));
@@ -119,11 +119,11 @@ public class WillScreen extends Screen {
             }
             for (int i = first; i <= lastRow; i++) {
                 int ry = ly + i * ROW - off;
-                g.drawString(font, font.plainSubstrByWidth(names[i], lw - 24), lx + 10, ry + 4, col(C_TEXT, e), false);
-                g.drawString(font, tags[i], lx + 10, ry + 14, col(tags[i].equals("wonderland.jar") ? 0xD9A6FF : C_SUB, 0.85f * e), false);
+                g.text(font, font.plainSubstrByWidth(names[i], lw - 24), lx + 10, ry + 4, col(C_TEXT, e), false);
+                g.text(font, tags[i], lx + 10, ry + 14, col(tags[i].equals("wonderland.jar") ? 0xD9A6FF : C_SUB, 0.85f * e), false);
             }
             g.disableScissor();
-            if (dims.isEmpty()) g.drawString(font, "No other dimensions loaded.", lx + 10, ly + 10, col(C_SUB, e), false);
+            if (dims.isEmpty()) g.text(font, "No other dimensions loaded.", lx + 10, ly + 10, col(C_SUB, e), false);
             if (maxScroll() > 0f) {
                 int bh = Math.max(20, (int) (lh * (lh / (float) (dims.size() * ROW))));
                 int by = ly + (int) ((lh - bh) * (scroll / maxScroll()));
@@ -149,15 +149,15 @@ public class WillScreen extends Screen {
             rr(g, ox, by, ow, 26, col(0xFFFFFF, glow * e));
 
             // ---- text
-            g.pose().pushPose();
-            g.pose().translate(px + 14, py + 10, 0f);
-            g.pose().scale(1.6f, 1.6f, 1f);
-            g.drawString(font, "THE WILL OF JAYRSKY", 0, 0, col(0xFFFFFF, e), true);
-            g.pose().popPose();
-            g.drawString(font, "Choose a dimension. Its land will be brought here.", px + 14, py + 30, col(C_SUB, e), false);
+            g.pose().pushMatrix();
+            g.pose().translate(px + 14, py + 10);
+            g.pose().scale(1.6f, 1.6f);
+            g.text(font, "THE WILL OF JAYRSKY", 0, 0, col(0xFFFFFF, e), true);
+            g.pose().popMatrix();
+            g.text(font, "Choose a dimension. Its land will be brought here.", px + 14, py + 30, col(C_SUB, e), false);
 
-            g.drawString(font, "Area", ox, optY(0), col(C_TEXT, e), false);
-            g.drawString(font, "Take it from", ox, optY(1), col(C_TEXT, e), false);
+            g.text(font, "Area", ox, optY(0), col(C_TEXT, e), false);
+            g.text(font, "Take it from", ox, optY(1), col(C_TEXT, e), false);
             String[][] labels = {{"1 chunk", full ? "3 x 3 chunks" : "3 x 3 (locked)"}, {"Same spot", "Its spawn"}};
             for (int row = 0; row < 2; row++) {
                 int y = optY(row) + 12;
@@ -165,22 +165,24 @@ public class WillScreen extends Screen {
                     int x = ox + k * (pillW() + 6);
                     boolean locked = row == 0 && k == 1 && !full;
                     String s = labels[row][k];
-                    g.drawString(font, s, x + (pillW() - font.width(s)) / 2, y + 5, col(locked ? C_SUB : C_TEXT, (locked ? 0.6f : 1f) * e), false);
+                    g.text(font, s, x + (pillW() - font.width(s)) / 2, y + 5, col(locked ? C_SUB : C_TEXT, (locked ? 0.6f : 1f) * e), false);
                 }
             }
             int wy = optY(2) + 2;
-            g.drawString(font, font.plainSubstrByWidth("Overwrites the land around you.", ow), ox, wy, col(C_WARN, e), false);
-            g.drawString(font, font.plainSubstrByWidth("This can't be undone.", ow), ox, wy + 11, col(C_WARN, 0.8f * e), false);
-            if (!full) g.drawString(font, font.plainSubstrByWidth("Power of JayRSky: 1 chunk only.", ow), ox, wy + 24, col(C_SUB, e), false);
+            g.text(font, font.plainSubstrByWidth("Overwrites the land around you.", ow), ox, wy, col(C_WARN, e), false);
+            g.text(font, font.plainSubstrByWidth("This can't be undone.", ow), ox, wy + 11, col(C_WARN, 0.8f * e), false);
+            if (!full) g.text(font, font.plainSubstrByWidth("Power of JayRSky: 1 chunk only.", ow), ox, wy + 24, col(C_SUB, e), false);
             String bt = ready ? "Bring " + names[selected] + " here" : "Select a dimension";
             bt = font.plainSubstrByWidth(bt, ow - 12);
-            g.drawString(font, bt, ox + (ow - font.width(bt)) / 2, by + 9, ready ? col(0x0A1020, e) : col(C_SUB, e), false);
-        });
+            g.text(font, bt, ox + (ow - font.width(bt)) / 2, by + 9, ready ? col(0x0A1020, e) : col(C_SUB, e), false);
+        }).run();
     }
 
     @Override
-    public boolean mouseClicked(double mx, double my, int button) {
-        if (button != 0) return super.mouseClicked(mx, my, button);
+    public boolean mouseClicked(net.minecraft.client.input.MouseButtonEvent ev, boolean dbl) {
+        double mx = ev.x(), my = ev.y();
+        int button = ev.button();
+        if (button != 0) return super.mouseClicked(ev, dbl);
         if (mx >= lx && mx < lx + lw && my >= ly && my < ly + lh) {
             int i = (int) ((my - ly + scroll) / ROW);
             if (i >= 0 && i < dims.size()) selected = i;
@@ -203,11 +205,11 @@ public class WillScreen extends Screen {
             onClose();
             return true;
         }
-        return super.mouseClicked(mx, my, button);
+        return super.mouseClicked(ev, dbl);
     }
 
     @Override
-    public boolean mouseScrolled(double mx, double my, double delta) {
+    public boolean mouseScrolled(double mx, double my, double scrollX, double delta) {
         scrollTarget = Mth.clamp(scrollTarget - (float) delta * ROW * 1.5f, 0f, maxScroll());
         return true;
     }

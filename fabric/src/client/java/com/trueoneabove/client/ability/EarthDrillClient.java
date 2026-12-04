@@ -1,5 +1,7 @@
 package com.trueoneabove.client.ability;
 
+import com.trueoneabove.client.Buffers;
+
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
@@ -10,8 +12,7 @@ import com.trueoneabove.client.FxRenderTypes;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.LevelRenderer;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.block.BlockRenderDispatcher;
+import com.trueoneabove.client.BlockDraw;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.core.BlockPos;
 import net.minecraft.util.Mth;
@@ -273,11 +274,11 @@ final class EarthDrillClient extends Part {
     // ------------------------------------------------------------------ light
 
     @Override
-    public void render(PoseStack ps, MultiBufferSource.BufferSource buf, Camera cam, float pt) {
+    public void render(PoseStack ps, Buffers buf, Camera cam, float pt) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null) return;
         Draw.axes(cam);
-        Vec3 c = cam.getPosition();
+        Vec3 c = cam.position();
         Matrix4f m = ps.last().pose();
         VertexConsumer add = buf.getBuffer(FxRenderTypes.GATE_ADD);
         float t = now() + pt;
@@ -387,11 +388,11 @@ final class EarthDrillClient extends Part {
     // ------------------------------------------------------------------ rock
 
     @Override
-    public boolean renderBlocks(PoseStack ps, MultiBufferSource.BufferSource buf, Camera cam, float pt) {
+    public boolean renderBlocks(PoseStack ps, Buffers buf, Camera cam, float pt) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null) return false;
-        Vec3 c = cam.getPosition();
-        BlockRenderDispatcher br = mc.getBlockRenderer();
+        Vec3 c = cam.position();
+        BlockDraw br = BlockDraw.get();
         float t = now() + pt;
         boolean any = false;
         int drawn = 0;
@@ -402,12 +403,12 @@ final class EarthDrillClient extends Part {
             double far = (d.cx - c.x) * (d.cx - c.x) + (d.cz - c.z) * (d.cz - c.z);
             if (far > 256.0D * 256.0D) continue;
             layout(d, a);
-            int coreLight = LevelRenderer.getLightColor(mc.level, lp.set(d.cx, d.cy, d.cz));
+            int coreLight = net.minecraft.util.LightCoordsUtil.getLightCoords(mc.level, lp.set(d.cx, d.cy, d.cz));
             for (int i = 0; i < d.n && drawn < DRAW_CAP; i++) {
                 float s = d.scale[i];
                 if (s <= 0.02f) continue;
                 float x = d.px[i], y = d.py[i], z = d.pz[i];
-                int light = Math.abs(y - d.cy) < d.br * 1.5f && a > 40f ? coreLight : LevelRenderer.getLightColor(mc.level, lp.set(x, y, z));
+                int light = Math.abs(y - d.cy) < d.br * 1.5f && a > 40f ? coreLight : net.minecraft.util.LightCoordsUtil.getLightCoords(mc.level, lp.set(x, y, z));
                 ps.pushPose();
                 ps.translate(x - c.x, y - c.y, z - c.z);
                 ps.mulPose(Axis.YP.rotationDegrees(d.yaw[i]));
@@ -432,7 +433,7 @@ final class EarthDrillClient extends Part {
             ps.mulPose(Axis.ZP.rotationDegrees(age * b.spin * 0.7f));
             ps.scale(sc, sc, sc);
             ps.translate(-0.5D, -0.5D, -0.5D);
-            br.renderSingleBlock(b.state, ps, buf, LevelRenderer.getLightColor(mc.level, lp.set(x, y, z)), OverlayTexture.NO_OVERLAY);
+            br.renderSingleBlock(b.state, ps, buf, net.minecraft.util.LightCoordsUtil.getLightCoords(mc.level, lp.set(x, y, z)), OverlayTexture.NO_OVERLAY);
             ps.popPose();
             drawn++;
             any = true;

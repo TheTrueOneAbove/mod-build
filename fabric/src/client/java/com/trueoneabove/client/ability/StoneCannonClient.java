@@ -1,5 +1,7 @@
 package com.trueoneabove.client.ability;
 
+import com.trueoneabove.client.Buffers;
+
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
@@ -10,8 +12,7 @@ import com.trueoneabove.client.FxRenderTypes;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.LevelRenderer;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.block.BlockRenderDispatcher;
+import com.trueoneabove.client.BlockDraw;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.core.BlockPos;
 import net.minecraft.util.Mth;
@@ -165,11 +166,11 @@ final class StoneCannonClient extends Part {
     // ------------------------------------------------------------------ light
 
     @Override
-    public void render(PoseStack ps, MultiBufferSource.BufferSource buf, Camera cam, float pt) {
+    public void render(PoseStack ps, Buffers buf, Camera cam, float pt) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null) return;
         Draw.axes(cam);
-        Vec3 c = cam.getPosition();
+        Vec3 c = cam.position();
         Matrix4f m = ps.last().pose();
         VertexConsumer add = buf.getBuffer(FxRenderTypes.GATE_ADD);
         float t = now() + pt;
@@ -233,7 +234,7 @@ final class StoneCannonClient extends Part {
     // ------------------------------------------------------------------ rock
 
     /** A rough ball of stone blocks around (cx, cy, cz) (relative to the camera), radius size, turned by spin. */
-    private static void boulder(PoseStack ps, MultiBufferSource buf, BlockRenderDispatcher br, int light, float cx, float cy, float cz,
+    private static void boulder(PoseStack ps, Buffers buf, BlockDraw br, int light, float cx, float cy, float cz,
                                 float size, int count, long seed, float spinX, float spinY) {
         float golden = 2.39996323f;
         for (int i = 0; i < count; i++) {
@@ -258,11 +259,11 @@ final class StoneCannonClient extends Part {
     }
 
     @Override
-    public boolean renderBlocks(PoseStack ps, MultiBufferSource.BufferSource buf, Camera cam, float pt) {
+    public boolean renderBlocks(PoseStack ps, Buffers buf, Camera cam, float pt) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null) return false;
-        Vec3 c = cam.getPosition();
-        BlockRenderDispatcher br = mc.getBlockRenderer();
+        Vec3 c = cam.position();
+        BlockDraw br = BlockDraw.get();
         float t = now() + pt;
         boolean any = false;
         for (Map.Entry<Integer, Charge> e : charges.entrySet()) {
@@ -272,14 +273,14 @@ final class StoneCannonClient extends Part {
             Vec3 hp = holdPoint(who, pt);
             float age = t - ch.start, size = chargeSize(age);
             int count = 4 + (int) (Mth.clamp(age / 80f, 0f, 1f) * 14f);
-            int light = LevelRenderer.getLightColor(mc.level, BlockPos.containing(hp));
+            int light = net.minecraft.util.LightCoordsUtil.getLightCoords(mc.level, BlockPos.containing(hp));
             float shake = ch.stage >= 3 ? 0.03f * ch.stage : 0f;
             boulder(ps, buf, br, light, (float) (hp.x - c.x) + (Draw.hash((long) t) - 0.5f) * shake,
                     (float) (hp.y - c.y) + (Draw.hash((long) t + 99L) - 0.5f) * shake, (float) (hp.z - c.z),
                     size, count, e.getKey(), age * 3f, age * 5f);
             // fragments flying in from the ground round the caster
             Vec3 feet = who.getPosition(pt);
-            int lightF = LevelRenderer.getLightColor(mc.level, who.blockPosition());
+            int lightF = net.minecraft.util.LightCoordsUtil.getLightCoords(mc.level, who.blockPosition());
             for (int i = (int) age - 10; i <= (int) age; i++) {
                 if (i < 0) continue;
                 for (int j = 0; j < 2; j++) {
@@ -307,7 +308,7 @@ final class StoneCannonClient extends Part {
             float age = t - s.start;
             double px = s.x + s.vx * age, py = s.y + s.vy * age, pz = s.z + s.vz * age;
             if ((px - c.x) * (px - c.x) + (py - c.y) * (py - c.y) + (pz - c.z) * (pz - c.z) > 256.0D * 256.0D) continue;
-            int light = LevelRenderer.getLightColor(mc.level, BlockPos.containing(px, py, pz));
+            int light = net.minecraft.util.LightCoordsUtil.getLightCoords(mc.level, BlockPos.containing(px, py, pz));
             boulder(ps, buf, br, light, (float) (px - c.x), (float) (py - c.y), (float) (pz - c.z),
                     (float) StoneCannon.SIZE[s.stage - 1], 6 + s.stage * 3, s.owner, age * 40f, age * 25f);
             any = true;
@@ -323,7 +324,7 @@ final class StoneCannonClient extends Part {
             ps.mulPose(Axis.ZP.rotationDegrees(age * b.spin * 0.7f));
             ps.scale(sc, sc, sc);
             ps.translate(-0.5D, -0.5D, -0.5D);
-            br.renderSingleBlock(b.state, ps, buf, LevelRenderer.getLightColor(mc.level, BlockPos.containing(x, y, z)), OverlayTexture.NO_OVERLAY);
+            br.renderSingleBlock(b.state, ps, buf, net.minecraft.util.LightCoordsUtil.getLightCoords(mc.level, BlockPos.containing(x, y, z)), OverlayTexture.NO_OVERLAY);
             ps.popPose();
             any = true;
         }

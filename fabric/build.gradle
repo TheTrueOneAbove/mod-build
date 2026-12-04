@@ -14,18 +14,6 @@ loom {
 	}
 }
 
-// Client files not yet ported to 26.2 stay out of the build until they compile (the list shrinks to nothing).
-def portedClient = [
-	'com/trueoneabove/client/TrueOneAboveClient.java',
-] as Set
-sourceSets {
-	client {
-		java {
-			exclude { e -> !e.directory && e.path.startsWith('com/trueoneabove/client/') && !portedClient.contains(e.path) }
-		}
-	}
-}
-
 dependencies {
 	minecraft "com.mojang:minecraft:${project.minecraft_version}"
 	implementation "net.fabricmc:fabric-loader:${project.loader_version}"

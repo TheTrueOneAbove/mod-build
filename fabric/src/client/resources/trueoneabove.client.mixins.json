@@ -2,7 +2,20 @@
 	"required": true,
 	"package": "com.trueoneabove.client.mixin",
 	"compatibilityLevel": "JAVA_25",
-	"client": [],
+	"client": [
+		"AvatarRendererMixin",
+		"CameraMixin",
+		"EntityRendererMixin",
+		"GuiMixin",
+		"HumanoidModelMixin",
+		"ItemInHandRendererMixin",
+		"SkyRendererMixin",
+		"HudMixin",
+		"KeyboardInputMixin",
+		"LivingEntityRendererMixin",
+		"MinecraftMixin",
+		"PlayerModelMixin"
+	],
 	"injectors": {
 		"defaultRequire": 1
 	}

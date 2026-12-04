@@ -1,34 +1,142 @@
 package com.trueoneabove.client;
 
-import com.mojang.blaze3d.vertex.BufferBuilder;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
+import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.rendertype.RenderType;
+import org.jspecify.annotations.Nullable;
 
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * The world effects' own vertex buffers, one per render type, drawn in this order: solid black cores, the void sky,
- * weapons, smoke, then everything additive.
+ * The world effects' own vertex buffers, one per render type.
  *
- * Why: Minecraft's shared buffer source keeps a single buffer for every render type that isn't one of its own.
- * Asking it for a second type ends the first, so an effect that wrote its black core and its glow interleaved
- * had the core drawn as glow (black glow is invisible). That's why the black holes had no black centre.
+ * The effects write vertices here while the level is being drawn; {@link #endBatch()} hands each render type's
+ * vertices to the frame's {@link SubmitNodeCollector} as custom geometry, which draws them later in the frame.
+ * Vertices are recorded already transformed, so they are replayed with no further transform.
  */
-public final class FxBuffers {
+public final class FxBuffers implements Buffers {
+    private static final FxBuffers INSTANCE = new FxBuffers();
+
+    /** The collector of the frame being drawn; null outside level rendering. */
+    private static @Nullable SubmitNodeCollector collector;
+
+    private final Map<RenderType, Recorder> open = new LinkedHashMap<>();
+
     private FxBuffers() {}
 
-    private static MultiBufferSource.BufferSource source;
+    public static FxBuffers get() { return INSTANCE; }
 
-    public static MultiBufferSource.BufferSource get() {
-        if (source == null) {
-            Map<RenderType, BufferBuilder> fixed = new LinkedHashMap<>();
-            for (RenderType t : new RenderType[]{FxRenderTypes.CORE, FxRenderTypes.VOID, FxRenderTypes.GATE_BLADE,
-                    FxRenderTypes.GATE_SMOKE, FxRenderTypes.GLOW, FxRenderTypes.GATE_ADD, FxRenderTypes.GW_ADD, FxRenderTypes.GW_BLADE, FxRenderTypes.GW_SWORD_ADD, FxRenderTypes.BLACKHOLE}) {
-                fixed.put(t, new BufferBuilder(t.bufferSize()));
+    /** Called round the level render event: effects only draw while a collector is set. */
+    public static void begin(SubmitNodeCollector c) { collector = c; }
+
+    /** The frame's collector, for blocks and text (null outside the level pass). */
+    public static @Nullable SubmitNodeCollector collector() { return collector; }
+
+    public static void end() {
+        INSTANCE.endBatch();
+        collector = null;
+    }
+
+    @Override
+    public VertexConsumer getBuffer(RenderType type) {
+        return open.computeIfAbsent(type, t -> new Recorder());
+    }
+
+    @Override
+    public void endBatch() {
+        if (open.isEmpty()) return;
+        SubmitNodeCollector c = collector;
+        if (c != null) {
+            PoseStack identity = new PoseStack();
+            for (Map.Entry<RenderType, Recorder> e : open.entrySet()) {
+                Recorder r = e.getValue();
+                if (r.count == 0) continue;
+                Recorder snapshot = r.snapshot();
+                c.submitCustomGeometry(identity, e.getKey(), (pose, vc) -> snapshot.replay(vc));
             }
-            source = MultiBufferSource.immediateWithBuffers(fixed, new BufferBuilder(2048));
         }
-        return source;
+        open.clear();
+    }
+
+    /** Records vertices (every attribute; the target format takes what it uses). */
+    static final class Recorder implements VertexConsumer {
+        private static final int STRIDE = 12; // x y z color u v overlay light nx ny nz flags
+        float[] f = new float[STRIDE * 64];
+        int count;
+        private int base = -STRIDE;
+
+        Recorder snapshot() {
+            Recorder r = new Recorder();
+            r.f = Arrays.copyOf(f, count * STRIDE);
+            r.count = count;
+            return r;
+        }
+
+        void replay(VertexConsumer vc) {
+            for (int i = 0, o = 0; i < count; i++, o += STRIDE) {
+                vc.addVertex(f[o], f[o + 1], f[o + 2]);
+                int flags = Float.floatToRawIntBits(f[o + 11]);
+                if ((flags & 1) != 0) vc.setColor(Float.floatToRawIntBits(f[o + 3]));
+                if ((flags & 2) != 0) vc.setUv(f[o + 4], f[o + 5]);
+                if ((flags & 4) != 0) vc.setOverlay(Float.floatToRawIntBits(f[o + 6]));
+                if ((flags & 8) != 0) vc.setLight(Float.floatToRawIntBits(f[o + 7]));
+                if ((flags & 16) != 0) vc.setNormal(f[o + 8], f[o + 9], f[o + 10]);
+            }
+        }
+
+        private void flag(int bit) {
+            f[base + 11] = Float.intBitsToFloat(Float.floatToRawIntBits(f[base + 11]) | bit);
+        }
+
+        @Override
+        public VertexConsumer addVertex(float x, float y, float z) {
+            if ((count + 1) * STRIDE > f.length) f = Arrays.copyOf(f, f.length * 2);
+            base = count * STRIDE;
+            count++;
+            f[base] = x; f[base + 1] = y; f[base + 2] = z;
+            f[base + 11] = Float.intBitsToFloat(0);
+            return this;
+        }
+
+        @Override
+        public VertexConsumer setColor(int r, int g, int b, int a) {
+            return setColor((a & 255) << 24 | (r & 255) << 16 | (g & 255) << 8 | (b & 255));
+        }
+
+        @Override
+        public VertexConsumer setColor(int argb) {
+            f[base + 3] = Float.intBitsToFloat(argb); flag(1);
+            return this;
+        }
+
+        @Override
+        public VertexConsumer setUv(float u, float v) {
+            f[base + 4] = u; f[base + 5] = v; flag(2);
+            return this;
+        }
+
+        @Override
+        public VertexConsumer setUv1(int u, int v) {
+            f[base + 6] = Float.intBitsToFloat((u & 65535) | (v & 65535) << 16); flag(4);
+            return this;
+        }
+
+        @Override
+        public VertexConsumer setUv2(int u, int v) {
+            f[base + 7] = Float.intBitsToFloat((u & 65535) | (v & 65535) << 16); flag(8);
+            return this;
+        }
+
+        @Override
+        public VertexConsumer setNormal(float x, float y, float z) {
+            f[base + 8] = x; f[base + 9] = y; f[base + 10] = z; flag(16);
+            return this;
+        }
+
+        @Override
+        public VertexConsumer setLineWidth(float width) { return this; }
     }
 }

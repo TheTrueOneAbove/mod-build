@@ -1,5 +1,7 @@
 package com.trueoneabove.client.ability;
 
+import com.trueoneabove.client.Buffers;
+
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
@@ -10,8 +12,7 @@ import com.trueoneabove.client.FxRenderTypes;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.LevelRenderer;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.block.BlockRenderDispatcher;
+import com.trueoneabove.client.BlockDraw;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.core.BlockPos;
 import net.minecraft.util.Mth;
@@ -141,11 +142,11 @@ final class BlockDominionClient extends Part {
     }
 
     @Override
-    public void render(PoseStack ps, MultiBufferSource.BufferSource buf, Camera cam, float pt) {
+    public void render(PoseStack ps, Buffers buf, Camera cam, float pt) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null) return;
         Draw.axes(cam);
-        Vec3 cp = cam.getPosition();
+        Vec3 cp = cam.position();
         Matrix4f m = ps.last().pose();
         VertexConsumer add = buf.getBuffer(FxRenderTypes.GATE_ADD);
         float t = now() + pt;
@@ -180,11 +181,11 @@ final class BlockDominionClient extends Part {
     }
 
     @Override
-    public boolean renderBlocks(PoseStack ps, MultiBufferSource.BufferSource buf, Camera cam, float pt) {
+    public boolean renderBlocks(PoseStack ps, Buffers buf, Camera cam, float pt) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null || !active()) return false;
-        Vec3 cp = cam.getPosition();
-        BlockRenderDispatcher br = mc.getBlockRenderer();
+        Vec3 cp = cam.position();
+        BlockDraw br = BlockDraw.get();
         BlockPos.MutableBlockPos lp = new BlockPos.MutableBlockPos();
         float t = now() + pt;
         boolean any = false;
@@ -195,13 +196,13 @@ final class BlockDominionClient extends Part {
             for (Map.Entry<Integer, Orb> oe : r.orbs.entrySet()) {
                 Vec3 p = place(who, r, oe.getKey(), oe.getValue(), t, pt);
                 float spin = (t - r.start) * (3f + oe.getKey() % 5) + oe.getKey() * 47f;
-                block(ps, buf, br, cp, oe.getValue().state, p, 0.7f, spin, LevelRenderer.getLightColor(mc.level, lp.set(p.x, p.y, p.z)));
+                block(ps, buf, br, cp, oe.getValue().state, p, 0.7f, spin, net.minecraft.util.LightCoordsUtil.getLightCoords(mc.level, lp.set(p.x, p.y, p.z)));
                 any = true;
             }
         }
         for (Shot s : shots) {
             Vec3 p = s.at(t);
-            block(ps, buf, br, cp, s.state, p, 0.8f, (t - s.start) * 40f + s.slot * 47f, LevelRenderer.getLightColor(mc.level, lp.set(p.x, p.y, p.z)));
+            block(ps, buf, br, cp, s.state, p, 0.8f, (t - s.start) * 40f + s.slot * 47f, net.minecraft.util.LightCoordsUtil.getLightCoords(mc.level, lp.set(p.x, p.y, p.z)));
             any = true;
         }
         for (Bit b : bits) {
@@ -210,13 +211,13 @@ final class BlockDominionClient extends Part {
             Vec3 p = new Vec3(b.x, b.y - 0.04f * a * a, b.z);
             float s = 0.7f * (1f - Fx.clamp01((a - 14f) / 10f));
             if (s <= 0.02f) continue;
-            block(ps, buf, br, cp, b.state, p, s, a * 12f, LevelRenderer.getLightColor(mc.level, lp.set(p.x, p.y, p.z)));
+            block(ps, buf, br, cp, b.state, p, s, a * 12f, net.minecraft.util.LightCoordsUtil.getLightCoords(mc.level, lp.set(p.x, p.y, p.z)));
             any = true;
         }
         return any;
     }
 
-    private static void block(PoseStack ps, MultiBufferSource.BufferSource buf, BlockRenderDispatcher br, Vec3 cp, BlockState st,
+    private static void block(PoseStack ps, Buffers buf, BlockDraw br, Vec3 cp, BlockState st,
                               Vec3 p, float s, float spin, int light) {
         ps.pushPose();
         ps.translate(p.x - cp.x, p.y - cp.y, p.z - cp.z);
