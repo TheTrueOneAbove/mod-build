@@ -1758,16 +1758,7 @@ public final class GateClient {
 
     private static void drawSky(G g, float age, Matrix4f m, Matrix3f nm, VertexConsumer add, VertexConsumer blade, VertexConsumer smoke,
                                 Vec3 c, Vec3 tgt) {
-        float ck = Fx.smooth((age - 50f) / 70f) * (1f - Fx.smooth((age - (DURATION - 20f)) / 30f));
-        if (ck > 0.02f) {
-            float[] p = new float[3];
-            double top = g.oy + RISE + 62.0D;
-            for (int k = 0; k + 2 < g.cloud.length; k += 3) {
-                p[0] = (float) (g.cloud[k] - c.x); p[1] = (float) (top + g.cloud[k + 1] - c.y); p[2] = (float) (g.cloud[k + 2] - c.z);
-                GateGiant.flatQuad(smoke, m, p, 34f + (k % 7) * 3f, k * 0.7f + age * 0.002f, SMOKE_U, SMOKE2_V, SMOKE_U + C128, SMOKE2_V + C128,
-                        0.16f, 0.18f, 0.26f, 0.62f * ck);
-            }
-        }
+        // no cloud ceiling or sky fog: the sky stays clear while the Gate is open
         if (g.wall.length == 0 || age < 88f || age >= SWIRL_FROM) return;
         int n = g.wall.length / 4;
         for (int i = 0; i < n; i++) {
