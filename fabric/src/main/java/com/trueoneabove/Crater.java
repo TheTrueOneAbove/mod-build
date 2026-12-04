@@ -60,7 +60,7 @@ public final class Crater {
     /** How far above the rim the bowl is cleared (trees, hillsides). */
     private static final int ABOVE = 24;
     /** Give up on a job after this many ticks (a chunk that never loads). */
-    private static final int MAX_AGE = 2400;
+    static final int MAX_AGE = 2400;
     /** Send to clients, keep exact shapes (no neighbour reactions: nothing pops off or starts falling), no drops. */
     /**
      * Set quietly: no block-by-block updates to clients (each one makes the client relight and re-mesh as it comes,
@@ -76,7 +76,7 @@ public final class Crater {
     private static final Map<ServerLevel, it.unimi.dsi.fastutil.longs.LongOpenHashSet> RELIGHT = new HashMap<>();
     private static int resendClock, relightAge;
 
-    private static final TicketType TICKET = Compat.ticket("crater", MAX_AGE);
+    private static final TicketType TICKET = Tickets.CRATER;
 
     /** Columns within a reach, nearest the middle first: dx, dz pairs. */
     private static final Map<Integer, int[]> COLS = new HashMap<>();

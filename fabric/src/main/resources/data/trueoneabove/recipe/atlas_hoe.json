@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "pattern": [
+    "XX",
+    " S",
+    " S"
+  ],
+  "key": {
+    "X": "trueoneabove:atlas",
+    "S": "minecraft:stick"
+  },
+  "result": {
+    "id": "trueoneabove:atlas_hoe"
+  }
+}

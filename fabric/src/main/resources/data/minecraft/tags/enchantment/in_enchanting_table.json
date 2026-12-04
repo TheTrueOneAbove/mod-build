@@ -1,0 +1,11 @@
+{
+  "replace": false,
+  "values": [
+    "trueoneabove:flarial_ward",
+    "trueoneabove:flarial_edge",
+    "trueoneabove:flarial_sunder",
+    "trueoneabove:atlas_ward",
+    "trueoneabove:atlas_edge",
+    "trueoneabove:atlas_sunder"
+  ]
+}

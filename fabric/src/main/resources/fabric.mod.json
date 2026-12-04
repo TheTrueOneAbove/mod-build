@@ -15,6 +15,9 @@
 		],
 		"client": [
 			"com.trueoneabove.client.TrueOneAboveClient"
+		],
+		"fabric-gametest": [
+			"com.trueoneabove.gametest.SmokeTests"
 		]
 	},
 	"depends": {

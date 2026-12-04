@@ -1,0 +1,14 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "MM",
+    "MM"
+  ],
+  "key": {
+    "M": "trueoneabove:mini_flarial_shard"
+  },
+  "result": {
+    "id": "trueoneabove:flarial"
+  }
+}

@@ -51,6 +51,9 @@ jobs:
         with:
           distribution: temurin
           java-version: 25
+      - name: Server smoke test (game-test server loads the mod and its data)
+        working-directory: fabric
+        run: ./gradlew runGametest --no-daemon
       - name: Build Fabric 26.2 jar
         working-directory: fabric
         run: ./gradlew build --no-daemon

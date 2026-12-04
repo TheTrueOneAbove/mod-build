@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "pattern": [
+    "XX",
+    "XS",
+    " S"
+  ],
+  "key": {
+    "X": "trueoneabove:teto_ingot",
+    "S": "minecraft:stick"
+  },
+  "result": {
+    "id": "trueoneabove:teto_axe"
+  }
+}

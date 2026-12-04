@@ -160,7 +160,7 @@ public final class Wonderland {
         return new double[]{x, z};
     }
 
-    private static final TicketType ARRIVAL = Compat.ticket("arrival", 400);
+    private static final TicketType ARRIVAL = Tickets.ARRIVAL;
 
     /**
      * Asks the server to load (and, if need be, generate) the ground an arrival will use, off the main thread, so that

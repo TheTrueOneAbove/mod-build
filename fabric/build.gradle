@@ -32,3 +32,16 @@ java {
 	sourceCompatibility = JavaVersion.VERSION_25
 	targetCompatibility = JavaVersion.VERSION_25
 }
+
+loom {
+	runs {
+		// Server smoke test: the game-test server loads the mod and its data, runs gametest/SmokeTests and exits.
+		gametest {
+			server()
+			name 'Game Test'
+			vmArg '-Dfabric-api.gametest'
+			vmArg "-Dfabric-api.gametest.report-file=${project.layout.buildDirectory.get()}/gametest/junit.xml"
+			runDir 'build/gametest'
+		}
+	}
+}

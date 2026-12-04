@@ -1,0 +1,13 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "BBB"
+  ],
+  "key": {
+    "B": "minecraft:bread"
+  },
+  "result": {
+    "id": "trueoneabove:baguette"
+  }
+}

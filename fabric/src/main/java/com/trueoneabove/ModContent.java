@@ -37,7 +37,7 @@ public final class ModContent {
     /** Item properties for the item being registered right now (items need their id up front). */
     public static Item.Properties props() {
         if (currentItem == null) throw new IllegalStateException("props() outside item registration");
-        return props().setId(currentItem);
+        return new Item.Properties().setId(currentItem);
     }
 
     private static Identifier id(String name) { return Identifier.fromNamespaceAndPath(TrueOneAboveMod.MODID, name); }
@@ -204,6 +204,7 @@ public final class ModContent {
     /** Touching this class registers everything above; also registers the rest of the mod's content. */
     public static void register() {
         Sfx.init();
+        Tickets.init();
         com.trueoneabove.teto.TetoFeatures.init();
         WonderlandBiomes.init();
     }

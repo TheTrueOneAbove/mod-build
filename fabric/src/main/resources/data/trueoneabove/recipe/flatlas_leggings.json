@@ -1,0 +1,11 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "equipment",
+  "ingredients": [
+    "trueoneabove:atlas_leggings",
+    "trueoneabove:flarial_leggings"
+  ],
+  "result": {
+    "id": "trueoneabove:flatlas_leggings"
+  }
+}
