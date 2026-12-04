@@ -15,20 +15,9 @@ import java.util.UUID;
 public final class ClientHooks {
     private ClientHooks() {}
 
+    /** "Let there be light": plays the Gate of Babylon's opening (no gates, no swords). */
     public static void onAscend(UUID id, int duration) {
-        Minecraft mc = Minecraft.getInstance();
-        boolean local = mc.player != null && mc.player.getUUID().equals(id);
-        if (local && ClientState.localAscension(mc) == null && ClientState.prevCamera == null) {
-            ClientState.prevCamera = mc.options.getCameraType();
-            if (TOAConfig.CINEMATIC_CAMERA.get()) {
-                mc.options.setCameraType(CameraType.THIRD_PERSON_FRONT);
-            }
-        }
-        ClientState.startAscension(id, duration);
-        if (local) {
-            ClientState.flash(0.9f, 1f, 1f, 1f);
-            ClientState.addShake(0.4f);
-        }
+        GateClient.onLight(id, duration);
     }
 
     public static void onEmpower(UUID id, int kind, int ticks) {

@@ -2,7 +2,7 @@
 
 The **TheTrueOneAbove** account holds the power: white glowing model, new name, invulnerable, max Strength/Resistance/Regeneration/Saturation, permanent Night Vision. In every new world it holds **none of it until it says "Let there be light" in chat** (once per world; the world remembers). Others can be granted it with `/below` (needs awakening first).
 
-- **"Let there be light"** (chat, any capitalization): a 10 second cinematic. You rise into the sky on a pillar of golden light, arms spread and legs crossed, with a golden halo above your head, in Creative mode. All non-player entities freeze. Slow Falling afterwards.
+- **"Let there be light"** (chat, any capitalization): a 10 second cinematic, the Gate of Babylon's own opening without the gates or swords: the light gathers, a sigil wakes under your feet, you launch up a pillar of golden light while the camera cranes round you, then drift back down, in Creative mode. All non-player entities freeze. Slow Falling afterwards.
 - **Right Shift: tear reality.** You punch a hole in reality where you're looking (14 blocks). A black event horizon with an accretion disc and cracks across the sky opens for 5 seconds, pulls in mobs and kills everything near it. Screen shake, impact frame and a shattered-glass overlay.
 - **Mod menu: Esc > Options > the TheTrueOneAbove button** (top right). Lists every installed mod with details, plus a Config tab (camera, halo, flashing, shake, particles). Settings are saved in `trueoneabove-client.toml`.
 

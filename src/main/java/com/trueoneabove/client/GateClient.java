@@ -257,6 +257,9 @@ public final class GateClient {
          */
         int waitMax, held;
         boolean holding, released, commandSent;
+        /** "Let there be light": only the rise (pillar, sigil, climb, camera), no gates or swords; it lasts lightLen ticks. */
+        boolean light;
+        int lightLen;
         // the caster's own view when it all began (to cut away from and back to)
         Vec3 startEye, startLook;
         float startFov = 70f;
@@ -324,6 +327,40 @@ public final class GateClient {
         if (local || TOAConfig.GATE_MUSIC_OTHERS.get()) GateMusic.start(g);
     }
 
+    /**
+     * "Let there be light": the Gate's own opening (the gathering light, the sigil, the launch up the pillar, the
+     * cinematic crane) and nothing of the Gate after it: no gates, no swords. Plays for everyone in range.
+     */
+    public static void onLight(UUID id, int duration) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.level == null || mc.player == null) return;
+        Player who = mc.level.getPlayerByUUID(id);
+        if (who == null || who.distanceToSqr(mc.player) > 320.0 * 320.0) return;
+        G old = GATES.remove(id);
+        if (old != null && old == localGate) endLocal(old);
+        boolean local = mc.player.getUUID().equals(id);
+        float yaw = (float) Math.toRadians(who.yBodyRot);
+        G g = new G(id, who.getId(), ClientState.tick, who.getUUID().getLeastSignificantBits() ^ 0x5DEECE66DL,
+                who.getX(), who.getY(), who.getZ(), -Mth.sin(yaw), Mth.cos(yaw), local);
+        g.light = true;
+        g.lightLen = duration;
+        g.targetId = -1;
+        g.tx = g.ptx = who.getX() + g.fx * 20.0D; g.ty = g.pty = who.getY() + 1.0D; g.tz = g.ptz = who.getZ() + g.fz * 20.0D;
+        g.targetTick = ClientState.tick;
+        GATES.put(id, g);
+        play(SoundEvents.BELL_RESONATE, who.getX(), who.getY() + 2, who.getZ(), 1.6f, 0.6f);
+        play(SoundEvents.BEACON_ACTIVATE, who.getX(), who.getY() + 2, who.getZ(), 1.2f, 1.4f);
+        if (local) beginLocal(g, mc);
+    }
+
+    /** How high the caster of a Let there be light is above the ground at story time t: the Gate's climb, then back down. */
+    private static double liftLight(G g, double t) {
+        double down = g.lightLen - 44, back = Fx.smooth((float) ((t - down) / 36.0D));
+        double up = lift(Math.min(t, PEAK + 4.0D));
+        double bob = t > RISE_TO && t < down ? Math.sin((t - RISE_TO) * 0.07D) * 0.25D : 0.0D;
+        return (up + bob) * (1.0D - back);
+    }
+
     public static void onTarget(Packets.GateTarget m) {
         G g = GATES.get(m.caster);
         if (g == null) return;
@@ -386,6 +423,7 @@ public final class GateClient {
 
     /** Right-click or Alt from the caster while their Gate waits. Returns true if it was taken. */
     public static boolean command() {
+        if (localGate != null && localGate.light) return false;
         G g = localGate;
         if (g == null) return false;
         if (g.holding && !g.commandSent) {
@@ -639,6 +677,11 @@ public final class GateClient {
                 age = Gate.WAIT_AT;
             }
             if (g.end >= 0) g.holding = false;
+            if (g.light && age >= g.lightLen) {
+                if (g == localGate) endLocal(g);
+                it.remove();
+                continue;
+            }
             // the last sword outlives the Gate: it stands in its crater, then burns away
             boolean linger = g.finaleHit && age < SWORD_GONE + Gate.FLANK_LAST + 6;
             if (!linger && (age > DURATION + 50 || (g.end >= 0 && now - g.end > 50))) {
@@ -670,7 +713,16 @@ public final class GateClient {
         g.ink *= 0.45f;
         if (g.local) for (int c : CUTS) if (age == c) g.flash = Math.max(g.flash, 0.3f);
         if (g.ink < 0.4f) g.inkInvert = false;
-        if (!g.holding) beats(g, age);
+        if (!g.holding && !g.light) beats(g, age);
+        if (g.light) {
+            if (age <= PEAK) riseFx(g, age, rnd);
+            if (g.local) {
+                if (age == 2) trauma(g, 0.2f);
+                // the light fades into the sky: a last white flash as it ends
+                if (age == g.lightLen - 36) { trauma(g, 0.6f); g.flash = Math.max(g.flash, 0.8f); }
+            }
+            return;
+        }
         if (!g.holding && g.end < 0 && age <= PEAK) riseFx(g, age, rnd);
         if (age == BANG && g.end < 0) {
             // the gates burst open behind the caster
@@ -1064,15 +1116,15 @@ public final class GateClient {
     private static void controlLocal(G g, int age, Minecraft mc) {
         LocalPlayer p = mc.player;
         if (p == null) return;
-        double rise = lift(age);
-        double bob = age > RISE_TO ? Math.sin((age - RISE_TO) * 0.07D) * 0.25D : 0.0D;
+        double rise = g.light ? liftLight(g, age) : lift(age);
+        double bob = !g.light && age > RISE_TO ? Math.sin((age - RISE_TO) * 0.07D) * 0.25D : 0.0D;
         double dx = Mth.clamp(g.ox - p.getX(), -1.2D, 1.2D), dy = Mth.clamp(g.oy + rise + bob - p.getY(), -1.2D, 1.2D),
                 dz = Mth.clamp(g.oz - p.getZ(), -1.2D, 1.2D);
         p.setNoGravity(true);
         p.fallDistance = 0.0F;
         p.setDeltaMovement(dx, dy, dz);
         // while the Gate waits, the caster looks around and picks what to unleash it on
-        if (!g.holding) face(p, g, 1f);
+        if (!g.holding && !g.light) face(p, g, 1f);
     }
 
     /**
@@ -1196,7 +1248,7 @@ public final class GateClient {
 
     /** A tap of Alt: while a Gate of your own waits, it unleashes the swords. */
     public static void onAlt(Minecraft mc) {
-        if (localGate != null) command();
+        if (localGate != null && !localGate.light) command();
     }
 
     /** Every client tick: holding Alt for half a second in Atlas armor opens the Gate of Babylon (once per hold). */
@@ -1450,7 +1502,7 @@ public final class GateClient {
         }
 
         // 3b. the far gates, out to the horizon
-        drawFar(g, age, oAge, wallAge, alive, c, tgt, m, add);
+        if (!g.light) drawFar(g, age, oAge, wallAge, alive, c, tgt, m, add);
 
         // 4. weapons flying (they leave from where the loaded blade stood)
         for (Sword s : g.flying) {
@@ -1480,21 +1532,23 @@ public final class GateClient {
         }
 
         // 5b. the ceiling of cloud and the wall of swords
-        drawSky(g, wallAge, m, nm, add, blade, smoke, c, tgt);
+        if (!g.light) drawSky(g, wallAge, m, nm, add, blade, smoke, c, tgt);
 
         // 6. thousands of swords in rings round the caster
-        drawRings(g, wallAge, pt, c, tgt, m, nm, add, blade);
-        drawHalo(g, age, wallAge, pt, c, tgt, m, nm, add, blade);
+        if (!g.light) {
+            drawRings(g, wallAge, pt, c, tgt, m, nm, add, blade);
+            drawHalo(g, age, wallAge, pt, c, tgt, m, nm, add, blade);
+        }
 
         // 6b. giant rings of light in the sky behind and above the caster
-        drawSigil(g, age, wallAge, alive, c, m, add);
+        if (!g.light) drawSigil(g, age, wallAge, alive, c, m, add);
 
         // 7a. swords swirling from the gates into the giant sword
-        drawSwirl(g, age, c, m, nm, add, blade);
+        if (!g.light) drawSwirl(g, age, c, m, nm, add, blade);
 
         // 7b. the giant sword (it has its own life: it outlasts the Gate)
-        GateGiant.draw(g, age, pt, c, m, solid, add);
-        for (int k = 0; k < Gate.RING; k++) {
+        if (!g.light) GateGiant.draw(g, age, pt, c, m, solid, add);
+        for (int k = 0; k < Gate.RING && !g.light; k++) {
             G f = g.flank[k];
             if (f == null) continue;
             float tf = age - Gate.flankDelay(k);
@@ -2072,7 +2126,7 @@ public final class GateClient {
         if (key == camKey) return camValid;
         camKey = key;
         float t = story(g, pt);
-        if (t < 0f || t >= DURATION) { camValid = false; return false; }
+        if (t < 0f || t >= (g.light ? g.lightLen : DURATION)) { camValid = false; return false; }
         Vec3 P = mc.player.getPosition(pt).add(0.0D, 1.5D, 0.0D);
         Vec3 Tt = targetNow(g, pt);
         shot(g, t, P, Tt, pt);
@@ -2425,6 +2479,30 @@ public final class GateClient {
                     lerp(u, ez + g.startLook.z * 10.0D, lookZ), Mth.lerp(u, g.startFov, camFov), camRoll * u);
             return;
         }
+        if (g.light) {
+            int homeAt = g.lightLen - 36;
+            if (t < PEAK) { pose(t); return; }
+            if (t < homeAt) {
+                // after the climb: a slow orbit round the risen caster, looking up at them, the sky opening behind
+                double u = (t - PEAK) / (double) (homeAt - PEAK), th = 2.6D + 1.1D * u, d = 12.0D - 3.0D * u;
+                double dx = R.fx * Math.cos(th) + R.rx * Math.sin(th), dz = R.fz * Math.cos(th) + R.rz * Math.sin(th);
+                look(R.cx + dx * d, R.cy - 3.0D + 2.5D * u, R.cz + dz * d, R.cx, R.cy + 0.6D, R.cz);
+                camFov = 62f;
+                camRoll = 0f;
+                return;
+            }
+            // the return: back to the caster's own eyes
+            double s2 = homeEase((t - homeAt) / 36.0D);
+            double u = 1.0D, th = 2.6D + 1.1D * u, d = 12.0D - 3.0D * u;
+            double dx = R.fx * Math.cos(th) + R.rx * Math.sin(th), dz = R.fz * Math.cos(th) + R.rz * Math.sin(th);
+            look(R.cx + dx * d, R.cy - 3.0D + 2.5D * u, R.cz + dz * d, R.cx, R.cy + 0.6D, R.cz);
+            Minecraft mc2 = Minecraft.getInstance();
+            Vec3 eye2 = mc2.player.getEyePosition(pt), look2 = mc2.player.getViewVector(pt);
+            put(lerp(s2, camX, eye2.x), lerp(s2, camY, eye2.y), lerp(s2, camZ, eye2.z),
+                    lerp(s2, lookX, eye2.x + look2.x * 10.0D), lerp(s2, lookY, eye2.y + look2.y * 10.0D), lerp(s2, lookZ, eye2.z + look2.z * 10.0D),
+                    Mth.lerp((float) s2, 62f, g.startFov), 0f);
+            return;
+        }
         if (t < HOME_FROM) { pose(t); return; }
         // the return: back to the caster's own eyes
         double s = homeEase((t - HOME_FROM) / (double) (DURATION - HOME_FROM));
@@ -2448,7 +2526,7 @@ public final class GateClient {
      * lift never drags into the next. If no height up to 48 blocks sees it (a roof over the opponent), it doesn't lift.
      */
     private static void keepSight(G g, Minecraft mc, float t, float pt) {
-        boolean on = !g.holding && t >= PEAK && t < HOME_FROM;
+        boolean on = !g.holding && !g.light && t >= PEAK && t < HOME_FROM;
         if (!on) { sightPrev = sightCur = sightWant = 0f; sightCut = -1; return; }
         boolean cut = poseCut != sightCut && !poseGlide;
         sightCut = poseCut;
@@ -2556,7 +2634,7 @@ public final class GateClient {
         event.setPitch(Mth.clamp(pitch, -89.9f, 89.9f));
         event.setRoll(camRoll + Mth.sin(t * 2.3f) * sh * 1.6f);
         Minecraft mc = Minecraft.getInstance();
-        if (g != null && mc.player != null && !g.holding) face(mc.player, g, pt);
+        if (g != null && mc.player != null && !g.holding && !g.light) face(mc.player, g, pt);
         return true;
     }
 
