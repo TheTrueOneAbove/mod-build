@@ -43,5 +43,11 @@ loom {
 			vmArg "-Dfabric-api.gametest.report-file=${project.layout.buildDirectory.get()}/gametest/junit.xml"
 			runDir 'build/gametest'
 		}
+		clientGametest {
+			client()
+			name 'Client Game Test'
+			vmArg '-Dfabric.client.gametest'
+			runDir 'build/clientgametest'
+		}
 	}
 }
