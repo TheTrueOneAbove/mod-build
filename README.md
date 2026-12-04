@@ -89,10 +89,13 @@ Also (with or without DH): changing dimension in singleplayer no longer pauses t
 - The freeze only touches dimensions with players in them, and only gives gravity back to what it took it from.
 - The quasars are cheaper to draw (far less overdraw), and the JayRSky sky no longer rebuilds when the frame rate dips.
 
+## Infinity
+Gojo's Limitless, always on for TheTrueOneAbove and for anyone holding the Power of JayRSky: an invisible field round you. Anything moving towards you (mobs, arrows, falling blocks, TNT) slows the closer it gets and stops about 1.7 blocks from your body, so it never touches you; melee and projectile blows from bodies near you are cancelled too. Things moving away or sideways, your own pets, dropped items and XP are not affected. Turn it off and on with `/trueoneabove infinity`. It costs one entity scan a tick.
+
 ## Alt abilities (ported from God Wand)
 Alt casts the Gate of Babylon by default. To bind it to another ability: **Esc > Options > TheTrueOneAbove > Config > Alt ability**. Click for the next one, Shift-click for the one before (or set `altAbility` in `trueoneabove-client.toml`). Like the Gate, they all need at least one piece of Atlas armor on.
 
-These are the God Wand mod's skills, rebuilt for Forge 1.20.1 from its MIT-licensed code (see THIRD_PARTY_NOTICES.md). Its sounds and art are not used: they play vanilla sounds and are drawn in this mod's own style. Phones get smaller radii and fewer pieces.
+These are the God Wand mod's skills, rebuilt for Forge 1.20.1 from its MIT-licensed code (see THIRD_PARTY_NOTICES.md). Its sounds and art are used too, with the owners' permission (see THIRD_PARTY_NOTICES.md). Phones get smaller radii and fewer pieces.
 
 - **Spatial Path**: hold Alt to toggle. The terrain parts round you as you walk; attacks and arrows can't touch you.
 - **Stone Cannon**: hold Alt to charge a boulder (it grows in stages), let go to fire it.

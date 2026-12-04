@@ -67,6 +67,7 @@ public class ServerEvents {
 
     private static void playerTick(ServerPlayer player) {
         Powers.tick(player);
+        Infinity.tick(player);
         Armor.tick(player);
         Gifts.tick(player);
         Below.tick(player);
@@ -126,7 +127,7 @@ public class ServerEvents {
     public void onPlayerHurt(LivingAttackEvent event) {
         // TheTrueOneAbove can't be hurt; neither can anyone while their Gate of Babylon is open
         if (event.getEntity() instanceof Player p && (TrueOneAboveMod.isTheOne(p) || Gate.isActive(p.getUUID())
-                || com.trueoneabove.ability.Abilities.protects(p, event.getSource()))) {
+                || com.trueoneabove.ability.Abilities.protects(p, event.getSource()) || Infinity.blocks(p, event.getSource()))) {
             event.setCanceled(true);
         }
     }
@@ -204,6 +205,14 @@ public class ServerEvents {
         event.getDispatcher().register(Commands.literal("Below").requires(may).redirect(belowNode));
 
         event.getDispatcher().register(Commands.literal("trueoneabove")
+                .then(Commands.literal("infinity").executes(ctx -> {
+                    var who = ctx.getSource().getPlayerOrException();
+                    boolean on = Infinity.toggle(who);
+                    ctx.getSource().sendSuccess(() -> Component.literal(on
+                            ? "§bInfinity on: nothing that moves at you will reach you."
+                            : "§7Infinity off."), false);
+                    return 1;
+                }))
                 .then(Commands.literal("dimensions").executes(ctx -> {
                     var server = ctx.getSource().getServer();
                     StringBuilder sb = new StringBuilder();
