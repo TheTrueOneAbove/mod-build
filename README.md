@@ -51,11 +51,7 @@ Every push builds it in GitHub Actions. Download it from the **Releases** page, 
 - The reality break pulls from **64 blocks** away. Slashes are drawn super thick.
 
 ## Distant Horizons
-If Distant Horizons is installed, the mod tunes it through DH's own API (nothing is written to DH's config file, and every override is given back when it's no longer needed). All of it is under `[distantHorizons]` in `trueoneabove-client.toml`:
-- **Phones:** DH uses 2 worker threads running 60% of the time (DH's default on an 8-core phone is 4 threads at 100%), so the built-in server and the render thread keep their cores. `phoneThreads`, `phoneThreadRunTime`.
-- **Wonderland:** no new LOD generation in wonderland.jar's ~45 dimensions; LODs already made still draw. `generateInWonderland`.
-- **Heavy moments:** while a universe cut is carving, a black hole is tearing up the ground or the Will is reshaping chunks, DH's threads back off to 15% so it isn't rebuilding every touched chunk at the same time. `backOffDuringHeavyEdits`.
-- `enabled = false` leaves DH completely alone.
+The mod no longer touches Distant Horizons at all: it never limits its threads, CPU share or terrain generation, and gives back any override it had set. The old `[distantHorizons]` options in `trueoneabove-client.toml` are ignored.
 
 Also (with or without DH): changing dimension in singleplayer no longer pauses the game for a split second, which in 1.20.1 saves all ~50 dimensions on every rift (`noSaveOnDimensionChange`), and the mod menu no longer pauses (same full save).
 

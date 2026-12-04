@@ -233,7 +233,7 @@ public class ClientEvents {
         private static void clientTick() {
             Minecraft mc = Minecraft.getInstance();
             if (com.trueoneabove.compat.DistantHorizonsCompat.PRESENT) {
-                com.trueoneabove.compat.DistantHorizonsCompat.tick(TOAConfig.DH_TUNING.get(), Device.phone(),
+                com.trueoneabove.compat.DistantHorizonsCompat.tick(false /* never throttle or override Distant Horizons */, Device.phone(),
                         TOAConfig.DH_PHONE_THREADS.get(), TOAConfig.DH_PHONE_CPU.get(),
                         mc.level != null && com.trueoneabove.Wonderland.isWonderland(mc.level),
                         TOAConfig.DH_WONDERLAND_GENERATION.get(), TOAConfig.DH_YIELD.get());
