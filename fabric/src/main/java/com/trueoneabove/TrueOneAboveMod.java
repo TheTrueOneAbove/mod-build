@@ -4,6 +4,7 @@ import net.fabricmc.api.ModInitializer;
 import net.minecraft.server.MinecraftServer;
 
 public class TrueOneAboveMod implements ModInitializer {
+    public static final org.slf4j.Logger LOGGER = org.slf4j.LoggerFactory.getLogger("trueoneabove");
     public static final String MODID = "trueoneabove";
     public static final com.trueoneabove.net.Channel PACKET_HANDLER = new com.trueoneabove.net.Channel();
 
