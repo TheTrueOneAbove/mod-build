@@ -64,6 +64,32 @@ public final class FxRenderTypes extends RenderType {
                     .setWriteMaskState(COLOR_WRITE)
                     .createCompositeState(false));
 
+    public static final net.minecraft.resources.ResourceLocation GW_SWORDS_TEX =
+            new net.minecraft.resources.ResourceLocation(com.trueoneabove.TrueOneAboveMod.MODID, "textures/fx/gw_swords.png");
+
+    /** God Wand's sword sprites as the Gate's weapons: textured, alpha-cut, full-bright. */
+    public static final RenderType GW_BLADE = create("trueoneabove_gw_blade",
+            DefaultVertexFormat.NEW_ENTITY, VertexFormat.Mode.QUADS, 65536, true, false,
+            RenderType.CompositeState.builder()
+                    .setShaderState(RENDERTYPE_ENTITY_CUTOUT_NO_CULL_SHADER)
+                    .setTextureState(new TextureStateShard(GW_SWORDS_TEX, true, false))
+                    .setTransparencyState(NO_TRANSPARENCY)
+                    .setCullState(NO_CULL)
+                    .setLightmapState(LIGHTMAP)
+                    .setOverlayState(OVERLAY)
+                    .createCompositeState(true));
+
+    /** The glow round those swords (their light-sword sprites): additive. */
+    public static final RenderType GW_SWORD_ADD = create("trueoneabove_gw_sword_add",
+            DefaultVertexFormat.POSITION_COLOR_TEX, VertexFormat.Mode.QUADS, 65536, false, false,
+            RenderType.CompositeState.builder()
+                    .setShaderState(POS_COL_TEX)
+                    .setTextureState(new TextureStateShard(GW_SWORDS_TEX, true, false))
+                    .setTransparencyState(LIGHTNING_TRANSPARENCY)
+                    .setCullState(NO_CULL)
+                    .setWriteMaskState(COLOR_WRITE)
+                    .createCompositeState(false));
+
     public static final net.minecraft.resources.ResourceLocation GW_TEX =
             new net.minecraft.resources.ResourceLocation(com.trueoneabove.TrueOneAboveMod.MODID, "textures/fx/gw_vfx.png");
 

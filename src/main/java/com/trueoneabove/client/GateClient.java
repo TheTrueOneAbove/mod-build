@@ -1246,77 +1246,48 @@ public final class GateClient {
                 .uv2(Fx.FULL_BRIGHT).normal(nm, nx, ny, nz).endVertex();
     }
 
-    /** The sword sprite (256 px, tip at the top right) and its glow (the sword at 11/16 size in the middle). */
-    static final float SWORD_U0 = 0.5f * T, SWORD_U1 = 255.5f * T, SWORD_V0 = 512.5f * T, SWORD_V1 = 767.5f * T;
-    static final float SWORD_GLOW_U0 = 256.5f * T, SWORD_GLOW_U1 = 511.5f * T;
-    /** How many swords this frame were drawn as real 3D models (the nearest ones), and how many may be. */
-    /** The opaque buffer the 3D swords go into (set each frame in render). */
-    private static VertexConsumer coreBuf;
-
-    /** Polygons the 3D swords may cost a frame (each one is drawn and lit by the CPU): far fewer on a phone. */
-    private static int quadCap() {
-        boolean phone = Device.phone();
-        return q() == 2 ? (phone ? 12000 : 48000) : q() == 1 ? (phone ? 6000 : 24000) : (phone ? 2500 : 9000);
-    }
-    private static int solidQuads;
     /**
-     * How far (as a share of the usual distance) swords are drawn as 3D models: by distance alone, so a sword never
-     * flips between model and sprite from one frame to the next; it shrinks a little each frame that drew more
-     * than the budget and grows back slowly when there's room.
+     * God Wand's sword art (textures/fx/gw_swords.png, 1024 px): the three big swords for the ones near the camera, the
+     * six slim ones for the far, and its four light-swords as the glow. Each row is u0, v0, u1, v1 in pixels.
      */
-    private static float nearScale = 1f;
+    private static final float[][] GW_BIG = {{7, 259, 185, 977}, {199, 259, 377, 977}, {391, 259, 569, 977}};
+    private static final float[][] GW_SLIM = {{17, 3, 47, 246}, {76, 2, 116, 246}, {144, 4, 177, 245},
+            {212, 3, 236, 247}, {268, 3, 308, 246}, {338, 4, 366, 245}};
+    private static final float[][] GW_LIGHT = {{780, 5, 820, 246}, {841, 5, 887, 246}, {901, 5, 955, 246}, {962, 5, 1022, 246}};
+    /** The additive buffer for the swords' glow (set each frame in render). */
+    private static VertexConsumer swordAdd;
 
     /**
-     * One sword, tip along (dx, dy, dz), centred on (cx, cy, cz) relative to the camera (it sits at the origin here).
-     * Near the camera it is the real 3D model (GateModel: the full one up close, the lighter one beyond), its blade
-     * turned half towards the camera and half flat across its flight, easing between the two with distance; further
-     * away it is the sprite painted from that model, turned to the camera. Then its glow, and a streak when it flies.
+     * One sword, tip along (dx, dy, dz), centred on (cx, cy, cz) relative to the camera (it sits at the origin here):
+     * God Wand's sword art as a sprite turned across the blade to face the camera (the big art up close, the slim
+     * one further off), then its glow, and a streak when it flies. Sprites cost two triangles a sword, where the 3D
+     * model cost hundreds: this is what keeps a wall of thousands of swords cheap on a phone.
      */
     private static void weapon(VertexConsumer blade, VertexConsumer add, Matrix4f m, Matrix3f nm,
                                float cx, float cy, float cz, float dx, float dy, float dz, float len, int variant,
                                float glow, float trail) {
-        float d2 = cx * cx + cy * cy + cz * cz, near = len * 12f * nearScale;
+        float d2 = cx * cx + cy * cy + cz * cz, near = len * 14f;
         // across the blade, facing the camera
         float sx = dy * -cz - dz * -cy, sy = dz * -cx - dx * -cz, sz = dx * -cy - dy * -cx;
         float sl = Mth.sqrt(sx * sx + sy * sy + sz * sz);
         if (sl < 1.0E-4f) { sx = rx; sy = ry; sz = rz; } else { sx /= sl; sy /= sl; sz /= sl; }
-        // (the hard stop at one and a half times the budget only guards the frame time in an extreme case)
-        boolean solid = d2 < near * near && coreBuf != null && solidQuads < quadCap() * 3 / 2;
-        if (solid) {
-            // half turned to the world (flat across its flight: d x up), so it reads as a solid thing in 3D; all
-            // the way to facing the camera at the edge of the near range, where it becomes the sprite
-            float fixedK = 0.5f * (1f - Fx.smooth((Mth.sqrt(d2) - 0.5f * near) / (0.5f * near)));
-            float wx = -dz, wz = dx, wl = Mth.sqrt(wx * wx + wz * wz);
-            if (wl > 1.0E-4f && fixedK > 0.01f) {
-                wx /= wl; wz /= wl;
-                if (wx * sx + wz * sz < 0f) { wx = -wx; wz = -wz; }
-                sx = Mth.lerp(fixedK, sx, wx); sy = Mth.lerp(fixedK, sy, 0f); sz = Mth.lerp(fixedK, sz, wz);
-                float dd = sx * dx + sy * dy + sz * dz;
-                sx -= dx * dd; sy -= dy * dd; sz -= dz * dd;
-                sl = Mth.sqrt(sx * sx + sy * sy + sz * sz);
-                if (sl > 1.0E-4f) { sx /= sl; sy /= sl; sz /= sl; }
-            }
-        }
-        // the sprite's diagonal (grip corner to tip corner) along the blade: right = (d + s) h, up = (d - s) h
-        float h = len * 0.25f; // len / (2 sqrt 2), times sqrt 2 for the normalised (d +- s) / sqrt 2
-        float ax = (dx + sx) * h, ay = (dy + sy) * h, az = (dz + sz) * h;
-        float bx = (dx - sx) * h, by = (dy - sy) * h, bz = (dz - sz) * h;
+        float[] cell = d2 < near * near ? GW_BIG[variant % 3] : GW_SLIM[variant % 6];
+        float aspect = (cell[2] - cell[0]) / (cell[3] - cell[1]);
+        float u0 = (cell[0] + 0.5f) * T, v0 = (cell[1] + 0.5f) * T, u1 = (cell[2] - 0.5f) * T, v1 = (cell[3] - 0.5f) * T;
         // the face's normal: s x d
         float nx = sy * dz - sz * dy, ny = sz * dx - sx * dz, nz = sx * dy - sy * dx;
         if (nx * -cx + ny * -cy + nz * -cz < 0f) { nx = -nx; ny = -ny; nz = -nz; }
-        if (solid) {
-            float hl = len * 0.5f;
-            boolean full = d2 < len * len * (Device.phone() ? 4f : 9f);
-            solidQuads += GateModel.quads(full);
-            // tip at c + d len/2; the model runs from the tip back along -d
-            GateModel.draw(coreBuf, m, full, cx + dx * hl, cy + dy * hl, cz + dz * hl, -dx, -dy, -dz, sx, sy, sz, nx, ny, nz, len, 1f);
-        } else {
-            spriteFace(blade, m, nm, cx, cy, cz, ax, ay, az, bx, by, bz, nx, ny, nz);
-        }
-        if (glow > 0.01f) {
-            float gk = 16f / 11f;
-            quad(add, m, cx, cy, cz, ax * gk, ay * gk, az * gk, bx * gk, by * gk, bz * gk,
-                    SWORD_GLOW_U0, SWORD_V0, SWORD_GLOW_U1, SWORD_V1, 1f, 0.95f, 0.82f, glow);
+        float hw = len * aspect * 0.5f, hl = len * 0.5f;
+        float ax = sx * hw, ay = sy * hw, az = sz * hw, bx = dx * hl, by = dy * hl, bz = dz * hl;
+        bladeVertex(blade, m, nm, cx - ax - bx, cy - ay - by, cz - az - bz, u0, v1, nx, ny, nz);
+        bladeVertex(blade, m, nm, cx + ax - bx, cy + ay - by, cz + az - bz, u1, v1, nx, ny, nz);
+        bladeVertex(blade, m, nm, cx + ax + bx, cy + ay + by, cz + az + bz, u1, v0, nx, ny, nz);
+        bladeVertex(blade, m, nm, cx - ax + bx, cy - ay + by, cz - az + bz, u0, v0, nx, ny, nz);
+        if (glow > 0.01f && swordAdd != null) {
+            float[] g = GW_LIGHT[variant & 3];
+            float gw = len * 0.5f * 1.08f * (g[2] - g[0]) / (g[3] - g[1]) * 1.8f, gl = len * 0.5f * 1.08f;
+            quad(swordAdd, m, cx, cy, cz, sx * gw, sy * gw, sz * gw, dx * gl, dy * gl, dz * gl,
+                    (g[0] + 0.5f) * T, (g[1] + 0.5f) * T, (g[2] - 0.5f) * T, (g[3] - 0.5f) * T, 1f, 0.95f, 0.82f, glow);
         }
         if (trail > 0.05f) {
             float w = len * 0.09f;
@@ -1333,15 +1304,6 @@ public final class GateClient {
         }
     }
 
-    /** The whole sprite on one face, centred on (cx, cy, cz): a = half its width (to the right), b = half its height. */
-    private static void spriteFace(VertexConsumer vc, Matrix4f m, Matrix3f nm, float cx, float cy, float cz,
-                                   float ax, float ay, float az, float bx, float by, float bz, float nx, float ny, float nz) {
-        bladeVertex(vc, m, nm, cx - ax - bx, cy - ay - by, cz - az - bz, SWORD_U0, SWORD_V1, nx, ny, nz);
-        bladeVertex(vc, m, nm, cx + ax - bx, cy + ay - by, cz + az - bz, SWORD_U1, SWORD_V1, nx, ny, nz);
-        bladeVertex(vc, m, nm, cx + ax + bx, cy + ay + by, cz + az + bz, SWORD_U1, SWORD_V0, nx, ny, nz);
-        bladeVertex(vc, m, nm, cx - ax + bx, cy - ay + by, cz - az + bz, SWORD_U0, SWORD_V0, nx, ny, nz);
-    }
-
     public static void render(PoseStack ps, MultiBufferSource.BufferSource buf, Camera cam, float pt) {
         if (GATES.isEmpty()) return;
         Vector3f lk = cam.getLookVector(), lf = cam.getLeftVector(), up = cam.getUpVector();
@@ -1352,18 +1314,15 @@ public final class GateClient {
         Matrix4f m = ps.last().pose();
         Matrix3f nm = ps.last().normal();
         VertexConsumer add = buf.getBuffer(FxRenderTypes.GATE_ADD);
-        VertexConsumer blade = buf.getBuffer(FxRenderTypes.GATE_BLADE);
+        VertexConsumer blade = buf.getBuffer(FxRenderTypes.GW_BLADE);
+        swordAdd = buf.getBuffer(FxRenderTypes.GW_SWORD_ADD);
         VertexConsumer smoke = buf.getBuffer(FxRenderTypes.GATE_SMOKE);
         VertexConsumer solid = buf.getBuffer(FxRenderTypes.CORE);
         // the far gates are drawn no further off than this (nearer and smaller in proportion past it, which looks the
         // same), so the view's far limit never cuts them off, whatever the render distance
         farReach = Mth.clamp(Minecraft.getInstance().options.renderDistance().get() * 24f, 96f, 480f);
-        if (solidQuads > quadCap()) nearScale = Math.max(0.1f, nearScale * 0.85f);
-        else if (solidQuads < quadCap() * 0.7f) nearScale = Math.min(1f, nearScale * 1.02f);
-        solidQuads = 0;
-        coreBuf = solid;
         for (G g : GATES.values()) draw(g, m, nm, add, blade, smoke, solid, c, pt);
-        coreBuf = null;
+        swordAdd = null;
     }
 
     private static void draw(G g, Matrix4f m, Matrix3f nm, VertexConsumer add, VertexConsumer blade, VertexConsumer smoke,
