@@ -41,3 +41,18 @@ jobs:
         with:
           name: thetrueoneabove-jar
           path: build/libs/*.jar
+  fabric:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 25
+      - name: Build Fabric 26.2 jar
+        working-directory: fabric
+        run: ./gradlew build --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: thetrueoneabove-fabric-26.2-jar
+          path: fabric/build/libs/*.jar
