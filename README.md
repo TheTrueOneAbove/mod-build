@@ -223,3 +223,5 @@ The sky wall is now the hex lattice from God Wand's Sword Rain (760 / 460 / 220 
   - looking up as the flanking swords fall.
 
   The Gate now runs about 37 seconds (the strike lands at 32.5 s) so the five-second swirl and the flanking swords are in the film.
+
+Arriving in JayRSky wearing any piece of Atlas, Flarial or Flatlas armor skips the dimension-change loading screen entirely.

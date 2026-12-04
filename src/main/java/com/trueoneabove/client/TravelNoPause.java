@@ -9,6 +9,7 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.ScreenEvent;
+import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
@@ -36,6 +37,19 @@ public final class TravelNoPause {
         @Override public boolean isPauseScreen() { return false; }
     }
 
+    /**
+     * Whether the player was wearing Atlas / Flarial armor (any piece) a tick ago: the screen opens before the new
+     * player's equipment arrives from the server, so the last known state is the one to go by.
+     */
+    private static boolean armored;
+
+    @SubscribeEvent
+    public static void onTick(TickEvent.ClientTickEvent event) {
+        if (event.phase != TickEvent.Phase.END) return;
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player != null && mc.level != null) armored = com.trueoneabove.Armor.pieces(mc.player) > 0;
+    }
+
     @SubscribeEvent
     public static void onOpen(ScreenEvent.Opening event) {
         Screen s = event.getNewScreen();
@@ -44,6 +58,11 @@ public final class TravelNoPause {
         if (c != ProgressScreen.class && c != ReceivingLevelScreen.class) return;
         Minecraft mc = Minecraft.getInstance();
         // only mid-game dimension changes in singleplayer: joining a world, multiplayer and menus are left alone
+        // arriving in JayRSky in Atlas / Flarial armor: no loading screen at all, straight into the world
+        if (mc.level != null && armored && com.trueoneabove.ModContent.isJayRSky(mc.level)) {
+            event.setCanceled(true);
+            return;
+        }
         if (mc.level == null || !mc.hasSingleplayerServer() || !TOAConfig.NO_PAUSE_SAVE_ON_TRAVEL.get()) return;
         event.setNewScreen(c == ProgressScreen.class ? new NoPauseProgress() : new NoPauseReceiving());
     }
