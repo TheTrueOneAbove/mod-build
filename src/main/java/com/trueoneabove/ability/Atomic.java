@@ -198,14 +198,18 @@ public final class Atomic extends Power {
         if (a < WAIT && ia % 28 == 0 && ia > 0) lvl.playSound(null, c.x, c.y, c.z, Sfx.HEARTBEAT.get(), SoundSource.PLAYERS, 2.0F + a / 200.0F, Sfx.p(0.6F));
         if (a < CHARGE && ia % 40 == 20) lvl.playSound(null, c.x, c.y, c.z, Sfx.HUM.get(), SoundSource.PLAYERS, 2.5F, Sfx.p(0.5F + a / 760.0F));
         if (a < CHARGE && ia % 6 == 0) {
-            lvl.sendParticles(ParticleTypes.END_ROD, c.x, c.y + 0.2D, c.z, 3, CAGE * 0.4D, 0.1D, CAGE * 0.4D, 0.02D);
+            lvl.sendParticles(ParticleTypes.REVERSE_PORTAL, c.x, c.y + 0.2D, c.z, 4, CAGE * 0.4D, 0.1D, CAGE * 0.4D, 0.02D);
+            lvl.sendParticles(ParticleTypes.END_ROD, c.x, c.y + 0.2D, c.z, 1, CAGE * 0.4D, 0.1D, CAGE * 0.4D, 0.02D);
         }
+        // the premium layers: a riser that lands on the word, the katana leaving its sheath as the blade forms
+        if (ia == 236) lvl.playSound(null, c.x, c.y, c.z, Sfx.ATOMIC_RISER.get(), SoundSource.PLAYERS, 3.0F, 1.0F);
+        if (ia == 300) lvl.playSound(null, c.x, c.y, c.z, Sfx.ATOMIC_DRAW.get(), SoundSource.PLAYERS, 3.5F, 1.0F);
         if (ia == 170 || ia == 230 || ia == 290) lvl.playSound(null, c.x, c.y, c.z, Sfx.SURGE.get(), SoundSource.PLAYERS, 3.0F, Sfx.p(0.5F));
         if (!t.said && a >= WORD) {
             t.said = true;
             lvl.playSound(null, c.x, c.y, c.z, Sfx.AWAKEN.get(), SoundSource.PLAYERS, 4.0F, Sfx.p(1.6F));
             for (ServerPlayer pl : lvl.players()) {
-                if (pl.position().distanceToSqr(c) < 128.0D * 128.0D) pl.displayClientMessage(Component.literal("§fI am... §b§lAtomic."), true);
+                if (pl.position().distanceToSqr(c) < 128.0D * 128.0D) pl.displayClientMessage(Component.literal("§fI am... §d§lAtomic."), true);
             }
         }
         if (ia == 400) lvl.playSound(null, c.x, c.y, c.z, Sfx.POWER_DOWN.get(), SoundSource.PLAYERS, 4.0F, Sfx.p(0.5F));
@@ -223,6 +227,9 @@ public final class Atomic extends Power {
         Vec3 c = t.center;
         if (caster != null) Abilities.cooldown(caster, Ability.ATOMIC, 1200);
         lvl.playSound(null, c.x, c.y, c.z, Sfx.GW_ATOMIC_BLAST.get(), SoundSource.PLAYERS, 24.0F, 1.0F);
+        lvl.playSound(null, c.x, c.y, c.z, Sfx.ATOMIC_FLURRY.get(), SoundSource.PLAYERS, 8.0F, 1.0F);
+        lvl.playSound(null, c.x, c.y, c.z, Sfx.ATOMIC_BLAST.get(), SoundSource.PLAYERS, 12.0F, 1.0F);
+        lvl.playSound(null, c.x, c.y, c.z, Sfx.SHIMMER.get(), SoundSource.PLAYERS, 6.0F, 0.9F);
         lvl.playSound(null, c.x, c.y, c.z, Sfx.BOOM_HUGE.get(), SoundSource.PLAYERS, 5.0F, Sfx.p(0.4F));
         lvl.playSound(null, c.x, c.y, c.z, Sfx.THUNDER.get(), SoundSource.PLAYERS, 12.0F, Sfx.p(0.5F));
         lvl.playSound(null, c.x, c.y, c.z, Sfx.CRACK.get(), SoundSource.PLAYERS, 10.0F, Sfx.p(0.5F));

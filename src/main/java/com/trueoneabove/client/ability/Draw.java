@@ -42,11 +42,23 @@ final class Draw {
     }
 
     static void glow(VertexConsumer vc, Matrix4f m, float x, float y, float z, float s, float r, float g, float b, float a) {
-        if (a > 0.004f) billboard(vc, m, x, y, z, s, GLOW_U, ROW0_V, GLOW_U + C128, ROW0_V + C128, r, g, b, a);
+        if (a <= 0.004f) return;
+        billboard(vc, m, x, y, z, s, GLOW_U, ROW0_V, GLOW_U + C128, ROW0_V + C128, r, g, b, a);
+        // a big glow gets a second, wider and fainter halo: the soft bloom round bright things (skipped on phones)
+        if (s >= 3f && a > 0.12f && !com.trueoneabove.Platform.ANDROID) {
+            billboard(vc, m, x, y, z, s * 1.9f, GLOW_U, ROW0_V, GLOW_U + C128, ROW0_V + C128, r, g, b, a * 0.22f);
+        }
     }
 
     static void flare(VertexConsumer vc, Matrix4f m, float x, float y, float z, float s, float r, float g, float b, float a) {
-        if (a > 0.004f) billboard(vc, m, x, y, z, s, FLARE_U, ROW0_V, FLARE_U + C128, ROW0_V + C128, r, g, b, a);
+        if (a <= 0.004f) return;
+        billboard(vc, m, x, y, z, s, FLARE_U, ROW0_V, FLARE_U + C128, ROW0_V + C128, r, g, b, a);
+        // a bright flare also throws a thin anamorphic streak sideways, like a lens (cheap: the quad is hair-thin)
+        if (s >= 0.8f && a > 0.1f) {
+            float w = s * 5.5f, h = s * 0.1f;
+            quad(vc, m, x, y, z, rx * w, ry * w, rz * w, ux * h, uy * h, uz * h,
+                    GLOW_U, ROW0_V, GLOW_U + C128, ROW0_V + C128, r, g, b, a * 0.55f);
+        }
     }
 
     /** A sprite lying in the plane at right angles to the unit normal n, turned by spin. */

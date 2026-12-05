@@ -2,11 +2,13 @@ package com.trueoneabove.ability;
 
 import com.trueoneabove.Armor;
 import com.trueoneabove.Packets;
+import com.trueoneabove.Sfx;
 import com.trueoneabove.TrueOneAboveMod;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
@@ -68,10 +70,21 @@ public final class Abilities {
             if (com.trueoneabove.Gate.isActive(u)) return;
             Held h = new Held(a);
             HELD.put(u, h);
+            boolean ready = isReady(p, a);
             pw.press(p);
+            // every ability's first moment sits on a rising swell (Atomic has its own riser)
+            if (ready && a != Ability.ATOMIC) layer(p, Sfx.SWELL.get(), 1.3F, a);
         } else if (action == RELEASE) {
             Held h = HELD.remove(u);
-            if (h != null) POWERS.get(h.ability).release(p, h.ticks);
+            if (h != null) {
+                POWERS.get(h.ability).release(p, h.ticks);
+                // let go of a charge: a sub thump, a snap and glassy sparks falling away
+                if (h.ticks >= 10 && h.ability != Ability.ATOMIC && h.ability != Ability.SPATIAL_PATH
+                        && h.ability != Ability.SILENT_GATE && h.ability != Ability.PURPLE) {
+                    layer(p, Sfx.IMPACT.get(), 1.6F, h.ability);
+                    layer(p, Sfx.SHIMMER.get(), 0.9F, h.ability);
+                }
+            }
         }
     }
 
@@ -133,6 +146,17 @@ public final class Abilities {
     }
 
     // ------------------------------------------------------------------ helpers for the powers
+
+    /** The premium sound layer under an ability, pitched a little differently for each so they don't all read the same. */
+    private static void layer(ServerPlayer p, net.minecraft.sounds.SoundEvent ev, float vol, Ability a) {
+        p.serverLevel().playSound(null, p.getX(), p.getY(), p.getZ(), ev, SoundSource.PLAYERS, vol, 0.92F + 0.025F * (a.ordinal() % 7));
+    }
+
+    /** Silent version of ready(): no cooldown message. */
+    private static boolean isReady(ServerPlayer p, Ability a) {
+        long[] cd = COOLDOWN.get(p.getUUID());
+        return cd == null || cd[a.ordinal()] - p.server.getTickCount() <= 0;
+    }
 
     /** True if the ability is ready; otherwise tells the player how long is left. */
     public static boolean ready(ServerPlayer p, Ability a) {

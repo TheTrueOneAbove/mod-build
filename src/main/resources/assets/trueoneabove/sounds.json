@@ -458,5 +458,61 @@
         "name": "trueoneabove:gw/supernova_sequence"
       }
     ]
+  },
+  "fx.atomic_draw": {
+    "sounds": [
+      {
+        "name": "trueoneabove:fx/atomic_draw"
+      }
+    ]
+  },
+  "fx.atomic_slash": {
+    "sounds": [
+      {
+        "name": "trueoneabove:fx/atomic_slash"
+      }
+    ]
+  },
+  "fx.atomic_flurry": {
+    "sounds": [
+      {
+        "name": "trueoneabove:fx/atomic_flurry"
+      }
+    ]
+  },
+  "fx.atomic_riser": {
+    "sounds": [
+      {
+        "name": "trueoneabove:fx/atomic_riser"
+      }
+    ]
+  },
+  "fx.atomic_blast": {
+    "sounds": [
+      {
+        "name": "trueoneabove:fx/atomic_blast"
+      }
+    ]
+  },
+  "fx.swell": {
+    "sounds": [
+      {
+        "name": "trueoneabove:fx/swell"
+      }
+    ]
+  },
+  "fx.impact": {
+    "sounds": [
+      {
+        "name": "trueoneabove:fx/impact"
+      }
+    ]
+  },
+  "fx.shimmer": {
+    "sounds": [
+      {
+        "name": "trueoneabove:fx/shimmer"
+      }
+    ]
   }
 }

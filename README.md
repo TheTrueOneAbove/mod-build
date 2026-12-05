@@ -127,6 +127,8 @@ Sound and feel: the big abilities (Supernova, I am Atomic, Fuga, Earth Drill, Si
 
 Not ported: God Wand's camera cinematics for Atomic, Fuga and Purple, and most of Block Dominion (wings, the sky pillar, cages, the meteor dive, the earthen surge). Silent Gate's layout is simplified and it only fires on hostile mobs. Supernova's crater is radius 72, 31 deep, instead of God Wand's 120 and 52.
 
+Premium pass (Forge 1.20.1): I am Atomic is purple now and draws a katana (hilt, guard, bowed blade with a white edge, energy running up it, raised to the sky on the word) and cuts the air eight times before the column rises; it has its own riser, sheath-draw, slash flurry and sub-bass blast (`python3 tools/gen_premium_sfx.py`). Every other ability gets a rising swell under its first moment and a thump-and-sparkle on release, bright flares throw a thin lens streak, and big glows get a soft bloom halo (skipped on phones). Written without a way to play it here; CI only proves it compiles and boots.
+
 ## The Gate of Babylon
 **Once only:** without Flatlas armor the Gate opens a single time per player (kept through death). Wearing any piece of Flatlas armor, it opens as often as you like. Operators can give the one use back with `/trueoneabove gatereset [player]`.
 
