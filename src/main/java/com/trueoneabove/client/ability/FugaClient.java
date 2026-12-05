@@ -90,6 +90,7 @@ final class FugaClient extends Part {
             case Fuga.FX_CANCEL -> charges.remove(m.entity);
             case Fuga.FX_LAUNCH -> {
                 charges.remove(m.entity);
+                AbilityClient.accent(new Vec3(m.x, m.y, m.z), 5f, 1f, 0.6f, 0.25f, 0, com.trueoneabove.Sfx.HIT_HEAVY_S.get(), 1.5f, 0.85f);
                 if (m.f.length >= 3) flights.put(m.entity, new Flight(new Vec3(m.x, m.y, m.z), new Vec3(m.f[0], m.f[1], m.f[2]), t));
             }
             case Fuga.FX_IMPACT -> {

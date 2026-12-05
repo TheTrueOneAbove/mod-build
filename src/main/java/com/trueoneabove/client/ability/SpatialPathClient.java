@@ -72,6 +72,7 @@ final class SpatialPathClient extends Part {
             case SpatialPath.FX_ON -> {
                 auras.put(m.entity, new Aura(t));
                 hits.add(new Hit((float) m.x, (float) m.y + 1f, (float) m.z, 0f, 1f, 0f, t));
+                AbilityClient.accent(new Vec3(m.x, m.y + 1.0, m.z), 7f, 0.5f, 0.75f, 1f, 0, com.trueoneabove.Sfx.HIT_ARCANE_S.get(), 1.3f, 1.25f);
             }
             case SpatialPath.FX_OFF -> {
                 Aura a = auras.get(m.entity);
@@ -96,6 +97,7 @@ final class SpatialPathClient extends Part {
             }
             case SpatialPath.FX_HIT -> {
                 if (m.f.length >= 3 && hits.size() < 64) hits.add(new Hit((float) m.x, (float) m.y, (float) m.z, m.f[0], m.f[1], m.f[2], t));
+                if (m.f.length >= 3) AbilityClient.accent(new Vec3(m.x, m.y, m.z), 2.2f, 0.6f, 0.8f, 1f, 0, com.trueoneabove.Sfx.HIT_ARCANE_S.get(), 0.6f, 1.5f);
             }
             default -> { }
         }

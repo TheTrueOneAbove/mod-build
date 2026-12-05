@@ -93,6 +93,7 @@ final class StoneCannonClient extends Part {
             case StoneCannon.FX_FIRE -> {
                 charges.remove(m.entity);
                 if (m.f.length >= 4 && m.n.length >= 1) {
+                AbilityClient.accent(new Vec3(m.x, m.y, m.z), 4f, 1f, 0.85f, 0.6f, 0, com.trueoneabove.Sfx.HIT_HEAVY_S.get(), 1.3f, 1.2f);
                     shots.put(m.n[0], new Shot(m.x, m.y, m.z, m.f[0], m.f[1], m.f[2], Mth.clamp((int) m.f[3], 1, 4), t, m.entity));
                 }
             }

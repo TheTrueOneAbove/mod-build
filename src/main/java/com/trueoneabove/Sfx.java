@@ -59,6 +59,12 @@ public final class Sfx {
     public static final RegistryObject<SoundEvent> SWELL = reg("swell");
     public static final RegistryObject<SoundEvent> IMPACT = reg("impact");
     public static final RegistryObject<SoundEvent> SHIMMER = reg("shimmer");
+    public static final RegistryObject<SoundEvent> HIT_ARCANE_S = reg("hit_arcane_s");
+    public static final RegistryObject<SoundEvent> HIT_ARCANE_L = reg("hit_arcane_l");
+    public static final RegistryObject<SoundEvent> HIT_HEAVY_S = reg("hit_heavy_s");
+    public static final RegistryObject<SoundEvent> HIT_HEAVY_L = reg("hit_heavy_l");
+    public static final RegistryObject<SoundEvent> HIT_HUGE = reg("hit_huge");
+    public static final RegistryObject<SoundEvent> RUMBLE = reg("rumble");
 
     // God Wand's own sound sequences (mono copies), see THIRD_PARTY_NOTICES.md
     public static final RegistryObject<SoundEvent> GW_ATOMIC_BLAST = raw("gw.atomic_blast");
