@@ -103,6 +103,7 @@ final class SingularityClient extends Part {
             case Singularity.FX_CANCEL -> charges.remove(m.entity);
             case Singularity.FX_FIRE -> {
                 charges.remove(m.entity);
+                AbilityClient.accent(new Vec3(m.x, m.y, m.z), 4f, 0.7f, 0.5f, 1f, 0, com.trueoneabove.Sfx.HIT_ARCANE_S.get(), 1.2f, 0.8f);
                 if (m.f.length >= 4 && m.n.length >= 1) orbs.put(m.n[0], new Orb(m.x, m.y, m.z, m.f[0], m.f[1], m.f[2], (int) m.f[3], t));
             }
             case Singularity.FX_LAND -> {

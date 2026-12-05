@@ -176,6 +176,76 @@ PREMIUM = {
 }
 
 
+# ------------------------------------------------------------------ hits (played by the client on every ability's blow)
+
+def debris(d, seed, n, span, lo=700, hi=5000, level=0.5):
+    """Rubble: n tiny filtered noise ticks scattered over span seconds, thinning out."""
+    r = np.random.default_rng(seed)
+    out = np.zeros(int(d * SR))
+    for i in range(n):
+        o = span * r.random() ** 1.8
+        f0 = r.uniform(lo, hi)
+        tick = filt(noise(0.06, seed * 100 + i), lo=f0 * 0.6, hi=f0 * 1.6, order=2) * env_ad(0.06, 0.0005, r.uniform(0.008, 0.02))
+        out += at(tick, o, d) * r.uniform(0.3, 1.0) * level * (1 - 0.6 * o / span)
+    return out
+
+
+def s_hit_arcane_s():
+    d = 1.8
+    x = mix(thump(d, 120, 45, 0.18, 1.8) * 0.8, crack(d, 701, 3000, 13000, 0.03) * 0.9,
+            at(ring(2093, 1.5, 702, 0.6), 0.005, d), at(ring(3136, 1.2, 703, 0.4), 0.02, d), d=d)
+    return fade(reverb(sat(x, 1.3), rt=1.4, mix=0.3, seed=71, damp=10000), fout=0.4)
+
+
+def s_hit_arcane_l():
+    d = 4.0
+    x = mix(thump(d, 80, 24, 0.5, 2.4), crack(d, 711, 1800, 13000, 0.07) * 1.0,
+            lowpass_sweep(noise(d, 712), 7000, 400) * env_ad(d, 0.005, 0.4) * 0.7,
+            at(ring(1568, 3.0, 713, 0.55), 0.01, d), at(ring(2349, 2.5, 714, 0.4), 0.04, d),
+            at(ring(3951, 2.0, 715, 0.3), 0.07, d), d=d)
+    return fade(reverb(sat(x, 1.35), rt=3.2, mix=0.4, seed=73, damp=8000), fout=1.0)
+
+
+def s_hit_heavy_s():
+    d = 2.2
+    x = mix(thump(d, 95, 32, 0.28, 2.2) * 1.0, crack(d, 721, 600, 6000, 0.06) * 1.0,
+            debris(d, 722, 22, 0.9, 500, 4500, 0.6), air(d, 723, 120, 900, 0.004, 0.25) * 0.9, d=d)
+    return fade(reverb(sat(x, 1.4), rt=1.6, mix=0.28, seed=75, damp=5000), fout=0.5)
+
+
+def s_hit_heavy_l():
+    d = 5.0
+    x = mix(thump(d, 70, 20, 0.8, 2.6), thump(d, 150, 50, 0.2, 2.0) * 0.5, crack(d, 731, 400, 7000, 0.12) * 1.1,
+            debris(d, 732, 60, 2.2, 400, 5000, 0.6), lowpass_sweep(noise(d, 733), 3500, 120) * env_ad(d, 0.01, 0.7) * 0.9,
+            filt(noise(d, 734), hi=70, order=2) * env_ad(d, 0.05, 1.6) * 1.6, d=d)
+    return fade(reverb(sat(x, 1.35), rt=3.6, mix=0.36, seed=77, damp=4200), fout=1.4)
+
+
+def s_hit_huge():
+    d = 9.0
+    x = mix(thump(d, 60, 12, 1.4, 2.8), sat(sweep(d, 36, 14, "exp") * env_ad(d, 0.01, 2.2), 1.8) * 0.8,
+            crack(d, 741, 600, 11000, 0.25) * 1.2, debris(d, 742, 90, 4.0, 300, 6000, 0.5),
+            lowpass_sweep(noise(d, 743), 6000, 140) * env_ad(d, 0.03, 2.0) * 1.0,
+            filt(noise(d, 744), hi=80, order=2) * env_ad(d, 0.1, 2.8) * 1.8, d=d)
+    return fade(reverb(sat(x, 1.3), rt=5.0, mix=0.4, seed=79, damp=4000), fout=2.2)
+
+
+def s_rumble():
+    d = 4.5
+    t = tt(d)
+    u = t / d
+    sub = np.sin(2 * np.pi * np.cumsum(34 + 8 * np.sin(2 * np.pi * 0.7 * t)) / SR)
+    grit = filt(noise(d, 751), lo=40, hi=260, order=2) * (0.6 + 0.4 * np.sin(2 * np.pi * 5.3 * t))
+    x = (sub * 0.9 + grit * 1.2) * np.minimum(u * 6, 1) * (1 - u) ** 0.6
+    return fade(sat(x, 1.3), fin=0.1, fout=1.2)
+
+
+PREMIUM.update({
+    "hit_arcane_s": s_hit_arcane_s, "hit_arcane_l": s_hit_arcane_l, "hit_heavy_s": s_hit_heavy_s,
+    "hit_heavy_l": s_hit_heavy_l, "hit_huge": s_hit_huge, "rumble": s_rumble,
+})
+
+
 def main():
     out = sys.argv[1] if len(sys.argv) > 1 else g.OUT
     os.makedirs(out, exist_ok=True)

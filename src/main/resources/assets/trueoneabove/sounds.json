@@ -514,5 +514,47 @@
         "name": "trueoneabove:fx/shimmer"
       }
     ]
+  },
+  "fx.hit_arcane_s": {
+    "sounds": [
+      {
+        "name": "trueoneabove:fx/hit_arcane_s"
+      }
+    ]
+  },
+  "fx.hit_arcane_l": {
+    "sounds": [
+      {
+        "name": "trueoneabove:fx/hit_arcane_l"
+      }
+    ]
+  },
+  "fx.hit_heavy_s": {
+    "sounds": [
+      {
+        "name": "trueoneabove:fx/hit_heavy_s"
+      }
+    ]
+  },
+  "fx.hit_heavy_l": {
+    "sounds": [
+      {
+        "name": "trueoneabove:fx/hit_heavy_l"
+      }
+    ]
+  },
+  "fx.hit_huge": {
+    "sounds": [
+      {
+        "name": "trueoneabove:fx/hit_huge"
+      }
+    ]
+  },
+  "fx.rumble": {
+    "sounds": [
+      {
+        "name": "trueoneabove:fx/rumble"
+      }
+    ]
   }
 }

@@ -118,6 +118,7 @@ final class EarthDrillClient extends Part {
             case EarthDrill.FX_CANCEL -> charges.remove(m.entity);
             case EarthDrill.FX_LAUNCH -> {
                 charges.remove(m.entity);
+                AbilityClient.accent(new Vec3(m.x, m.y, m.z), 5f, 1f, 0.7f, 0.4f, 0, com.trueoneabove.Sfx.HIT_HEAVY_S.get(), 1.4f, 0.8f);
                 if (m.f.length >= 4 && m.n.length >= 1) launch(m, t);
             }
             case EarthDrill.FX_IMPACT -> {

@@ -90,11 +90,13 @@ final class BlockDominionClient extends Part {
                     if (r.orbs.isEmpty()) rings.remove(m.entity);
                 }
                 shots.add(new Shot(m.entity, m.n[0], Block.stateById(m.n[1]), new Vec3(m.x, m.y, m.z), new Vec3(m.f[0], m.f[1], m.f[2]), t));
+                AbilityClient.accent(new Vec3(m.x, m.y, m.z), 2f, 0.9f, 0.8f, 0.7f, 0, com.trueoneabove.Sfx.HIT_HEAVY_S.get(), 0.4f, 1.5f);
             }
             case BlockDominion.FX_HIT -> {
                 if (m.n.length > 0) shots.removeIf(s -> s.entity == m.entity && s.slot == m.n[0]);
                 bits.add(new Bit(null, (float) m.x, (float) m.y, (float) m.z, t));
                 AbilityClient.punch(new Vec3(m.x, m.y, m.z), 0.12f, 0f, 36f, 0, 1f, 1f, 1f);
+                AbilityClient.accent(new Vec3(m.x, m.y, m.z), 3f, 1f, 0.85f, 0.65f, 0, com.trueoneabove.Sfx.HIT_HEAVY_S.get(), 0.6f, 1.3f);
             }
             case BlockDominion.FX_DROP -> {
                 Ring r = rings.remove(m.entity);
