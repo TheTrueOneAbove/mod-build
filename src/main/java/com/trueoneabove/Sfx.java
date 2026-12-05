@@ -50,6 +50,16 @@ public final class Sfx {
     public static final RegistryObject<SoundEvent> IMPLOSION = reg("implosion");
     public static final RegistryObject<SoundEvent> TICK = reg("tick");
 
+    // the premium layers (tools/gen_premium_sfx.py): I am Atomic's katana, riser, flurry and blast, and the swell / impact / shimmer under every ability
+    public static final RegistryObject<SoundEvent> ATOMIC_DRAW = reg("atomic_draw");
+    public static final RegistryObject<SoundEvent> ATOMIC_SLASH = reg("atomic_slash");
+    public static final RegistryObject<SoundEvent> ATOMIC_FLURRY = reg("atomic_flurry");
+    public static final RegistryObject<SoundEvent> ATOMIC_RISER = reg("atomic_riser");
+    public static final RegistryObject<SoundEvent> ATOMIC_BLAST = reg("atomic_blast");
+    public static final RegistryObject<SoundEvent> SWELL = reg("swell");
+    public static final RegistryObject<SoundEvent> IMPACT = reg("impact");
+    public static final RegistryObject<SoundEvent> SHIMMER = reg("shimmer");
+
     // God Wand's own sound sequences (mono copies), see THIRD_PARTY_NOTICES.md
     public static final RegistryObject<SoundEvent> GW_ATOMIC_BLAST = raw("gw.atomic_blast");
     public static final RegistryObject<SoundEvent> GW_ATOMIC_CHARGE = raw("gw.atomic_charge");
