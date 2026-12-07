@@ -139,7 +139,7 @@ public final class ChunkIngestor {
 				int hMin = Integer.MAX_VALUE;
 				for (int dz = -1; dz <= 1; dz++) {
 					for (int dx = -1; dx <= 1; dx++) {
-						int nx = Math.clamp(x + dx, 0, 15), nz = Math.clamp(z + dz, 0, 15);
+						int nx = net.minecraft.util.Mth.clamp(x + dx, 0, 15), nz = net.minecraft.util.Mth.clamp(z + dz, 0, 15);
 						hMin = Math.min(hMin, surface[(nz << 4) | nx]);
 					}
 				}

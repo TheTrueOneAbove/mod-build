@@ -107,7 +107,7 @@ public final class LodRenderer {
 		// Zooming in (Zoomify, OptiFine zoom, ...) narrows the FOV: terrain gets that much bigger on screen, so
 		// it needs that much more detail, like Distant Horizons does. Distances are scaled, not the settings.
 		double baseFov = Math.max(30, mc.options.fov().get());
-		zoom = Math.clamp(Math.tan(Math.toRadians(FarView.fov()) / 2) / Math.tan(Math.toRadians(baseFov) / 2), 0.03, 1.0);
+		zoom = net.minecraft.util.Mth.clamp(Math.tan(Math.toRadians(FarView.fov()) / 2) / Math.tan(Math.toRadians(baseFov) / 2), 0.03, 1.0);
 		if (zoom > 0.97 || !cfg.zoomDetail) zoom = 1.0;
 		fwdX = camera.getLookVector().x();
 		fwdZ = camera.getLookVector().z();
@@ -256,7 +256,7 @@ public final class LodRenderer {
 		double s = quality;
 		if (ft > target * 1.3 || qr > 1.15) s -= qr > 1.6 ? 0.2 : 0.1;
 		else if (ft < target * 1.05 && qr < 0.8) s += 0.05;
-		quality = Math.clamp(Math.round(s * 10) / 10.0, 0.1, 1.0);
+		quality = net.minecraft.util.Mth.clamp(Math.round(s * 10) / 10.0, 0.1, 1.0);
 	}
 
 	private long selEpoch = -1, renderEpoch;
@@ -270,7 +270,7 @@ public final class LodRenderer {
 
 	/** Nodes of this level split into finer children closer than this (blocks). Set by the detail drop-off. */
 	private double splitDistance(int level, double detail) {
-		return detail * growPow[Math.clamp(level - 1, 0, growPow.length - 1)];
+		return detail * growPow[net.minecraft.util.Mth.clamp(level - 1, 0, growPow.length - 1)];
 	}
 
 	private double zoom = 1.0, fwdX, fwdZ, halfView = 3.2;
@@ -283,7 +283,7 @@ public final class LodRenderer {
 		double rad = span * 0.75;
 		if (d <= rad * 2) return false;
 		double cos = (dx * fwdX + dz * fwdZ) / d;
-		double ang = Math.acos(Math.clamp(cos, -1, 1));
+		double ang = Math.acos(net.minecraft.util.Mth.clamp(cos, -1, 1));
 		return ang > halfView + Math.asin(Math.min(1, rad / d));
 	}
 
@@ -646,7 +646,7 @@ public final class LodRenderer {
 		uniforms.putFloat(base + 72, (float) (oz - camZ));
 		uniforms.putFloat(base + 76, clipRadius);
 		boolean sky = level.dimensionType().hasSkyLight();
-		float day = sky ? Math.clamp(1.0f - level.getSkyDarken() / 12.0f, 0.12f, 1.0f) : 0.0f;
+		float day = sky ? net.minecraft.util.Mth.clamp(1.0f - level.getSkyDarken() / 12.0f, 0.12f, 1.0f) : 0.0f;
 		float ambient = sky ? 0.06f : (level.dimensionType().hasCeiling() ? 0.32f : 0.45f);
 		uniforms.putFloat(base + 80, day);
 		uniforms.putFloat(base + 84, ambient);

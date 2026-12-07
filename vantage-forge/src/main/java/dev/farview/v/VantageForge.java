@@ -19,7 +19,6 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.ClientChatReceivedEvent;
-import net.minecraftforge.client.event.GameShuttingDownEvent;
 import net.minecraftforge.client.event.RegisterClientCommandsEvent;
 import net.minecraftforge.client.event.RenderLevelStageEvent;
 import net.minecraftforge.client.event.ViewportEvent;
@@ -42,6 +41,7 @@ public final class VantageForge {
 		if (FMLEnvironment.dist != Dist.CLIENT) return;
 		FarView.init();
 		MinecraftForge.EVENT_BUS.register(this);
+		Runtime.getRuntime().addShutdownHook(new Thread(FarView::shutdown, "Vantage shutdown"));
 		if (ModList.get().isLoaded("embeddium")) EmbeddiumPage.register();
 	}
 
@@ -58,11 +58,6 @@ public final class VantageForge {
 	@SubscribeEvent
 	public void onChunkUnload(ChunkEvent.Unload e) {
 		if (e.getLevel() instanceof ClientLevel level && e.getChunk() instanceof LevelChunk chunk) FarView.onChunkUnload(level, chunk);
-	}
-
-	@SubscribeEvent
-	public void onShutdown(GameShuttingDownEvent e) {
-		FarView.shutdown();
 	}
 
 	/**

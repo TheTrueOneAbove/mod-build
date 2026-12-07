@@ -55,7 +55,7 @@ public final class EmbeddiumPage {
 	};
 
 	private static Res res(int minLevel) {
-		int blocks = 1 << Math.clamp(minLevel, 0, 4);
+		int blocks = 1 << net.minecraft.util.Mth.clamp(minLevel, 0, 4);
 		for (Res r : Res.values()) if (r.blocks == blocks) return r;
 		return Res.ONE;
 	}
@@ -135,7 +135,7 @@ public final class EmbeddiumPage {
 		OptionImpl.Builder<FarViewConfig, Integer> b = OptionImpl.createBuilder(Integer.class, STORAGE)
 			.setName(Component.literal(name)).setTooltip(Component.literal(tip))
 			.setControl(o -> new SliderControl(o, min, max, step, fmt::apply))
-			.setBinding((s, v) -> set.accept(v), s -> Math.clamp(get.get(), min, max));
+			.setBinding((s, v) -> set.accept(v), s -> net.minecraft.util.Mth.clamp(get.get(), min, max));
 		if (impact != null) b.setImpact(impact);
 		return b.build();
 	}
