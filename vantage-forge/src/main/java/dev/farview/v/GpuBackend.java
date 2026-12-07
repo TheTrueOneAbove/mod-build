@@ -183,6 +183,14 @@ public final class GpuBackend implements RenderBackend {
 		GL13.glActiveTexture(GL13.GL_TEXTURE0);
 		boolean blend = GL11.glIsEnabled(GL11.GL_BLEND), cull = GL11.glIsEnabled(GL11.GL_CULL_FACE), depth = GL11.glIsEnabled(GL11.GL_DEPTH_TEST);
 		boolean depthMask = GL11.glGetBoolean(GL11.GL_DEPTH_WRITEMASK);
+		// With a shader pack the game draws into several colour buffers; LODs only fill the first, and writing to
+		// the others would leave undefined values there.
+		int[] prevBuffers = null;
+		if (GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING) != 0) {
+			prevBuffers = new int[8];
+			for (int i = 0; i < 8; i++) prevBuffers[i] = GL11.glGetInteger(GL20.GL_DRAW_BUFFER0 + i);
+			GL20.glDrawBuffers(new int[]{GL30.GL_COLOR_ATTACHMENT0});
+		}
 		try (MemoryStack stack = MemoryStack.stackPush()) {
 			GL30.glBindVertexArray(vao);
 			GL15.glBindBuffer(GL15.GL_ARRAY_BUFFER, arena);
@@ -249,6 +257,7 @@ public final class GpuBackend implements RenderBackend {
 				}
 			}
 		} finally {
+			if (prevBuffers != null) GL20.glDrawBuffers(prevBuffers);
 			GL20.glUseProgram(prevProgram);
 			GL13.glActiveTexture(GL13.GL_TEXTURE1);
 			GL11.glBindTexture(GL11.GL_TEXTURE_2D, prevTex1);
