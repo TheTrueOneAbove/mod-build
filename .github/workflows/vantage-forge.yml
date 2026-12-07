@@ -29,6 +29,18 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release create "vantage-${{ github.run_number }}" build/libs/*.jar --title "Vantage (Forge 1.20.1) ${{ github.run_number }}" --notes "Vantage for Forge 1.20.1 (Embeddium)"
+      - name: Commit the built jar to dist/
+        if: github.ref != 'refs/heads/main'
+        run: |
+          cd ..
+          mkdir -p dist
+          cp vantage-forge/build/libs/*.jar dist/
+          git config user.name "github-actions"
+          git config user.email "actions@github.com"
+          git add dist
+          git commit -m "Built jar [skip ci]" || exit 0
+          git pull --rebase origin "${GITHUB_REF_NAME}" || true
+          git push origin "HEAD:${GITHUB_REF_NAME}"
       - uses: actions/upload-artifact@v4
         with:
           name: vantage-forge-jar
