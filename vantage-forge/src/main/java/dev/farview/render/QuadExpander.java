@@ -99,7 +99,7 @@ public final class QuadExpander {
 						r = g = b = 255;
 					}
 					textured = true;
-					if (mat == 1) alpha = Math.round(Math.clamp(waterAlpha / (255f * Math.max(0.05f, waterTexAlpha)), 0f, 1f) * 255f);
+					if (mat == 1) alpha = Math.round(net.minecraft.util.Mth.clamp(waterAlpha / (255f * Math.max(0.05f, waterTexAlpha)), 0f, 1f) * 255f);
 				}
 			}
 			byte[] n = NORMAL[face], t = TANGENT[face];

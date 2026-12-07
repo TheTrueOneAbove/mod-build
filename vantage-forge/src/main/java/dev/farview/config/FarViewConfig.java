@@ -298,7 +298,7 @@ public final class FarViewConfig {
 			gen = q.gen;
 			// Scale the memory cap with the reach the preset asks for (area grows with distance, but coarser
 			// levels keep the growth well below quadratic).
-			double scale = Math.clamp((double) q.chunks / chunks, 0.5, 2.5);
+			double scale = net.minecraft.util.Mth.clamp((double) q.chunks / chunks, 0.5, 2.5);
 			maxMb = (int) (maxMb * scale);
 			chunks = q.chunks;
 			detail = q.detail;
@@ -308,14 +308,14 @@ public final class FarViewConfig {
 			texture = q.texture;
 			shade = q.shading;
 		}
-		rTextureStrength = Math.clamp(lodTexture >= 0 ? lodTexture : texture, 0, 200) / 100f;
-		rShading = Math.clamp(shading >= 0 ? shading : shade, 0, 100) / 100f;
-		rWaterOpacity = Math.clamp(waterOpacity >= 0 ? waterOpacity : 73, 10, 100) / 100f;
+		rTextureStrength = net.minecraft.util.Mth.clamp(lodTexture >= 0 ? lodTexture : texture, 0, 200) / 100f;
+		rShading = net.minecraft.util.Mth.clamp(shading >= 0 ? shading : shade, 0, 100) / 100f;
+		rWaterOpacity = net.minecraft.util.Mth.clamp(waterOpacity >= 0 ? waterOpacity : 73, 10, 100) / 100f;
 		rTransparentWater = transparentWater && waterOpacity < 100;
 		rVertical = VerticalQuality.parse(verticalQuality, vq);
 		rDropoff = Dropoff.parse(dropoff, drop);
 		int res = horizontalResolution > 0 ? horizontalResolution : hres;
-		rMinLevel = Math.clamp(31 - Integer.numberOfLeadingZeros(Math.max(1, res)), 0, 4);
+		rMinLevel = net.minecraft.util.Mth.clamp(31 - Integer.numberOfLeadingZeros(Math.max(1, res)), 0, 4);
 		rLodDistanceBlocks = Math.max(32, lodDistanceChunks > 0 ? lodDistanceChunks : chunks) * 16;
 		rLodDistanceBlocks = Math.min(rLodDistanceBlocks, 16384);
 		rDetailDistance = Math.max(64, detailDistance > 0 ? detailDistance : detail);
@@ -330,6 +330,6 @@ public final class FarViewConfig {
 			case MOBILE -> 220_000L;
 			default -> 4_000_000L;
 		};
-		rGenDetail = GenDetail.parse(generationDetail, GenDetail.values()[Math.clamp(gen, 0, 4)]);
+		rGenDetail = GenDetail.parse(generationDetail, GenDetail.values()[net.minecraft.util.Mth.clamp(gen, 0, 4)]);
 	}
 }

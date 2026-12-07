@@ -223,7 +223,7 @@ public final class BlockColors {
 
 	/** u and v as 16-bit fixed point, as one ARGB texel (R,G = u low/high byte; B,A = v low/high byte). */
 	private static int packUv(float u, float v) {
-		int iu = Math.clamp(Math.round(u * 65535f), 0, 65535), iv = Math.clamp(Math.round(v * 65535f), 0, 65535);
+		int iu = net.minecraft.util.Mth.clamp(Math.round(u * 65535f), 0, 65535), iv = net.minecraft.util.Mth.clamp(Math.round(v * 65535f), 0, 65535);
 		int r = iu & 0xFF, g = iu >>> 8, b = iv & 0xFF, a = iv >>> 8;
 		return a << 24 | r << 16 | g << 8 | b;
 	}
@@ -326,7 +326,7 @@ public final class BlockColors {
 					n++;
 				}
 			}
-			return n == 0 ? 0.73f : Math.clamp(sum / (255f * n), 0.2f, 1f);
+			return n == 0 ? 0.73f : net.minecraft.util.Mth.clamp(sum / (255f * n), 0.2f, 1f);
 		} catch (Throwable t) {
 			return 0.73f;
 		}
