@@ -37,12 +37,15 @@ import static net.minecraft.commands.Commands.literal;
 /** Forge entry point: wires the LOD renderer into the game's frame, chunk and command events. */
 @Mod("farview")
 public final class VantageForge {
+	private static boolean oculus;
+
 	public VantageForge() {
 		if (FMLEnvironment.dist != Dist.CLIENT) return;
 		FarView.init();
 		MinecraftForge.EVENT_BUS.register(this);
 		Runtime.getRuntime().addShutdownHook(new Thread(FarView::shutdown, "Vantage shutdown"));
 		if (ModList.get().isLoaded("embeddium")) EmbeddiumPage.register();
+		oculus = ModList.get().isLoaded("oculus") || ModList.get().isLoaded("iris");
 	}
 
 	@SubscribeEvent
@@ -67,6 +70,7 @@ public final class VantageForge {
 	@SubscribeEvent
 	public void onRender(RenderLevelStageEvent e) {
 		if (e.getStage() != RenderLevelStageEvent.Stage.AFTER_SKY) return;
+		if (oculus && OculusCompat.shadowPass()) return;
 		try {
 			org.joml.Matrix4f proj = e.getProjectionMatrix();
 			float m11 = proj.m11(), m00 = proj.m00();
