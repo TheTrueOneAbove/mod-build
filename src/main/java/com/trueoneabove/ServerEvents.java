@@ -125,7 +125,9 @@ public class ServerEvents {
     @SubscribeEvent
     public void onPlayerHurt(LivingAttackEvent event) {
         // TheTrueOneAbove can't be hurt; neither can anyone while their Gate of Babylon is open
-        if (event.getEntity() instanceof Player p && (TrueOneAboveMod.isTheOne(p) || Gate.isActive(p.getUUID()))) {
+        // ...except inside the JayRSky (Illusioner) boss arena, so the fight is real
+        if (event.getEntity() instanceof Player p && (TrueOneAboveMod.isTheOne(p) || Gate.isActive(p.getUUID()))
+                && !p.level().dimension().location().toString().equals("illusioner:corrupted_void")) {
             event.setCanceled(true);
         }
     }

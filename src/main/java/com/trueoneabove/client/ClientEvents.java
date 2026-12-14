@@ -142,6 +142,16 @@ public class ClientEvents {
             event.register(com.trueoneabove.ModContent.JAYRSKY_ID, new JayRSkyEffects());
         }
 
+        /** JayRSky boss looks like an all-black player. Runs after the Illusioner's own registration (mods.toml ordering). */
+        @SubscribeEvent
+        @SuppressWarnings("unchecked")
+        public static void registerRenderers(EntityRenderersEvent.RegisterRenderers event) {
+            ResourceLocation id = new ResourceLocation("illusioner", "illusioner");
+            if (!illusionerLoaded() || !net.minecraftforge.registries.ForgeRegistries.ENTITY_TYPES.containsKey(id)) return;
+            event.registerEntityRenderer((net.minecraft.world.entity.EntityType<net.minecraft.world.entity.LivingEntity>)
+                    net.minecraftforge.registries.ForgeRegistries.ENTITY_TYPES.getValue(id), JayRSkyBossRenderer::new);
+        }
+
         @SubscribeEvent
         public static void addLayers(EntityRenderersEvent.AddLayers event) {
             for (String skin : event.getSkins()) {
