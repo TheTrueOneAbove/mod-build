@@ -3,6 +3,6 @@
   "minVersion": "0.8",
   "package": "com.trueoneabove.mixin",
   "compatibilityLevel": "JAVA_17",
-  "client": ["IllusionerRiftMixin", "IllusionerMusicLoopMixin"],
+  "client": ["IllusionerSkinMixin", "IllusionerWordMixin", "IllusionerMusicLoopMixin"],
   "injectors": { "defaultRequire": 0 }
 }
