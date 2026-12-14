@@ -25,7 +25,6 @@ public abstract class IllusionerSkinMixin {
     // joint indices from illusioner.skm bind-pose bounds; part names from vanilla's player layer
     @Unique private static final int[] trueoneabove$JOINTS = {15, 7, 11, 8, 2, 4};
     @Unique private static final String[] trueoneabove$PARTS = {"head", "body", "right_arm", "left_arm", "right_leg", "left_leg"};
-    @Unique private static Object trueoneabove$bossMesh;
     @Unique private static ModelPart[] trueoneabove$parts;
 
     @Inject(method = "render(Lcom/mojang/blaze3d/vertex/PoseStack$Pose;Lcom/mojang/blaze3d/vertex/VertexConsumer;[FIIIZZ)V",
@@ -57,16 +56,21 @@ public abstract class IllusionerSkinMixin {
         ci.cancel();
     }
 
+    @Unique private static java.lang.reflect.Method trueoneabove$loaded, trueoneabove$mesh;
+
+    // not cached: a resource reload (e.g. enabling the skin pack) builds a new renderer with a new mesh
     @Unique
     private static Object trueoneabove$boss() {
-        if (trueoneabove$bossMesh == null) {
-            try {
+        try {
+            if (trueoneabove$mesh == null) {
                 Class<?> c = Class.forName("com.fqkeh.illusioner.client.illusioner.render.IllusionerRenderer");
-                trueoneabove$bossMesh = c.getMethod("mesh").invoke(c.getMethod("loaded").invoke(null));
-            } catch (ReflectiveOperationException e) {
-                return null; // renderer not built yet
+                trueoneabove$loaded = c.getMethod("loaded");
+                trueoneabove$mesh = c.getMethod("mesh");
             }
+            Object r = trueoneabove$loaded.invoke(null);
+            return r == null ? null : trueoneabove$mesh.invoke(r);
+        } catch (ReflectiveOperationException e) {
+            return null;
         }
-        return trueoneabove$bossMesh;
     }
 }
