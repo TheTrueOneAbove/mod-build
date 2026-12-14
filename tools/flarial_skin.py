@@ -10,8 +10,6 @@ JACKET, JACKET_L, JACKET_D = (52, 48, 68), (72, 68, 94), (36, 33, 48)
 SHIRT, TIE, TIE_D = (22, 22, 26), (205, 30, 40), (140, 18, 26)
 PANTS, PANTS_D, SHOE, SOLE = (62, 58, 78), (44, 41, 56), (232, 232, 238), (150, 150, 162)
 RED, RED_D, RED_L, VOID, VOID_L = (240, 40, 48), (150, 16, 28), (255, 130, 120), (16, 10, 14), (40, 14, 22)
-LOGO = ["........", "...#####", "....####", ".....##.", ".####...", "#####...", ".##.....", ".#......"]  # Flarial mark, 8x8
-logo = lambda x, y: 0 <= x < 8 and 0 <= y < 8 and LOGO[y][x] == '#'
 
 def jit(c, a=3):
     d = random.randint(-a, a); return tuple(max(0, min(255, v + d)) for v in c[:3]) + (255,)
@@ -39,12 +37,6 @@ def part(box, color, spread, overlay=None):
                 if overlay and (x, y) in bad and spread(f, x, y, w, h) > .55 and h2(box, f, x, y, 4) < .3:
                     P[u + overlay[0] - box[0] + x, v + overlay[1] - box[1] + y] = jit(RED if h2(box, f, x, y, 5) < .5 else VOID)
 
-def stamp(u, v):  # the logo itself, burned red-on-black into an 8x8 area
-    for x in range(8):
-        for y in range(8):
-            if logo(x, y): P[u + x, v + y] = jit(RED_L if logo(x, y - 1) and logo(x - 1, y) else RED)
-            elif P[u + x, v + y][0] < 200: P[u + x, v + y] = jit(VOID)
-
 # player's left = front x high, back x low, the 'left' face
 side = lambda f, x, w: {'front': x / (w - 1), 'back': 1 - x / (w - 1), 'left': 1, 'right': 0}.get(f, x / (w - 1))
 
@@ -60,8 +52,8 @@ def head(f, x, y, w, h):
     if y == 4 and x == 2: return (40, 40, 70)
     if y == 6 and x in (3, 4): return SKIN_S
     return SKIN
-part((0, 0, 8, 8, 8), head, lambda f, x, y, w, h: max(0, side(f, x, w) * 0.75 - (0.25 if f == 'front' else 0)), (32, 0))
-stamp(16, 8)  # logo on the left side of his head
+part((0, 0, 8, 8, 8), head, lambda f, x, y, w, h: 0.25 + 0.6 * side(f, x, w) if f == 'front' else side(f, x, w) * 0.85, (32, 0))
+P[9, 12], P[10, 12] = (240, 240, 245, 255), (40, 40, 70, 255)  # right eye survives
 P[13, 12], P[14, 12] = RED + (255,), RED_L + (255,)  # left eye burned red
 for x in range(8):  # hat layer: fringe and side/back hair for volume
     P[40 + x, 8] = jit(HAIR)
@@ -75,7 +67,6 @@ def jacket_body(f, x, y, w, h):
         return JACKET_L if x in (1, 6) and y < 4 else JACKET
     return JACKET_D if y == h - 1 else JACKET
 part((16, 16, 8, 12, 4), jacket_body, lambda f, x, y, w, h: max(0, side(f, x, w) * 1.3 - 0.75) * (1.1 - 0.5 * y / h), (16, 32))
-stamp(32, 22)  # big logo across the jacket back
 
 def arm(f, x, y, w, h):
     if f == 'bottom' or (f != 'top' and y > 8): return SKIN_S if f == 'bottom' or y == 11 else SKIN
@@ -93,14 +84,21 @@ part((16, 48, 4, 12, 4), leg, lambda f, x, y, w, h: 0 if f == 'right' else max(0
 assert S.getpixel((13, 12))[:3] == RED and S.getpixel((20, 26))[3] == 255  # red eye; body front filled
 
 # HD: 8px can't carry the logo, so upscale the pixel art and burn in the real logo (tools/flarial_logo.png, from Flarial's client repo)
-from PIL import ImageOps
+from PIL import ImageOps, ImageFilter, ImageChops
 LOGO_HD = Image.open('tools/flarial_logo.png').convert('RGBA'); LOGO_HD = LOGO_HD.crop(LOGO_HD.getbbox())
 def hd(k):
     I = S.resize((64 * k, 64 * k), Image.NEAREST)
-    for u, v in ((16, 8), (32, 22)):  # head left side, jacket back
-        I.paste(VOID + (255,), (u * k, v * k, (u + 8) * k, (v + 8) * k))
-        L = ImageOps.contain(LOGO_HD, (7 * k, 7 * k), Image.LANCZOS)
-        I.alpha_composite(L, (u * k + (8 * k - L.width) // 2, v * k + (8 * k - L.height) // 2))
+    for fx, fy, fw, fh, size in ((16, 8, 8, 8, 6.5), (20, 20, 8, 12, 6.5), (32, 20, 8, 12, 7.5)):  # head side, chest, back
+        # work on the face alone so the glow never bleeds into a neighbouring UV face
+        F = I.crop((fx * k, fy * k, (fx + fw) * k, (fy + fh) * k))
+        L = ImageOps.contain(LOGO_HD, (int(size * k), int(size * k)), Image.LANCZOS)
+        a = Image.new('L', F.size); a.paste(L.getchannel('A'), ((F.width - L.width) // 2, int(1.5 * k) if fh > 8 else (F.height - L.height) // 2))
+        soot = a.filter(ImageFilter.MaxFilter(2 * (k // 2) + 1)).filter(ImageFilter.GaussianBlur(1.2 * k)).point(lambda p: min(255, p * 2))
+        F.alpha_composite(Image.merge('RGBA', (*Image.new('RGB', F.size, VOID).split(), soot.point(lambda p: p * .8))))  # scorched cloth
+        F.alpha_composite(Image.merge('RGBA', (*Image.new('RGB', F.size, RED).split(), a.filter(ImageFilter.GaussianBlur(.6 * k)).point(lambda p: p * .7))))  # glow
+        lit = Image.new('RGBA', F.size, RED); lit.paste(RED_L, (0, 0, F.width, F.height // 3))  # light top edge like the corruption pixels
+        F.alpha_composite(Image.merge('RGBA', (*Image.blend(Image.new('RGBA', F.size, RED), lit, .25).convert('RGB').split(), a)))
+        I.paste(F, (fx * k, fy * k))
     return I
 hd(2).save('flarial_skin.png')  # 128x128: Bedrock/Flarial takes HD skins
 hd(4).save('src/main/resources/resourcepacks/jayrsky_illusioner/assets/illusioner/textures/entity/illusioner.png')  # boss UVs are normalised, any size works
