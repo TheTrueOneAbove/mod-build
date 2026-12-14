@@ -7,6 +7,7 @@ import net.minecraft.client.model.geom.ModelLayers;
 import net.minecraft.client.model.geom.ModelPart;
 import org.joml.Matrix3f;
 import org.joml.Matrix4f;
+import org.joml.Vector3f;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Pseudo;
 import org.spongepowered.asm.mixin.Unique;
@@ -26,6 +27,14 @@ public abstract class IllusionerSkinMixin {
     @Unique private static final int[] trueoneabove$JOINTS = {15, 7, 11, 8, 2, 4};
     @Unique private static final String[] trueoneabove$PARTS = {"head", "body", "right_arm", "left_arm", "right_leg", "left_leg"};
     @Unique private static ModelPart[] trueoneabove$parts;
+    // each part's attach pivot (x, y) in mesh space: player pivots mapped by (-px/16, 1.5 - py/16); body unused
+    @Unique private static final float[] trueoneabove$PIVOTS = {0, 1.5f, 0, 0, 0.3125f, 1.375f, -0.3125f, 1.375f, 0.11875f, 0.75f, -0.11875f, 0.75f};
+
+    @Unique
+    private static Matrix4f trueoneabove$joint(float[] m, int o) { // their row-major 3x4 -> JOML column-major
+        return new Matrix4f(m[o], m[o + 4], m[o + 8], 0, m[o + 1], m[o + 5], m[o + 9], 0,
+                m[o + 2], m[o + 6], m[o + 10], 0, m[o + 3], m[o + 7], m[o + 11], 1);
+    }
 
     @Inject(method = "render(Lcom/mojang/blaze3d/vertex/PoseStack$Pose;Lcom/mojang/blaze3d/vertex/VertexConsumer;[FIIIZZ)V",
             at = @At("HEAD"), cancellable = true, remap = false)
@@ -40,13 +49,19 @@ public abstract class IllusionerSkinMixin {
         }
         float a = (color >>> 24) / 255f, r = (color >> 16 & 255) / 255f, g = (color >> 8 & 255) / 255f, b = (color & 255) / 255f;
         PoseStack pose = new PoseStack();
+        Matrix4f body = trueoneabove$joint(mats, 7 * 12);
         for (int i = 0; i < 6; i++) {
-            int o = trueoneabove$JOINTS[i] * 12;
             pose.last().pose().set(at.pose());
             pose.last().normal().set(at.normal());
             pose.scale(1.25f, 1.25f, 1.25f); // their renderer scales 1.5: 1.5 x 1.25 = 2x a player
-            Matrix4f joint = new Matrix4f(mats[o], mats[o + 4], mats[o + 8], 0, mats[o + 1], mats[o + 5], mats[o + 9], 0,
-                    mats[o + 2], mats[o + 6], mats[o + 10], 0, mats[o + 3], mats[o + 7], mats[o + 11], 1);
+            Matrix4f joint = trueoneabove$joint(mats, trueoneabove$JOINTS[i] * 12);
+            if (i != 1) {
+                // their rig lets limbs drift (the robe hides it); keep the limb's rotation, pin its pivot where the body puts it
+                float px = trueoneabove$PIVOTS[i * 2], py = trueoneabove$PIVOTS[i * 2 + 1];
+                Vector3f want = body.transformPosition(px, py, 0, new Vector3f());
+                Vector3f got = joint.transformDirection(px, py, 0, new Vector3f());
+                joint.setTranslation(want.sub(got));
+            }
             pose.last().pose().mul(joint);
             pose.last().normal().mul(new Matrix3f(joint));
             pose.translate(0, 1.5f, 0); // player model pixels -> mesh space, as vanilla's entity renderer does
