@@ -34,7 +34,8 @@ public class ModMenuScreen extends Screen {
     private static final int C_PANEL = 0x0B1426;
     private static final int C_ACCENT = 0x8FD0FF;
     private static final int C_TEXT = 0xF8FAFF;
-    private static final int C_SUB = 0xB4C0D8;
+    private static final int C_SUB = 0xB8C6E2;
+    private static final int TAB_W = 62;
     private static final Component TITLE_BOLD = Component.literal("TheTrueOneAbove").withStyle(ChatFormatting.BOLD);
 
     private enum Tab { MODS, CONFIG, SKY }
@@ -88,13 +89,9 @@ public class ModMenuScreen extends Screen {
     private float bossAnim;
     private boolean cBlur;
     private PostChain blur;
-    /** Frost speckles: x fraction, y fraction, alpha (precomputed once). */
-    private static final float[][] FROST = new float[56][3];
-
-    static {
-        java.util.Random r = new java.util.Random(7);
-        for (float[] f : FROST) { f[0] = r.nextFloat(); f[1] = r.nextFloat(); f[2] = 0.05f + r.nextFloat() * 0.12f; }
-    }
+    /** Top of the tab content; the header shrinks to one line on short screens (phones). */
+    private int top;
+    private boolean compact;
     private final List<String> dims = new ArrayList<>();
     private int cDest;
     private float cfgScroll = 0f;
@@ -153,9 +150,11 @@ public class ModMenuScreen extends Screen {
         ph = Math.min(height - 40, 360);
         px = (width - pw) / 2;
         py = (height - ph) / 2;
+        compact = ph < 300;
+        top = py + (compact ? 36 : 70);
         listX = px + 14;
-        listY = py + 104;
-        listH = ph - 104 - 14;
+        listY = top + 30;
+        listH = py + ph - 22 - listY;
         listW = (int) ((pw - 28) * 0.54f);
         detX = listX + listW + 10;
         detW = px + pw - 14 - detX;
@@ -163,7 +162,7 @@ public class ModMenuScreen extends Screen {
         for (Row r : all) { r.cname = null; r.csub = null; }
 
         String keep = search != null ? search.getValue() : "";
-        search = new EditBox(font, listX + 8, py + 74 + 5, listW - 16, 12, Component.literal("Search"));
+        search = new EditBox(font, listX + 8, top + 7, listW - 24 - font.width(countStr), 12, Component.literal("Search"));
         search.setBordered(false);
         search.setHint(Component.literal("Search mods...").withStyle(ChatFormatting.DARK_GRAY));
         search.setTextColor(C_TEXT);
@@ -268,7 +267,7 @@ public class ModMenuScreen extends Screen {
         scrollTarget = Mth.clamp(scrollTarget, 0f, maxScroll());
         scroll = approach(scroll, scrollTarget, dt, 16f);
         if (Math.abs(scroll - scrollTarget) < 0.05f) scroll = scrollTarget;
-        float tabTarget = tab == Tab.MODS ? px + 18 : tab == Tab.CONFIG ? px + 18 + 74 : px + 18 + 148;
+        float tabTarget = tabsX() + 2 + tab.ordinal() * TAB_W;
         skyAnim = approach(skyAnim, cSky ? 1f : 0f, dt, 16f);
         bossAnim = approach(bossAnim, cBoss ? 1f : 0f, dt, 16f);
         tabX = tabX < 0 ? tabTarget : approach(tabX, tabTarget, dt, 18f);
@@ -316,33 +315,29 @@ public class ModMenuScreen extends Screen {
 
             // ---- pass 1: every rectangle ----
             g.fill(0, 0, width, height, col(0x050A16, (blur != null ? 0.28f : 0.58f) * ee));
-            // soft drop shadow
-            frame(g, px - 1, py - 1, pw + 2, ph + 2, col(0xFFFFFF, 0.30f * ee));
-            frame(g, px - 3, py - 3, pw + 6, ph + 6, col(0x000000, 0.10f * ee));
-            frame(g, px - 5, py - 5, pw + 10, ph + 10, col(0x000000, 0.06f * ee));
-            frame(g, px - 7, py - 7, pw + 14, ph + 14, col(0x000000, 0.03f * ee));
-            // frosted glass body: tinted base, gloss falling off from the top, speckled frost, bright rim
-            rr(g, px, py, pw, ph, col(C_PANEL, 0.58f * ee));
-            g.fillGradient(px + 1, py + 1, px + pw - 1, py + ph / 2, col(0xFFFFFF, 0.14f * ee), 0x00FFFFFF);
-            g.fill(px + 10, py + 1, px + pw - 10, py + 2, col(0xFFFFFF, 0.40f * ee));
-            for (float[] f : FROST) {
-                int fx = px + 3 + (int) (f[0] * (pw - 6)), fy = py + 3 + (int) (f[1] * (ph - 6));
-                g.fill(fx, fy, fx + 1, fy + 1, col(0xFFFFFF, f[2] * ee));
-            }
-            g.fill(px + 12, py + 66, px + pw - 12, py + 67, col(0xFFFFFF, 0.14f * ee));
-            g.fill((int) tabX, py + 62, (int) tabX + 56, py + 64, col(C_ACCENT, ee));
+            // drop shadow offset downwards, then a near-solid panel with a hairline edge
+            for (int k = 1; k <= 3; k++) rr(g, px - k, py + 2 * k, pw + 2 * k, ph, col(0x000000, 0.10f * ee));
+            rr(g, px, py, pw, ph, col(C_PANEL, 0.88f * ee));
+            frame(g, px, py, pw, ph, col(0xFFFFFF, 0.12f * ee));
+            g.fill(px + 14, top - 8, px + pw - 14, top - 7, col(0xFFFFFF, 0.08f * ee));
+            // segmented tabs: one track, the active pill slides
+            rr(g, tabsX(), tabsY(), 3 * TAB_W + 4, 20, col(0xFFFFFF, 0.06f * ee));
+            rr(g, (int) tabX, tabsY() + 2, TAB_W, 16, col(C_ACCENT, ee));
             if (tab == Tab.MODS) modsFills(g, ee); else if (tab == Tab.CONFIG) configFills(g, mouseX, mouseY, ee); else skyFills(g, mouseX, mouseY, ee);
 
             // ---- pass 2: all text ----
-            g.drawString(font, TITLE_BOLD, px + 18, py + 14, col(C_ACCENT, ee), false);
-            g.drawString(font, "Installed mods and settings", px + 18, py + 28, col(C_SUB, ee), false);
-            g.drawString(font, countStr, px + pw - 18 - font.width(countStr), py + 20, col(C_SUB, ee), false);
-            tabLabel(g, "Mods", px + 18, Tab.MODS, mouseX, mouseY, ee);
-            tabLabel(g, "Config", px + 18 + 74, Tab.CONFIG, mouseX, mouseY, ee);
-            tabLabel(g, "JayRSky", px + 18 + 148, Tab.SKY, mouseX, mouseY, ee);
+            if (compact) {
+                g.drawString(font, TITLE_BOLD, px + 18, tabsY() + 6, col(C_ACCENT, ee), false);
+            } else {
+                g.drawString(font, TITLE_BOLD, px + 18, py + 12, col(C_ACCENT, ee), false);
+                g.drawString(font, "Installed mods and settings", px + 18, py + 24, col(C_SUB, ee), false);
+            }
+            tabLabel(g, "Mods", Tab.MODS, mouseX, mouseY, ee);
+            tabLabel(g, "Config", Tab.CONFIG, mouseX, mouseY, ee);
+            tabLabel(g, "JayRSky", Tab.SKY, mouseX, mouseY, ee);
             if (tab == Tab.MODS) modsText(g, ee); else if (tab == Tab.CONFIG) configText(g, ee); else skyText(g, ee);
             String hint = "Alt or Esc to close";
-            g.drawString(font, hint, px + pw - 18 - font.width(hint), py + ph - 12, col(C_SUB, 0.6f * ee), false);
+            g.drawString(font, hint, px + pw - 18 - font.width(hint), py + ph - 15, col(C_SUB, 0.75f * ee), false);
 
             search.visible = tab == Tab.MODS;
             search.active = tab == Tab.MODS;
@@ -359,16 +354,26 @@ public class ModMenuScreen extends Screen {
         g.fill(x + w - 1, y + 1, x + w, y + h - 1, c);
     }
 
-    private void tabLabel(GuiGraphics g, String label, int x, Tab t, int mx, int my, float e) {
-        boolean hov = mx >= x && mx < x + 56 && my >= py + 42 && my < py + 66;
-        int c = tab == t ? C_TEXT : (hov ? 0xE6EEFF : C_SUB);
-        g.drawString(font, label, x + (56 - font.width(label)) / 2, py + 48, col(c, e), false);
+    private int tabsX() { return compact ? px + pw - 18 - (3 * TAB_W + 4) : px + 14; }
+    private int tabsY() { return compact ? py + 8 : py + 40; }
+
+    /** Which tab the point is over, or null. */
+    private Tab tabAt(double mx, double my) {
+        if (my < tabsY() || my >= tabsY() + 20) return null;
+        int i = (int) Math.floor((mx - tabsX() - 2) / TAB_W);
+        return i >= 0 && i < 3 ? Tab.values()[i] : null;
+    }
+
+    private void tabLabel(GuiGraphics g, String label, Tab t, int mx, int my, float e) {
+        int x = tabsX() + 2 + t.ordinal() * TAB_W;
+        int c = tab == t ? C_PANEL : (tabAt(mx, my) == t ? C_TEXT : C_SUB);
+        g.drawString(font, label, x + (TAB_W - font.width(label)) / 2, tabsY() + 6, col(c, e), false);
     }
 
     // ---- mods tab
 
     private void modsFills(GuiGraphics g, float e) {
-        rr(g, listX, py + 74, listW, 22, col(0xFFFFFF, 0.10f * e));
+        rr(g, listX, top, listW, 22, col(0xFFFFFF, 0.08f * e));
 
         int y0 = listY, y1 = listY + listH, off = Math.round(scroll);
         g.enableScissor(listX, y0, listX + listW, y1);
@@ -378,8 +383,8 @@ public class ModMenuScreen extends Screen {
             int ry = listY + i * ROW_H - off;
             boolean sel = i == selected;
             rr(g, listX, ry + 1, listW - 8, ROW_H - 3,
-                    sel ? col(C_ACCENT, 0.24f * e) : col(0xFFFFFF, (0.05f + 0.11f * r.hover) * e));
-            if (sel) g.fill(listX, ry + 7, listX + 2, ry + ROW_H - 9, col(C_ACCENT, e));
+                    sel ? col(C_ACCENT, 0.18f * e) : col(0xFFFFFF, (0.04f + 0.08f * r.hover) * e));
+            if (sel) frame(g, listX, ry + 1, listW - 8, ROW_H - 3, col(C_ACCENT, 0.6f * e));
         }
         g.disableScissor();
 
@@ -390,9 +395,9 @@ public class ModMenuScreen extends Screen {
             g.fill(trackX, listY, trackX + 3, listY + listH, col(0xFFFFFF, 0.05f * e));
             g.fill(trackX, barY, trackX + 3, barY + barH, col(draggingScrollbar ? C_ACCENT : 0xB9C6E0, 0.7f * e));
         }
-        rr(g, detX, py + 74, detW, ph - 74 - 14, col(0xFFFFFF, 0.07f * e));
+        rr(g, detX, top, detW, py + ph - 22 - top, col(0xFFFFFF, 0.05f * e));
         if (detail != null) {
-            int ly = py + 88 + 14 + 14 + (detail.fileLine.isEmpty() ? 0 : 14) + 2;
+            int ly = top + 14 + 14 + 14 + (detail.fileLine.isEmpty() ? 0 : 14) + 2;
             g.fill(detX + 14, ly, detX + detW - 14, ly + 1, col(0xFFFFFF, 0.14f * e));
         }
     }
@@ -414,12 +419,13 @@ public class ModMenuScreen extends Screen {
         }
         g.disableScissor();
         if (shown.isEmpty()) g.drawString(font, "No mods match.", listX + 12, listY + 10, col(C_SUB, e), false);
+        g.drawString(font, countStr, listX + listW - 8 - font.width(countStr), top + 7, col(C_SUB, e), false);
 
         if (detail == null) {
-            g.drawString(font, "Select a mod to see details.", detX + 14, py + 90, col(C_SUB, e), false);
+            g.drawString(font, "Select a mod to see details.", detX + 14, top + 16, col(C_SUB, e), false);
             return;
         }
-        int x = detX + 14, y = py + 88;
+        int x = detX + 14, y = top + 14;
         g.drawString(font, detail.title, x, y, col(C_TEXT, e), false);
         y += 14;
         g.drawString(font, detail.idLine, x, y, col(C_ACCENT, e), false);
@@ -429,7 +435,7 @@ public class ModMenuScreen extends Screen {
             y += 14;
         }
         y += 8;
-        int maxY = py + ph - 24;
+        int maxY = py + ph - 30;
         for (FormattedCharSequence line : detail.lines) {
             if (y + 9 > maxY) break;
             g.drawString(font, line, x, y, col(0xDCE4F5, e), false);
@@ -439,10 +445,9 @@ public class ModMenuScreen extends Screen {
 
     // ---- JayRSky tab
 
-    private int skyHeroY() { return py + 74; }
-    private int skyToggleY() { return py + 74 + 58; }
-    private int bossToggleY() { return skyToggleY() + CFG_H + 4; }
-    private int skyItemsY() { return bossToggleY() + CFG_H + 4; }
+    private int skyHeroY() { return top; }
+    private int skyToggleY() { return top + 58; }
+    private int skyItemsY() { return skyToggleY() + CFG_H + 4; }
 
     private void sendDestination() {
         if (TrueOneAboveMod.isChosen(Minecraft.getInstance().player)) {
@@ -469,22 +474,12 @@ public class ModMenuScreen extends Screen {
 
         int ty = skyToggleY();
         boolean hov = mx >= x && mx < x + w && my >= ty && my < ty + CFG_H;
-        rr(g, x, ty, w, CFG_H, col(0xFFFFFF, (hov ? 0.14f : 0.075f) * e));
-        int tx = x + w - 14 - 34, tyy = ty + (CFG_H - 16) / 2;
-        rr(g, tx, tyy, 34, 16, col(lerpColor(0x6B7A99, C_ACCENT, skyAnim), e));
-        rr(g, tx + 2 + Math.round(skyAnim * 18f), tyy + 2, 12, 12, col(0xFFFFFF, e));
-
-        int by = bossToggleY();
-        float be = ClientEvents.illusionerLoaded() ? e : 0.4f * e;
-        boolean bhov = be == e && mx >= x && mx < x + w && my >= by && my < by + CFG_H;
-        rr(g, x, by, w, CFG_H, col(0xFFFFFF, (bhov ? 0.14f : 0.075f) * be));
-        int byy = by + (CFG_H - 16) / 2;
-        rr(g, tx, byy, 34, 16, col(lerpColor(0x6B7A99, C_ACCENT, bossAnim), be));
-        rr(g, tx + 2 + Math.round(bossAnim * 18f), byy + 2, 12, 12, col(0xFFFFFF, be));
+        rr(g, x, ty, w, CFG_H, col(0xFFFFFF, (hov ? 0.12f : 0.06f) * e));
+        toggle(g, x + w - 14 - 34, ty + (CFG_H - 16) / 2, skyAnim, hov, e);
 
         int iy = skyItemsY();
-        if (iy + CFG_H <= py + ph - 6) {
-            rr(g, x, iy, w, CFG_H, col(0xFFFFFF, 0.075f * e));
+        if (iy + CFG_H <= py + ph - 22) {
+            rr(g, x, iy, w, CFG_H, col(0xFFFFFF, 0.06f * e));
             g.fill(x + w - 40, iy + 13, x + w - 28, iy + 25, col(0xFF4545, e));
             g.fill(x + w - 24, iy + 13, x + w - 12, iy + 25, col(0x7480FF, e));
         }
@@ -507,16 +502,8 @@ public class ModMenuScreen extends Screen {
         g.drawString(font, font.plainSubstrByWidth("Your reality break opens straight into JayRSky.", cfgW() - 80),
                 x + 14, ty + 21, col(C_SUB, e), false);
 
-        int by = bossToggleY();
-        boolean ill = ClientEvents.illusionerLoaded();
-        float be = ill ? e : 0.4f * e;
-        String bsub = ill ? "Point at a player and press " + ClientEvents.JAYRSKY_KEY.getTranslatedKeyMessage().getString()
-                + ": JayRSky opens his rift on them." : "Needs The Illusioner mod in your mods folder.";
-        g.drawString(font, "JayRSky", x + 14, by + 8, col(C_TEXT, be), false);
-        g.drawString(font, font.plainSubstrByWidth(bsub, cfgW() - 80), x + 14, by + 21, col(C_SUB, be), false);
-
         int iy = skyItemsY();
-        if (iy + CFG_H <= py + ph - 6) {
+        if (iy + CFG_H <= py + ph - 22) {
             g.drawString(font, "Flarial & Atlas", x + 14, iy + 8, col(C_TEXT, e), false);
             g.drawString(font, font.plainSubstrByWidth("Use one for the Power of JayRSky: a lesser TheTrueOneAbove, 1 minute.", cfgW() - 70),
                     x + 14, iy + 21, col(C_SUB, e), false);
@@ -532,10 +519,19 @@ public class ModMenuScreen extends Screen {
 
     private int cfgX() { return px + 18; }
     private int cfgW() { return pw - 36; }
-    private int cfgY(int i) { return py + 78 + i * (CFG_H + 4) - Math.round(cfgScroll); }
-    private int cfgTop() { return py + 72; }
-    private int cfgBottom() { return py + ph - 8; }
-    private float maxCfgScroll() { return Math.max(0f, 8 * (CFG_H + 4) - (cfgBottom() - (py + 78))); }
+    // Rows keep their ids (0..8) for the click code; SLOT orders them on screen into two sections:
+    // Visuals = quality, blur, particles, shake, camera, halo, flash; JayRSky = rift destination, boss.
+    private static final int CFG_ROWS = 9;
+    private static final int[] SLOT = {4, 5, 6, 3, 2, 0, 7, 1, 8};
+    private static final int SECTION2 = 7;
+    /** Offset of a slot from the top of the list: a heading above each section, a wider gap before the second. */
+    private static int slotOff(int s) { return 20 + s * (CFG_H + 4) + (s >= SECTION2 ? 32 : 0); }
+    private int cfgBase() { return top + 2; }
+    private int cfgY(int i) { return cfgBase() + slotOff(SLOT[i]) - Math.round(cfgScroll); }
+    private int cfgTop() { return top - 4; }
+    private int cfgBottom() { return py + ph - 22; }
+    private float maxCfgScroll() { return Math.max(0f, slotOff(CFG_ROWS - 1) + CFG_H + 4 - (cfgBottom() - cfgBase())); }
+    private boolean rowEnabled(int i) { return i != 8 || ClientEvents.illusionerLoaded(); }
     private int sliderX() { return cfgX() + cfgW() - 14 - 150; }
 
     private static int lerpColor(int a, int b, float t) {
@@ -545,22 +541,28 @@ public class ModMenuScreen extends Screen {
         return (r << 16) | (gg << 8) | bl;
     }
 
+    /** On/off switch; the track lightens under the pointer. */
+    private static void toggle(GuiGraphics g, int tx, int ty, float t, boolean hov, float e) {
+        rr(g, tx, ty, 34, 16, col(lerpColor(hov ? 0x7F8CA8 : 0x5E6B88, C_ACCENT, t), e));
+        rr(g, tx + 2 + Math.round(t * 18f), ty + 2, 12, 12, col(0xFFFFFF, e));
+    }
+
     private void configFills(GuiGraphics g, int mx, int my, float e) {
         g.enableScissor(px, cfgTop(), px + pw, cfgBottom());
-        for (int i = 0; i < 8; i++) {
+        for (int i = 0; i < CFG_ROWS; i++) {
             int y = cfgY(i);
             if (y + CFG_H < cfgTop() || y > cfgBottom()) continue;
-            boolean hov = my >= cfgTop() && my < cfgBottom() && mx >= cfgX() && mx < cfgX() + cfgW() && my >= y && my < y + CFG_H;
-            rr(g, cfgX(), y, cfgW(), CFG_H, col(0xFFFFFF, ((hov || draggingSlider == i) ? 0.14f : 0.075f) * e));
-            if (i < 3) {
-                int tx = cfgX() + cfgW() - 14 - 34, ty = y + (CFG_H - 16) / 2;
-                float t = toggleAnim[i];
-                rr(g, tx, ty, 34, 16, col(lerpColor(0x6B7A99, C_ACCENT, t), e));
-                rr(g, tx + 2 + Math.round(t * 18f), ty + 2, 12, 12, col(0xFFFFFF, e));
+            float re = rowEnabled(i) ? e : 0.4f * e;
+            boolean hov = rowEnabled(i) && my >= cfgTop() && my < cfgBottom() && mx >= cfgX() && mx < cfgX() + cfgW() && my >= y && my < y + CFG_H;
+            rr(g, cfgX(), y, cfgW(), CFG_H, col(0xFFFFFF, ((hov || draggingSlider == i) ? 0.12f : 0.06f) * re));
+            if (i < 3 || i == 8) {
+                toggle(g, cfgX() + cfgW() - 14 - 34, y + (CFG_H - 16) / 2, i == 8 ? bossAnim : toggleAnim[i], hov, re);
             } else if (i >= 5) {
+                // outlined chip: the value reads at full contrast, the fill only hints state
                 int bw = i == 6 ? 150 : 84;
                 int bx = cfgX() + cfgW() - 14 - bw, by = y + (CFG_H - 18) / 2;
-                rr(g, bx, by, bw, 18, col(C_ACCENT, (i == 7 && !cBlur ? 0.12f : 0.34f) * e));
+                rr(g, bx, by, bw, 18, col(C_ACCENT, (i == 7 && !cBlur ? 0.04f : hov ? 0.22f : 0.12f) * e));
+                frame(g, bx, by, bw, 18, col(C_ACCENT, 0.7f * e));
             } else {
                 float v = i == 3 ? cShake : cPart;
                 int sx = sliderX(), sy = y + CFG_H / 2 - 2;
@@ -571,9 +573,9 @@ public class ModMenuScreen extends Screen {
         }
         float ms = maxCfgScroll();
         if (ms > 0f) {
-            int th = cfgBottom() - (py + 78);
+            int th = cfgBottom() - cfgBase();
             int barH = Math.max(24, (int) (th * (th / (th + ms))));
-            int barY = py + 78 + (int) ((th - barH) * (cfgScroll / ms));
+            int barY = cfgBase() + (int) ((th - barH) * (cfgScroll / ms));
             g.fill(px + pw - 12, barY, px + pw - 9, barY + barH, col(C_ACCENT, 0.8f * e));
         }
         g.disableScissor();
@@ -581,9 +583,20 @@ public class ModMenuScreen extends Screen {
 
     private void configText(GuiGraphics g, float e) {
         g.enableScissor(px, cfgTop(), px + pw, cfgBottom());
-        for (int i = 0; i < 8; i++) {
+        sectionHeading(g, "Visuals", cfgBase() + slotOff(0) - 14 - Math.round(cfgScroll), e);
+        sectionHeading(g, "JayRSky", cfgBase() + slotOff(SECTION2) - 14 - Math.round(cfgScroll), e);
+        for (int i = 0; i < CFG_ROWS; i++) {
             int y = cfgY(i);
             if (y + CFG_H < cfgTop() || y > cfgBottom()) continue;
+            if (i == 8) {
+                boolean ill = ClientEvents.illusionerLoaded();
+                float re = ill ? e : 0.4f * e;
+                String sub = ill ? "Point at a player and press " + ClientEvents.JAYRSKY_KEY.getTranslatedKeyMessage().getString()
+                        + ": JayRSky opens his rift on them." : "Needs The Illusioner mod in your mods folder.";
+                g.drawString(font, "JayRSky boss", cfgX() + 14, y + 8, col(C_TEXT, re), false);
+                g.drawString(font, font.plainSubstrByWidth(sub, cfgW() - 80), cfgX() + 14, y + 21, col(C_SUB, re), false);
+                continue;
+            }
             if (i == 7) {
                 g.drawString(font, "Frosted glass blur", cfgX() + 14, y + 8, col(C_TEXT, e), false);
                 g.drawString(font, "Blurs the game behind this menu. Costs a little GPU time.", cfgX() + 14, y + 21, col(C_SUB, e), false);
@@ -622,6 +635,14 @@ public class ModMenuScreen extends Screen {
             }
         }
         g.disableScissor();
+    }
+
+    private void sectionHeading(GuiGraphics g, String label, int y, float e) {
+        if (y + 9 < cfgTop() || y > cfgBottom()) return;
+        Component c = Component.literal(label).withStyle(ChatFormatting.BOLD);
+        int w = font.width(c);
+        g.drawString(font, c, cfgX() + 2, y, col(C_ACCENT, e), false);
+        g.fill(cfgX() + w + 10, y + 4, cfgX() + cfgW(), y + 5, col(0xFFFFFF, 0.10f * e));
     }
 
     private void setSlider(int idx, double mx) {
@@ -668,10 +689,11 @@ public class ModMenuScreen extends Screen {
     @Override
     public boolean mouseClicked(double mx, double my, int button) {
         if (button == 0) {
-            if (my >= py + 42 && my < py + 66) {
-                if (mx >= px + 18 && mx < px + 74) { tab = Tab.MODS; return true; }
-                if (mx >= px + 18 + 74 && mx < px + 18 + 74 + 56) { tab = Tab.CONFIG; cfgScroll = 0f; return true; }
-                if (mx >= px + 18 + 148 && mx < px + 18 + 148 + 56) { tab = Tab.SKY; return true; }
+            Tab hit = tabAt(mx, my);
+            if (hit != null) {
+                if (hit == Tab.CONFIG && tab != Tab.CONFIG) cfgScroll = 0f;
+                tab = hit;
+                return true;
             }
             if (tab == Tab.SKY) {
                 int y = skyToggleY();
@@ -680,13 +702,6 @@ public class ModMenuScreen extends Screen {
                     save(TOAConfig.RIFT_TO_JAYRSKY, cSky);
                     flush();
                     sendDestination();
-                    return true;
-                }
-                int by = bossToggleY();
-                if (ClientEvents.illusionerLoaded() && mx >= cfgX() && mx < cfgX() + cfgW() && my >= by && my < by + CFG_H) {
-                    cBoss = !cBoss;
-                    save(TOAConfig.JAYRSKY_BOSS, cBoss);
-                    flush();
                     return true;
                 }
                 return super.mouseClicked(mx, my, button);
@@ -703,11 +718,13 @@ public class ModMenuScreen extends Screen {
                     return true;
                 }
             } else {
-                for (int i = 0; i < 8; i++) {
+                for (int i = 0; i < CFG_ROWS; i++) {
                     int y = cfgY(i);
                     if (my < cfgTop() || my >= cfgBottom()) break;
                     if (mx >= cfgX() && mx < cfgX() + cfgW() && my >= y && my < y + CFG_H) {
-                        if (i == 0) { cCam = !cCam; save(TOAConfig.CINEMATIC_CAMERA, cCam); flush(); }
+                        if (!rowEnabled(i)) return true;
+                        if (i == 8) { cBoss = !cBoss; save(TOAConfig.JAYRSKY_BOSS, cBoss); flush(); }
+                        else if (i == 0) { cCam = !cCam; save(TOAConfig.CINEMATIC_CAMERA, cCam); flush(); }
                         else if (i == 1) { cHalo = !cHalo; save(TOAConfig.SHOW_HALO, cHalo); flush(); }
                         else if (i == 2) { cFlash = !cFlash; save(TOAConfig.FLASH_EFFECTS, cFlash); flush(); }
                         else if (i == 7) {
