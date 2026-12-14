@@ -85,7 +85,7 @@ public class ModMenuScreen extends Screen {
     private int cQual;
     private boolean cSky;
     private float skyAnim;
-    private boolean cBoss;
+    private boolean cBoss, cAltBoss;
     private float bossAnim;
     private boolean cBlur;
     private PostChain blur;
@@ -120,6 +120,7 @@ public class ModMenuScreen extends Screen {
         cSky = TOAConfig.RIFT_TO_JAYRSKY.get();
         skyAnim = cSky ? 1f : 0f;
         cBoss = TOAConfig.JAYRSKY_BOSS.get();
+        cAltBoss = TOAConfig.ALT_BOSS.get();
         bossAnim = cBoss ? 1f : 0f;
         dims.add("");
         var conn = Minecraft.getInstance().getConnection();
@@ -521,8 +522,8 @@ public class ModMenuScreen extends Screen {
     private int cfgW() { return pw - 36; }
     // Rows keep their ids (0..8) for the click code; SLOT orders them on screen into two sections:
     // Visuals = quality, blur, particles, shake, camera, halo, flash; JayRSky = rift destination, boss.
-    private static final int CFG_ROWS = 9;
-    private static final int[] SLOT = {4, 5, 6, 3, 2, 0, 7, 1, 8};
+    private static final int CFG_ROWS = 10;
+    private static final int[] SLOT = {4, 5, 6, 3, 2, 0, 7, 1, 8, 9};
     private static final int SECTION2 = 7;
     /** Offset of a slot from the top of the list: a heading above each section, a wider gap before the second. */
     private static int slotOff(int s) { return 20 + s * (CFG_H + 4) + (s >= SECTION2 ? 32 : 0); }
@@ -591,10 +592,20 @@ public class ModMenuScreen extends Screen {
             if (i == 8) {
                 boolean ill = ClientEvents.illusionerLoaded();
                 float re = ill ? e : 0.4f * e;
-                String sub = ill ? "Point at a player and press " + ClientEvents.JAYRSKY_KEY.getTranslatedKeyMessage().getString()
+                String sub = ill ? "Point at a player and " + (cAltBoss ? "hold Alt" : "press " + ClientEvents.JAYRSKY_KEY.getTranslatedKeyMessage().getString())
                         + ": JayRSky opens his rift on them." : "Needs The Illusioner mod in your mods folder.";
                 g.drawString(font, "JayRSky boss", cfgX() + 14, y + 8, col(C_TEXT, re), false);
                 g.drawString(font, font.plainSubstrByWidth(sub, cfgW() - 80), cfgX() + 14, y + 21, col(C_SUB, re), false);
+                continue;
+            }
+            if (i == 9) {
+                g.drawString(font, "Alt ability", cfgX() + 14, y + 8, col(C_TEXT, e), false);
+                String sub = cAltBoss && !ClientEvents.illusionerLoaded() ? "The boss needs The Illusioner mod in your mods folder."
+                        : cAltBoss && !cBoss ? "Turn on JayRSky boss above for Alt to start it." : "What holding Alt does.";
+                g.drawString(font, font.plainSubstrByWidth(sub, cfgW() - 120), cfgX() + 14, y + 21, col(C_SUB, e), false);
+                String an = cAltBoss ? "JayRSky boss" : "Gate";
+                int bx = cfgX() + cfgW() - 14 - 84, by = y + (CFG_H - 18) / 2;
+                g.drawString(font, an, bx + (84 - font.width(an)) / 2, by + 5, col(0xFFFFFF, e), false);
                 continue;
             }
             if (i == 7) {
@@ -724,6 +735,7 @@ public class ModMenuScreen extends Screen {
                     if (mx >= cfgX() && mx < cfgX() + cfgW() && my >= y && my < y + CFG_H) {
                         if (!rowEnabled(i)) return true;
                         if (i == 8) { cBoss = !cBoss; save(TOAConfig.JAYRSKY_BOSS, cBoss); flush(); }
+                        else if (i == 9) { cAltBoss = !cAltBoss; save(TOAConfig.ALT_BOSS, cAltBoss); flush(); }
                         else if (i == 0) { cCam = !cCam; save(TOAConfig.CINEMATIC_CAMERA, cCam); flush(); }
                         else if (i == 1) { cHalo = !cHalo; save(TOAConfig.SHOW_HALO, cHalo); flush(); }
                         else if (i == 2) { cFlash = !cFlash; save(TOAConfig.FLASH_EFFECTS, cFlash); flush(); }
