@@ -122,6 +122,38 @@ public class ServerEvents {
         }
     }
 
+    /** First trip into the JayRSky arena: equip Atlas armor (old armor goes to the inventory) and, with TACZ, a golden deagle + infinite ammo box. */
+    @SubscribeEvent
+    public void onChangedDimension(PlayerEvent.PlayerChangedDimensionEvent event) {
+        if (!(event.getEntity() instanceof ServerPlayer p) || !event.getTo().location().toString().equals("illusioner:corrupted_void")) return;
+        net.minecraft.nbt.CompoundTag kept = p.getPersistentData().getCompound(Player.PERSISTED_NBT_TAG);
+        if (kept.getBoolean("trueoneabove.arenaKit")) return;
+        kept.putBoolean("trueoneabove.arenaKit", true);
+        p.getPersistentData().put(Player.PERSISTED_NBT_TAG, kept);
+
+        var slots = new net.minecraft.world.entity.EquipmentSlot[]{net.minecraft.world.entity.EquipmentSlot.HEAD,
+                net.minecraft.world.entity.EquipmentSlot.CHEST, net.minecraft.world.entity.EquipmentSlot.LEGS, net.minecraft.world.entity.EquipmentSlot.FEET};
+        var atlas = new net.minecraft.world.item.Item[]{ModContent.ATLAS_HELMET.get(), ModContent.ATLAS_CHESTPLATE.get(),
+                ModContent.ATLAS_LEGGINGS.get(), ModContent.ATLAS_BOOTS.get()};
+        for (int i = 0; i < 4; i++) {
+            net.minecraft.world.item.ItemStack old = p.getItemBySlot(slots[i]);
+            p.setItemSlot(slots[i], new net.minecraft.world.item.ItemStack(atlas[i]));
+            if (!old.isEmpty()) p.getInventory().placeItemBackInInventory(old); // drops it if the inventory is full
+        }
+        if (net.minecraftforge.fml.ModList.get().isLoaded("tacz")) {
+            var items = net.minecraftforge.registries.ForgeRegistries.ITEMS;
+            net.minecraft.world.item.ItemStack gun = new net.minecraft.world.item.ItemStack(items.getValue(new net.minecraft.resources.ResourceLocation("tacz", "modern_kinetic_gun")));
+            gun.getOrCreateTag().putString("GunId", "tacz:deagle_golden");
+            gun.getOrCreateTag().putString("GunFireMode", "SEMI");
+            gun.getOrCreateTag().putInt("GunCurrentAmmoCount", 9);
+            gun.getOrCreateTag().putBoolean("HasBulletInBarrel", true);
+            net.minecraft.world.item.ItemStack ammo = new net.minecraft.world.item.ItemStack(items.getValue(new net.minecraft.resources.ResourceLocation("tacz", "ammo_box")));
+            ammo.getOrCreateTag().putBoolean("AllTypeCreative", true); // TACZ: infinite reloads for any gun
+            p.getInventory().placeItemBackInInventory(gun);
+            p.getInventory().placeItemBackInInventory(ammo);
+        }
+    }
+
     @SubscribeEvent
     public void onPlayerHurt(LivingAttackEvent event) {
         // TheTrueOneAbove can't be hurt; neither can anyone while their Gate of Babylon is open
