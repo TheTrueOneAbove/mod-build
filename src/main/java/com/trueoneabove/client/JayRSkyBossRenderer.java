@@ -15,11 +15,11 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.entity.LivingEntity;
 
 /**
- * The Illusioner's boss drawn as an all-black player, 1.5x tall, with a glowing outline so he shows against the dark arena.
+ * The Illusioner's boss drawn as a player wearing the owner's skin (bundled from NameMC), 1.5x tall, with a glowing outline so he shows against the dark arena.
  * The Illusioner's own renderer is still built (by reflection) because its mirror and rift effects look it up.
  */
 final class JayRSkyBossRenderer extends EntityRenderer<LivingEntity> {
-    private static final ResourceLocation SKIN = new ResourceLocation("textures/entity/player/wide/steve.png");
+    private static final ResourceLocation SKIN = new ResourceLocation("trueoneabove", "textures/entity/jayrsky_boss.png");
     private static final float SCALE = 1.5f * 0.9375f; // boss scale x vanilla player scale
     private final EntityRenderer<LivingEntity> original;
     private final PlayerModel<LivingEntity> model;
@@ -54,7 +54,7 @@ final class JayRSkyBossRenderer extends EntityRenderer<LivingEntity> {
         model.setupAnim(e, e.walkAnimation.position(pt), e.walkAnimation.speed(pt), e.tickCount + pt,
                 Mth.rotLerp(pt, e.yHeadRotO, e.yHeadRot) - body, Mth.lerp(pt, e.xRotO, e.getXRot()));
         model.renderToBuffer(pose, buffers.getBuffer(RenderType.entityCutoutNoCull(SKIN)), light,
-                LivingEntityRenderer.getOverlayCoords(e, 0f), 0f, 0f, 0f, 1f);
+                LivingEntityRenderer.getOverlayCoords(e, 0f), 1f, 1f, 1f, 1f);
         pose.popPose();
         super.render(e, yaw, pt, pose, buffers, light);
     }
