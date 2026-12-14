@@ -91,5 +91,16 @@ part((0, 16, 4, 12, 4), leg, lambda *a: 0.03)
 part((16, 48, 4, 12, 4), leg, lambda f, x, y, w, h: 0 if f == 'right' else max(0, 0.6 - 0.6 * y / h), (0, 48))
 
 assert S.getpixel((13, 12))[:3] == RED and S.getpixel((20, 26))[3] == 255  # red eye; body front filled
-S.save('flarial_skin.png')
-S.save('src/main/resources/resourcepacks/jayrsky_illusioner/assets/illusioner/textures/entity/illusioner.png')
+
+# HD: 8px can't carry the logo, so upscale the pixel art and burn in the real logo (tools/flarial_logo.png, from Flarial's client repo)
+from PIL import ImageOps
+LOGO_HD = Image.open('tools/flarial_logo.png').convert('RGBA'); LOGO_HD = LOGO_HD.crop(LOGO_HD.getbbox())
+def hd(k):
+    I = S.resize((64 * k, 64 * k), Image.NEAREST)
+    for u, v in ((16, 8), (32, 22)):  # head left side, jacket back
+        I.paste(VOID + (255,), (u * k, v * k, (u + 8) * k, (v + 8) * k))
+        L = ImageOps.contain(LOGO_HD, (7 * k, 7 * k), Image.LANCZOS)
+        I.alpha_composite(L, (u * k + (8 * k - L.width) // 2, v * k + (8 * k - L.height) // 2))
+    return I
+hd(2).save('flarial_skin.png')  # 128x128: Bedrock/Flarial takes HD skins
+hd(4).save('src/main/resources/resourcepacks/jayrsky_illusioner/assets/illusioner/textures/entity/illusioner.png')  # boss UVs are normalised, any size works
