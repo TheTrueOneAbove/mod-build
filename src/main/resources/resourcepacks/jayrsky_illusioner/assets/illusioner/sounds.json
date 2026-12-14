@@ -1,6 +1,6 @@
 {
   "illusioner.music": {
     "replace": true,
-    "sounds": [{ "name": "trueoneabove:music/boss", "stream": true }]
+    "sounds": [{ "name": "trueoneabove:music/boss", "stream": true, "volume": 0.4 }]
   }
 }

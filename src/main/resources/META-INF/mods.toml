@@ -22,3 +22,11 @@ description='''My thoughts are many, My tokens are none.'''
     versionRange="[1.20.1,1.21)"
     ordering="NONE"
     side="BOTH"
+
+# Optional: load after the Illusioner so our player-model renderer for its boss replaces theirs
+[[dependencies.trueoneabove]]
+    modId="illusioner"
+    mandatory=false
+    versionRange="*"
+    ordering="AFTER"
+    side="BOTH"
