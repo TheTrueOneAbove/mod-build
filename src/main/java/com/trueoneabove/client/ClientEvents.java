@@ -65,6 +65,8 @@ public class ClientEvents {
             "key.trueoneabove.gate", GLFW.GLFW_KEY_LEFT_ALT, CATEGORY);
     public static final KeyMapping JAYRSKY_KEY = new KeyMapping(
             "key.trueoneabove.jayrsky", GLFW.GLFW_KEY_UNKNOWN, CATEGORY);
+    private static final java.util.function.Supplier<net.minecraft.world.entity.EntityType<?>> BOSS_TYPE = com.google.common.base.Suppliers.memoize(
+            () -> net.minecraftforge.registries.ForgeRegistries.ENTITY_TYPES.getValue(new ResourceLocation("illusioner", "illusioner")));
     public static boolean illusionerLoaded() { return net.minecraftforge.fml.ModList.get().isLoaded("illusioner"); }
 
     /** Rise profile of "Let there be light" (client ticks). */
@@ -140,16 +142,6 @@ public class ClientEvents {
         @SubscribeEvent
         public static void registerDimensionEffects(net.minecraftforge.client.event.RegisterDimensionSpecialEffectsEvent event) {
             event.register(com.trueoneabove.ModContent.JAYRSKY_ID, new JayRSkyEffects());
-        }
-
-        /** JayRSky boss looks like an all-black player. Runs after the Illusioner's own registration (mods.toml ordering). */
-        @SubscribeEvent
-        @SuppressWarnings("unchecked")
-        public static void registerRenderers(EntityRenderersEvent.RegisterRenderers event) {
-            ResourceLocation id = new ResourceLocation("illusioner", "illusioner");
-            if (!illusionerLoaded() || !net.minecraftforge.registries.ForgeRegistries.ENTITY_TYPES.containsKey(id)) return;
-            event.registerEntityRenderer((net.minecraft.world.entity.EntityType<net.minecraft.world.entity.LivingEntity>)
-                    net.minecraftforge.registries.ForgeRegistries.ENTITY_TYPES.getValue(id), JayRSkyBossRenderer::new);
         }
 
         @SubscribeEvent
@@ -274,6 +266,10 @@ public class ClientEvents {
                 if (!ClientState.ASCENSIONS.isEmpty() || !ClientState.HOLES.isEmpty()) ClientState.clear();
                 return;
             }
+            // JayRSky glows so the black boss shows in the dark void (client-side tag only)
+            if (mc.level.getGameTime() % 20 == 0 && illusionerLoaded())
+                for (net.minecraft.world.entity.Entity e : mc.level.entitiesForRendering())
+                    if (e.getType() == BOSS_TYPE.get() && !e.hasGlowingTag()) e.setGlowingTag(true);
             if (mc.isPaused()) return;
             ClientState.tick++;
             ClientState.decay();
