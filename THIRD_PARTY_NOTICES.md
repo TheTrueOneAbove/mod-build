@@ -32,6 +32,16 @@ included at the request of the mod's author for the Gate's soundtrack. To leave 
 `gate_music` entry in `assets/trueoneabove/sounds.json`), or turn the music off with `music = false` in
 trueoneabove-client.toml.
 
+## JayRSky boss (The Illusioner)
+
+The JayRSky boss fight is "The Illusioner" by fqkeh (All Rights Reserved). It is an optional dependency and is not
+bundled: none of its code or assets are in this repository. The player installs its jar themselves, and this mod
+starts its encounter by reflection. `resourcepacks/jayrsky_illusioner` only overrides it with original files: an
+all-black texture, the name "JayRSky", and the music below.
+
+`assets/trueoneabove/sounds/music/boss.ogg` is a track supplied by the mod's author (`boss.mp3`), re-encoded to Ogg
+Vorbis. It is not covered by this project's licence; all rights belong to its owners.
+
 ## tools/assets/giant_sword.glb
 An AI-generated sword mesh (text prompt, geometry only) made with Tripo through a Higgsfield account. It is not used by the
 mod unless `tools/tripo_out.py` is run on it and its output is copied into `GateGiantData` / `GateGiantLiteData`. If you

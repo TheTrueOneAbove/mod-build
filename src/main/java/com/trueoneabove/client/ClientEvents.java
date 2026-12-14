@@ -63,6 +63,9 @@ public class ClientEvents {
             "key.trueoneabove.reality_punch", GLFW.GLFW_KEY_RIGHT_SHIFT, CATEGORY);
     public static final KeyMapping GATE_KEY = new KeyMapping(
             "key.trueoneabove.gate", GLFW.GLFW_KEY_LEFT_ALT, CATEGORY);
+    public static final KeyMapping JAYRSKY_KEY = new KeyMapping(
+            "key.trueoneabove.jayrsky", GLFW.GLFW_KEY_UNKNOWN, CATEGORY);
+    public static boolean illusionerLoaded() { return net.minecraftforge.fml.ModList.get().isLoaded("illusioner"); }
 
     /** Rise profile of "Let there be light" (client ticks). */
     private static final int RISE_START = 20;
@@ -117,6 +120,21 @@ public class ClientEvents {
         public static void registerKeys(RegisterKeyMappingsEvent event) {
             event.register(PUNCH_KEY);
             event.register(GATE_KEY);
+            event.register(JAYRSKY_KEY);
+        }
+
+        /** Always-on pack: black, JayRSky-named Illusioner and our boss music over theirs. Only reskins, ships none of their files. */
+        @SubscribeEvent
+        public static void addPacks(net.minecraftforge.event.AddPackFindersEvent event) {
+            if (event.getPackType() != net.minecraft.server.packs.PackType.CLIENT_RESOURCES) return;
+            java.nio.file.Path path = net.minecraftforge.fml.ModList.get().getModFileById(TrueOneAboveMod.MODID)
+                    .getFile().findResource("resourcepacks/jayrsky_illusioner");
+            net.minecraft.server.packs.repository.Pack pack = net.minecraft.server.packs.repository.Pack.readMetaAndCreate(
+                    "trueoneabove:jayrsky_illusioner", net.minecraft.network.chat.Component.literal("JayRSky boss"), true,
+                    id -> new net.minecraft.server.packs.PathPackResources(id, path, true),
+                    net.minecraft.server.packs.PackType.CLIENT_RESOURCES, net.minecraft.server.packs.repository.Pack.Position.TOP,
+                    net.minecraft.server.packs.repository.PackSource.BUILT_IN);
+            if (pack != null) event.addRepositorySource(c -> c.accept(pack));
         }
 
         @SubscribeEvent
@@ -157,6 +175,9 @@ public class ClientEvents {
             if (mc.player == null || mc.screen != null) return;
             // Alt: hold it to open the Gate of Babylon (see GateClient.holdAlt); a tap releases a waiting Gate
             while (GATE_KEY.consumeClick()) GateClient.onAlt(mc);
+            while (JAYRSKY_KEY.consumeClick())
+                if (TOAConfig.JAYRSKY_BOSS.get() && illusionerLoaded())
+                    TrueOneAboveMod.PACKET_HANDLER.sendToServer(new Packets.JayRSkyBoss());
             while (PUNCH_KEY.consumeClick()) {
                 boolean one = TrueOneAboveMod.isTheOne(mc.player);
                 if (mc.options.keyJump.isDown()) {
