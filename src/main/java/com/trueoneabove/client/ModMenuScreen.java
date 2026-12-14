@@ -84,6 +84,8 @@ public class ModMenuScreen extends Screen {
     private int cQual;
     private boolean cSky;
     private float skyAnim;
+    private boolean cBoss;
+    private float bossAnim;
     private boolean cBlur;
     private PostChain blur;
     /** Frost speckles: x fraction, y fraction, alpha (precomputed once). */
@@ -120,6 +122,8 @@ public class ModMenuScreen extends Screen {
         cBlur = TOAConfig.MENU_BLUR.get();
         cSky = TOAConfig.RIFT_TO_JAYRSKY.get();
         skyAnim = cSky ? 1f : 0f;
+        cBoss = TOAConfig.JAYRSKY_BOSS.get();
+        bossAnim = cBoss ? 1f : 0f;
         dims.add("");
         var conn = Minecraft.getInstance().getConnection();
         if (conn != null) {
@@ -266,6 +270,7 @@ public class ModMenuScreen extends Screen {
         if (Math.abs(scroll - scrollTarget) < 0.05f) scroll = scrollTarget;
         float tabTarget = tab == Tab.MODS ? px + 18 : tab == Tab.CONFIG ? px + 18 + 74 : px + 18 + 148;
         skyAnim = approach(skyAnim, cSky ? 1f : 0f, dt, 16f);
+        bossAnim = approach(bossAnim, cBoss ? 1f : 0f, dt, 16f);
         tabX = tabX < 0 ? tabTarget : approach(tabX, tabTarget, dt, 18f);
 
         hoverIdx = -1;
@@ -436,7 +441,8 @@ public class ModMenuScreen extends Screen {
 
     private int skyHeroY() { return py + 74; }
     private int skyToggleY() { return py + 74 + 58; }
-    private int skyItemsY() { return skyToggleY() + CFG_H + 4; }
+    private int bossToggleY() { return skyToggleY() + CFG_H + 4; }
+    private int skyItemsY() { return bossToggleY() + CFG_H + 4; }
 
     private void sendDestination() {
         if (TrueOneAboveMod.isChosen(Minecraft.getInstance().player)) {
@@ -468,6 +474,14 @@ public class ModMenuScreen extends Screen {
         rr(g, tx, tyy, 34, 16, col(lerpColor(0x6B7A99, C_ACCENT, skyAnim), e));
         rr(g, tx + 2 + Math.round(skyAnim * 18f), tyy + 2, 12, 12, col(0xFFFFFF, e));
 
+        int by = bossToggleY();
+        float be = ClientEvents.illusionerLoaded() ? e : 0.4f * e;
+        boolean bhov = be == e && mx >= x && mx < x + w && my >= by && my < by + CFG_H;
+        rr(g, x, by, w, CFG_H, col(0xFFFFFF, (bhov ? 0.14f : 0.075f) * be));
+        int byy = by + (CFG_H - 16) / 2;
+        rr(g, tx, byy, 34, 16, col(lerpColor(0x6B7A99, C_ACCENT, bossAnim), be));
+        rr(g, tx + 2 + Math.round(bossAnim * 18f), byy + 2, 12, 12, col(0xFFFFFF, be));
+
         int iy = skyItemsY();
         if (iy + CFG_H <= py + ph - 6) {
             rr(g, x, iy, w, CFG_H, col(0xFFFFFF, 0.075f * e));
@@ -492,6 +506,14 @@ public class ModMenuScreen extends Screen {
         g.drawString(font, "Rift leads to JayRSky", x + 14, ty + 8, col(C_TEXT, e), false);
         g.drawString(font, font.plainSubstrByWidth("Your reality break opens straight into JayRSky.", cfgW() - 80),
                 x + 14, ty + 21, col(C_SUB, e), false);
+
+        int by = bossToggleY();
+        boolean ill = ClientEvents.illusionerLoaded();
+        float be = ill ? e : 0.4f * e;
+        String bsub = ill ? "Point at a player and press " + ClientEvents.JAYRSKY_KEY.getTranslatedKeyMessage().getString()
+                + ": JayRSky opens his rift on them." : "Needs The Illusioner mod in your mods folder.";
+        g.drawString(font, "JayRSky", x + 14, by + 8, col(C_TEXT, be), false);
+        g.drawString(font, font.plainSubstrByWidth(bsub, cfgW() - 80), x + 14, by + 21, col(C_SUB, be), false);
 
         int iy = skyItemsY();
         if (iy + CFG_H <= py + ph - 6) {
@@ -658,6 +680,13 @@ public class ModMenuScreen extends Screen {
                     save(TOAConfig.RIFT_TO_JAYRSKY, cSky);
                     flush();
                     sendDestination();
+                    return true;
+                }
+                int by = bossToggleY();
+                if (ClientEvents.illusionerLoaded() && mx >= cfgX() && mx < cfgX() + cfgW() && my >= by && my < by + CFG_H) {
+                    cBoss = !cBoss;
+                    save(TOAConfig.JAYRSKY_BOSS, cBoss);
+                    flush();
                     return true;
                 }
                 return super.mouseClicked(mx, my, button);
