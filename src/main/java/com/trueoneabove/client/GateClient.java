@@ -1204,11 +1204,15 @@ public final class GateClient {
             if (!ClientEvents.GATE_KEY.isDown()) altFired = false;
             return;
         }
-        if (altFired || Armor.atlasPieces(mc.player) <= 0) return;
+        // the menu can hand Alt to the JayRSky boss instead of the Gate
+        boolean boss = com.trueoneabove.TOAConfig.ALT_BOSS.get();
+        if (altFired || (!boss && Armor.atlasPieces(mc.player) <= 0)) return;
         if (++altHeld >= HOLD_TICKS) {
             altFired = true;
             altHeld = 0;
-            TrueOneAboveMod.PACKET_HANDLER.sendToServer(new Packets.GateCast());
+            if (!boss) TrueOneAboveMod.PACKET_HANDLER.sendToServer(new Packets.GateCast());
+            else if (com.trueoneabove.TOAConfig.JAYRSKY_BOSS.get() && ClientEvents.illusionerLoaded())
+                TrueOneAboveMod.PACKET_HANDLER.sendToServer(new Packets.JayRSkyBoss());
         }
     }
 

@@ -15,6 +15,7 @@ public final class TOAConfig {
     public static final ForgeConfigSpec.ConfigValue<String> DESTINATION;
     public static final ForgeConfigSpec.BooleanValue RIFT_TO_JAYRSKY;
     public static final ForgeConfigSpec.BooleanValue JAYRSKY_BOSS;
+    public static final ForgeConfigSpec.BooleanValue ALT_BOSS;
     public static final ForgeConfigSpec.IntValue WONDERLAND_RENDER_DISTANCE;
     public static final ForgeConfigSpec.BooleanValue DH_TUNING;
     public static final ForgeConfigSpec.IntValue DH_PHONE_THREADS;
@@ -55,6 +56,8 @@ public final class TOAConfig {
                 .define("riftToJayRSky", false);
         JAYRSKY_BOSS = b.comment("Point at a player and press the JayRSky key to start the JayRSky boss fight there (needs The Illusioner mod).")
                 .define("jayrskyBoss", false);
+        ALT_BOSS = b.comment("Holding Alt starts the JayRSky boss on the player you point at, instead of opening the Gate.")
+                .define("altStartsBoss", false);
         WONDERLAND_RENDER_DISTANCE = b.comment("Wonderland (wonderland.jar) mobs farther than this many blocks aren't drawn.",
                         "0 = off. Defaults to 48 on phones, 96 elsewhere.")
                 .defineInRange("wonderlandRenderDistance", isMobile() ? 48 : 96, 0, 512);

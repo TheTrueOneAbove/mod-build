@@ -531,19 +531,6 @@ public class ClientEvents {
             Font font = Minecraft.getInstance().font;
             Integer kind = ClientState.AURA_KIND.get(Minecraft.getInstance().player.getUUID());
             int k = kind == null ? -1 : kind;
-            if (ticks < 0) {
-                // the full armor set: the power lasts as long as it is worn
-                k = com.trueoneabove.Armor.kind(Minecraft.getInstance().player);
-                int accentA = k == 0 ? 0xFF4545 : k == 1 ? 0x7480FF : 0x4FC9E0;
-                int bw = 150, bx = (w - bw) / 2, by = 22;
-                g.fill(bx - 4, by - 14, bx + bw + 4, by + 7, 0x66000000);
-                g.fill(bx - 4, by - 14, bx + bw + 4, by - 13, 0x40FFFFFF);
-                g.drawCenteredString(font, "POWER OF JAYRSKY  \u221E", w / 2, by - 11, 0xFFFFFFFF);
-                g.fill(bx, by, bx + bw, by + 3, 0xFF000000 | accentA);
-                int sx = bx + (int) (((ClientState.tick + pt) * 2.5f) % (bw + 30)) - 30;
-                g.fill(Math.max(bx, sx), by, Math.min(bx + bw, sx + 30), by + 3, 0x90FFFFFF);
-                return;
-            }
             int accent = k == 0 ? 0xFFFF4545 : k == 1 ? 0xFF7480FF : 0xFF4FC9E0;
             float frac = Mth.clamp(ticks / (float) com.trueoneabove.Powers.DURATION, 0f, 1f);
             boolean low = ticks < 200;
@@ -1216,7 +1203,6 @@ public class ClientEvents {
             if (mca.player != null && !TrueOneAboveMod.isTheOne(mca.player) && com.trueoneabove.ModContent.AUTHORITY.isPresent()) {
                 var inst = mca.player.getEffect(com.trueoneabove.ModContent.AUTHORITY.get());
                 if (inst != null) authorityHud(g, w, inst.getDuration(), pt);
-                else if (com.trueoneabove.Armor.fullSet(mca.player)) authorityHud(g, w, -1, pt);
             }
 
 
