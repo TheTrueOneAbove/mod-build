@@ -23,7 +23,7 @@ public final class JayRSkyBody {
     // each part's attach pivot (x, y) in mesh space: player pivots mapped by (-px/16, 1.5 - py/16); body unused
     private static final float[] PIVOTS = {0, 1.5f, 0, 0, 0.3125f, 1.375f, -0.3125f, 1.375f, 0.11875f, 0.75f, -0.11875f, 0.75f};
     private static ModelPart[] parts;
-    private static Method loaded, mesh, sinkTriangle;
+    private static Method sinkTriangle;
 
     private JayRSkyBody() {}
 
@@ -59,21 +59,6 @@ public final class JayRSkyBody {
         }
         pose.translate(0, 1.5f, 0); // player model pixels -> mesh space, as vanilla's entity renderer does
         pose.scale(-1f, -1f, 1f);
-    }
-
-    // not cached: a resource reload (e.g. enabling the skin pack) builds a new renderer with a new mesh
-    public static boolean isBoss(Object model) {
-        try {
-            if (mesh == null) {
-                Class<?> c = Class.forName("com.fqkeh.illusioner.client.illusioner.render.IllusionerRenderer");
-                loaded = c.getMethod("loaded");
-                mesh = c.getMethod("mesh");
-            }
-            Object r = loaded.invoke(null);
-            return r != null && mesh.invoke(r) == model;
-        } catch (ReflectiveOperationException e) {
-            return false;
-        }
     }
 
     /** Feeds the posed player body to their SkinnedModel.TriangleSink; bind points are clamped into their mesh bounds. */
