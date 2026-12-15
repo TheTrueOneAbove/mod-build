@@ -16,7 +16,7 @@ public final class Perf {
     // server sections
     public static final int S_PLAYERS = SERVER.slot("player powers"), S_TETO = SERVER.slot("teto curse"),
             S_WONDER_AI = SERVER.slot("wonderland optimizer"), S_HOLES = SERVER.slot("rifts / black holes"),
-            S_WILL = SERVER.slot("the Will"), S_CUTS = SERVER.slot("universe cuts"), S_MONOLITH = SERVER.slot("monolith"),
+            S_WILL = SERVER.slot("the Will"), S_MONOLITH = SERVER.slot("monolith"),
             S_DOMAIN = SERVER.slot("domain"), S_SPAWNS = SERVER.slot("wonderland spawns"), S_GATE = SERVER.slot("gate of babylon"),
             S_CRATER = SERVER.slot("gate craters"), S_FREEZE = SERVER.slot("freeze");
     // client sections
