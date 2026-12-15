@@ -546,7 +546,7 @@ public class ModMenuScreen extends Screen {
                 boolean on = minecraft != null && minecraft.player != null && ClientEvents.flarialOf(minecraft.player) != null;
                 String key = cAltBoss ? "Alt" : ClientEvents.JAYRSKY_KEY.getTranslatedKeyMessage().getString();
                 String sub = !ill ? "Needs The Illusioner mod in your mods folder."
-                        : "Point + " + key + ": he attacks anything. At nothing: open or close his domain.";
+                        : "Hold " + key + ": attack wheel. Release on an attack to cast it.";
                 g.drawString(font, "Become Flarial", cfgX() + 14, y + 8, col(C_TEXT, re), false);
                 g.drawString(font, font.plainSubstrByWidth(sub, cfgW() - 120), cfgX() + 14, y + 21, col(C_SUB, re), false);
                 String an = on ? "Leave form" : "Transform";

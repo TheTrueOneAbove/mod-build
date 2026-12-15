@@ -25,7 +25,7 @@ public final class JayRSkyBoss {
     private JayRSkyBoss() {}
 
     public static void summon(ServerPlayer p) {
-        if (FlarialForm.active(p)) { FlarialForm.act(p); return; }
+        if (FlarialForm.active(p)) return; // as Flarial the key opens his attack wheel instead
         if (!TrueOneAboveMod.isTheOne(p) && !Powers.hasAuthority(p) && !Armor.wears(p, EquipmentSlot.HEAD)) return;
         long now = p.server.getTickCount();
         Long last = COOLDOWN.get(p.getUUID());

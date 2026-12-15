@@ -37,6 +37,8 @@ public final class Packets {
                 Optional.of(NetworkDirection.PLAY_TO_SERVER));
         ch.registerMessage(27, FlarialForm.class, (m, b) -> {}, b -> new FlarialForm(), FlarialForm::handle,
                 Optional.of(NetworkDirection.PLAY_TO_SERVER));
+        ch.registerMessage(28, FlarialCast.class, FlarialCast::encode, FlarialCast::decode, FlarialCast::handle,
+                Optional.of(NetworkDirection.PLAY_TO_SERVER));
         ch.registerMessage(8, WillCast.class, (m, b) -> {}, b -> new WillCast(), WillCast::handle,
                 Optional.of(NetworkDirection.PLAY_TO_SERVER));
         ch.registerMessage(9, WillMenu.class, WillMenu::encode, WillMenu::decode, WillMenu::handle,
@@ -360,6 +362,19 @@ public final class Packets {
     public static class FlarialForm {
         public static void handle(FlarialForm m, Supplier<NetworkEvent.Context> ctx) {
             ctx.get().enqueueWork(() -> { ServerPlayer p = ctx.get().getSender(); if (p != null) com.trueoneabove.FlarialForm.toggle(p); });
+            ctx.get().setPacketHandled(true);
+        }
+    }
+
+    /** Client -> server: an attack picked on the Flarial wheel (the server checks the id). */
+    public static class FlarialCast {
+        final String id;
+        final boolean hard;
+        public FlarialCast(String id, boolean hard) { this.id = id; this.hard = hard; }
+        static void encode(FlarialCast m, FriendlyByteBuf b) { b.writeUtf(m.id, 64); b.writeBoolean(m.hard); }
+        static FlarialCast decode(FriendlyByteBuf b) { return new FlarialCast(b.readUtf(64), b.readBoolean()); }
+        public static void handle(FlarialCast m, Supplier<NetworkEvent.Context> ctx) {
+            ctx.get().enqueueWork(() -> { ServerPlayer p = ctx.get().getSender(); if (p != null) com.trueoneabove.FlarialForm.cast(p, m.id, m.hard); });
             ctx.get().setPacketHandled(true);
         }
     }

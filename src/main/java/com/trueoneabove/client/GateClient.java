@@ -1206,12 +1206,17 @@ public final class GateClient {
         }
         // the menu can hand Alt to the JayRSky boss instead of the Gate
         boolean boss = com.trueoneabove.TOAConfig.ALT_BOSS.get();
+        if (boss && !altFired && ClientEvents.flarialOf(mc.player) != null) { // as Flarial, Alt opens his attack wheel at once
+            altFired = true;
+            mc.setScreen(new FlarialWheelScreen(ClientEvents.GATE_KEY));
+            return;
+        }
         if (altFired || (!boss && Armor.atlasPieces(mc.player) <= 0)) return;
         if (++altHeld >= HOLD_TICKS) {
             altFired = true;
             altHeld = 0;
             if (!boss) TrueOneAboveMod.PACKET_HANDLER.sendToServer(new Packets.GateCast());
-            else if ((com.trueoneabove.TOAConfig.JAYRSKY_BOSS.get() || ClientEvents.flarialOf(mc.player) != null) && ClientEvents.illusionerLoaded())
+            else if (com.trueoneabove.TOAConfig.JAYRSKY_BOSS.get() && ClientEvents.illusionerLoaded())
                 TrueOneAboveMod.PACKET_HANDLER.sendToServer(new Packets.JayRSkyBoss());
         }
     }
