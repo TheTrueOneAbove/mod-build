@@ -172,19 +172,6 @@ public class ServerEvents {
         }
     }
 
-    /** Killing JayRSky (the Illusioner boss, not its clones) gives everyone in the arena a full Flatlas set. */
-    @SubscribeEvent
-    public void onBossDeath(net.minecraftforge.event.entity.living.LivingDeathEvent event) {
-        LivingEntity e = event.getEntity();
-        if (e.level().isClientSide || !"illusioner:illusioner".equals(String.valueOf(
-                net.minecraftforge.registries.ForgeRegistries.ENTITY_TYPES.getKey(e.getType())))) return;
-        for (ServerPlayer p : ((ServerLevel) e.level()).players()) {
-            for (var it : java.util.List.of(ModContent.FLATLAS_HELMET, ModContent.FLATLAS_CHESTPLATE, ModContent.FLATLAS_LEGGINGS, ModContent.FLATLAS_BOOTS)) {
-                p.getInventory().placeItemBackInInventory(new net.minecraft.world.item.ItemStack(it.get()));
-            }
-        }
-    }
-
     @SubscribeEvent
     public void onPlayerHurt(LivingAttackEvent event) {
         // TheTrueOneAbove can't be hurt; neither can anyone while their Gate of Babylon is open
