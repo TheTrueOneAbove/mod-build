@@ -54,9 +54,9 @@ public final class TOAConfig {
                 .define("wonderlandDestination", "");
         RIFT_TO_JAYRSKY = b.comment("Make the reality break lead to JayRSky (overrides wonderlandDestination).")
                 .define("riftToJayRSky", false);
-        JAYRSKY_BOSS = b.comment("Point at a player and press the JayRSky key to start the JayRSky boss fight there (needs The Illusioner mod).")
+        JAYRSKY_BOSS = b.comment("Point at a player and press the Flarial boss key to start the Flarial boss fight there (needs The Illusioner mod).")
                 .define("jayrskyBoss", false);
-        ALT_BOSS = b.comment("Holding Alt starts the JayRSky boss on the player you point at, instead of opening the Gate.")
+        ALT_BOSS = b.comment("Holding Alt starts the Flarial boss on the player you point at, instead of opening the Gate.")
                 .define("altStartsBoss", false);
         WONDERLAND_RENDER_DISTANCE = b.comment("Wonderland (wonderland.jar) mobs farther than this many blocks aren't drawn.",
                         "0 = off. Defaults to 48 on phones, 96 elsewhere.")

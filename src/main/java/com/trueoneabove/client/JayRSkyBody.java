@@ -37,8 +37,13 @@ public final class JayRSkyBody {
         return parts[i];
     }
 
-    private static Matrix4f joint(float[] m, int o) { // their row-major 3x4 -> JOML column-major
-        return new Matrix4f(m[o], m[o + 4], m[o + 8], 0, m[o + 1], m[o + 5], m[o + 9], 0,
+    // render-thread scratch: place() runs six times per boss per frame, so it allocates nothing
+    private static final Matrix4f JOINT = new Matrix4f(), BODY = new Matrix4f();
+    private static final Matrix3f NORMAL = new Matrix3f();
+    private static final Vector3f WANT = new Vector3f(), GOT = new Vector3f();
+
+    private static Matrix4f joint(float[] m, int o, Matrix4f dst) { // their row-major 3x4 -> JOML column-major
+        return dst.set(m[o], m[o + 4], m[o + 8], 0, m[o + 1], m[o + 5], m[o + 9], 0,
                 m[o + 2], m[o + 6], m[o + 10], 0, m[o + 3], m[o + 7], m[o + 11], 1);
     }
 
@@ -46,16 +51,16 @@ public final class JayRSkyBody {
     public static void place(PoseStack pose, float[] mats, int i) {
         if (mats != null) {
             pose.scale(1.25f, 1.25f, 1.25f); // their renderer scales 1.5: 1.5 x 1.25 = 2x a player
-            Matrix4f joint = joint(mats, JOINTS[i] * 12);
+            Matrix4f joint = joint(mats, JOINTS[i] * 12, JOINT);
             if (i != 1) {
                 // their rig lets limbs drift (the robe hides it); keep the limb's rotation, pin its pivot where the body puts it
                 float px = PIVOTS[i * 2], py = PIVOTS[i * 2 + 1];
-                Vector3f want = joint(mats, 7 * 12).transformPosition(px, py, 0, new Vector3f());
-                Vector3f got = joint.transformDirection(px, py, 0, new Vector3f());
+                Vector3f want = joint(mats, 7 * 12, BODY).transformPosition(px, py, 0, WANT);
+                Vector3f got = joint.transformDirection(px, py, 0, GOT);
                 joint.setTranslation(want.sub(got));
             }
             pose.last().pose().mul(joint);
-            pose.last().normal().mul(new Matrix3f(joint));
+            pose.last().normal().mul(NORMAL.set(joint));
         }
         pose.translate(0, 1.5f, 0); // player model pixels -> mesh space, as vanilla's entity renderer does
         pose.scale(-1f, -1f, 1f);

@@ -17,7 +17,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-/** Starts The Illusioner's boss fight (shown as JayRSky) on the player the caster points at. Soft dependency: reflection only. */
+/** Starts The Illusioner's boss fight (shown as Flarial) on the player the caster points at. Soft dependency: reflection only. */
 public final class JayRSkyBoss {
     private static final Map<UUID, Long> COOLDOWN = new HashMap<>();
     private static final double RANGE = 64.0D;
@@ -32,7 +32,7 @@ public final class JayRSkyBoss {
 
         ServerPlayer target = target(p);
         if (target == null) {
-            p.displayClientMessage(Component.literal("JayRSky needs a player to appear before"), true);
+            p.displayClientMessage(Component.literal("Flarial needs a player to appear before"), true);
             return;
         }
         try {
@@ -43,7 +43,7 @@ public final class JayRSkyBoss {
             COOLDOWN.put(p.getUUID(), now);
         } catch (ReflectiveOperationException | LinkageError e) {
             LogUtils.getLogger().warn("JayRSky boss: The Illusioner is missing or a different version", e);
-            p.displayClientMessage(Component.literal("JayRSky can't come: The Illusioner mod is missing"), true);
+            p.displayClientMessage(Component.literal("Flarial can't come: The Illusioner mod is missing"), true);
         }
     }
 

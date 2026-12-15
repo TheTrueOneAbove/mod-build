@@ -1,12 +1,9 @@
 package com.trueoneabove.client;
 
-import com.mojang.blaze3d.systems.RenderSystem;
 import com.trueoneabove.Packets;
 import com.trueoneabove.TOAConfig;
 import com.trueoneabove.TrueOneAboveMod;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.PostChain;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.EditBox;
@@ -87,8 +84,6 @@ public class ModMenuScreen extends Screen {
     private float skyAnim;
     private boolean cBoss, cAltBoss;
     private float bossAnim;
-    private boolean cBlur;
-    private PostChain blur;
     /** Top of the tab content; the header shrinks to one line on short screens (phones). */
     private int top;
     private boolean compact;
@@ -116,7 +111,6 @@ public class ModMenuScreen extends Screen {
         cShake = TOAConfig.SHAKE.get().floatValue();
         cPart = TOAConfig.PARTICLES.get().floatValue();
         cQual = Mth.clamp(TOAConfig.QUALITY.get(), 0, 2);
-        cBlur = TOAConfig.MENU_BLUR.get();
         cSky = TOAConfig.RIFT_TO_JAYRSKY.get();
         skyAnim = cSky ? 1f : 0f;
         cBoss = TOAConfig.JAYRSKY_BOSS.get();
@@ -147,8 +141,9 @@ public class ModMenuScreen extends Screen {
 
     @Override
     protected void init() {
-        pw = Math.min(width - 40, 600);
-        ph = Math.min(height - 40, 360);
+        // ~86% of the screen, clamped to a comfortable reading size, never past a 20px margin
+        pw = Math.min(width - 40, Mth.clamp((int) (width * 0.86f), 360, 640));
+        ph = Math.min(height - 40, Mth.clamp((int) (height * 0.86f), 240, 400));
         px = (width - pw) / 2;
         py = (height - ph) / 2;
         compact = ph < 300;
@@ -172,29 +167,6 @@ public class ModMenuScreen extends Screen {
         addRenderableWidget(search);
 
         select(selected);
-        makeBlur();
-    }
-
-    /** Real background blur via vanilla's own blur post-effect. Owned by this screen and closed in removed(). */
-    private void makeBlur() {
-        closeBlur();
-        if (!cBlur) return;
-        Minecraft mc = Minecraft.getInstance();
-        try {
-            PostChain chain = new PostChain(mc.getTextureManager(), mc.getResourceManager(),
-                    mc.getMainRenderTarget(), new ResourceLocation("shaders/post/blur.json"));
-            chain.resize(mc.getWindow().getWidth(), mc.getWindow().getHeight());
-            blur = chain;
-        } catch (Exception ex) {
-            blur = null;
-        }
-    }
-
-    private void closeBlur() {
-        if (blur != null) {
-            try { blur.close(); } catch (RuntimeException ignored) { }
-            blur = null;
-        }
     }
 
     private void refilter() {
@@ -293,19 +265,6 @@ public class ModMenuScreen extends Screen {
             toggleAnim[i] = approach(toggleAnim[i], v ? 1f : 0f, dt, 16f);
         }
 
-        if (blur != null) {
-            try {
-                RenderSystem.disableBlend();
-                RenderSystem.disableDepthTest();
-                RenderSystem.resetTextureMatrix();
-                blur.process(partialTick);
-                Minecraft.getInstance().getMainRenderTarget().bindWrite(true);
-                RenderSystem.enableBlend();
-            } catch (RuntimeException ex) {
-                closeBlur();
-            }
-        }
-
         final float ee = e;
         g.drawManaged(() -> {
             g.pose().pushPose();
@@ -315,7 +274,7 @@ public class ModMenuScreen extends Screen {
             g.pose().translate(-width / 2f, -height / 2f, 0f);
 
             // ---- pass 1: every rectangle ----
-            g.fill(0, 0, width, height, col(0x050A16, (blur != null ? 0.28f : 0.58f) * ee));
+            g.fill(0, 0, width, height, col(0x050A16, 0.58f * ee));
             // drop shadow offset downwards, then a near-solid panel with a hairline edge
             for (int k = 1; k <= 3; k++) rr(g, px - k, py + 2 * k, pw + 2 * k, ph, col(0x000000, 0.10f * ee));
             rr(g, px, py, pw, ph, col(C_PANEL, 0.88f * ee));
@@ -328,13 +287,13 @@ public class ModMenuScreen extends Screen {
 
             // ---- pass 2: all text ----
             if (compact) {
-                g.drawString(font, TITLE_BOLD, px + 18, tabsY() + 6, col(C_ACCENT, ee), false);
+                g.drawString(font, TITLE_BOLD, px + 18, tabsY() + 6, col(C_TEXT, ee), false);
             } else {
-                g.drawString(font, TITLE_BOLD, px + 18, py + 12, col(C_ACCENT, ee), false);
+                g.drawString(font, TITLE_BOLD, px + 18, py + 12, col(C_TEXT, ee), false);
                 g.drawString(font, "Installed mods and settings", px + 18, py + 24, col(C_SUB, ee), false);
             }
             tabLabel(g, "Mods", Tab.MODS, mouseX, mouseY, ee);
-            tabLabel(g, "Config", Tab.CONFIG, mouseX, mouseY, ee);
+            tabLabel(g, "Settings", Tab.CONFIG, mouseX, mouseY, ee);
             tabLabel(g, "JayRSky", Tab.SKY, mouseX, mouseY, ee);
             if (tab == Tab.MODS) modsText(g, ee); else if (tab == Tab.CONFIG) configText(g, ee); else skyText(g, ee);
             String hint = "Alt or Esc to close";
@@ -429,7 +388,7 @@ public class ModMenuScreen extends Screen {
         int x = detX + 14, y = top + 14;
         g.drawString(font, detail.title, x, y, col(C_TEXT, e), false);
         y += 14;
-        g.drawString(font, detail.idLine, x, y, col(C_ACCENT, e), false);
+        g.drawString(font, detail.idLine, x, y, col(C_SUB, e), false);
         y += 14;
         if (!detail.fileLine.isEmpty()) {
             g.drawString(font, detail.fileLine, x, y, col(C_SUB, e), false);
@@ -457,22 +416,7 @@ public class ModMenuScreen extends Screen {
     }
 
     private void skyFills(GuiGraphics g, int mx, int my, float e) {
-        int x = cfgX(), w = cfgW(), y = skyHeroY(), hh = 52;
-        // hero: the JayRSky horizon, deep violet fading into sunset
-        g.fillGradient(x, y, x + w, y + hh, col(0x170B2E, 0.8f * e), col(0x2E7BA8, 0.8f * e));
-        g.fill(x, y, x + w, y + 1, col(0xFFFFFF, 0.35f * e));
-        g.fill(x, y + hh - 10, x + w, y + hh - 9, col(0xFFFFFF, 0.25f * e));
-        // a little keystrokes cluster, Atlas style
-        int k = 10, gx = x + w - 52, gy = y + 9;
-        long ms = System.currentTimeMillis() / 180L;
-        int[][] keys = {{1, 0}, {0, 1}, {1, 1}, {2, 1}};
-        for (int i = 0; i < 4; i++) {
-            boolean down = ((ms * 31 + i * 17) % 5) == 0;
-            int kx = gx + keys[i][0] * (k + 2), ky = gy + keys[i][1] * (k + 2);
-            g.fill(kx, ky, kx + k, ky + k, down ? col(C_ACCENT, 0.9f * e) : col(0x000000, 0.45f * e));
-            g.fill(kx, ky, kx + k, ky + 1, col(0xFFFFFF, 0.6f * e));
-        }
-
+        int x = cfgX(), w = cfgW();
         int ty = skyToggleY();
         boolean hov = mx >= x && mx < x + w && my >= ty && my < ty + CFG_H;
         rr(g, x, ty, w, CFG_H, col(0xFFFFFF, (hov ? 0.12f : 0.06f) * e));
@@ -481,22 +425,20 @@ public class ModMenuScreen extends Screen {
         int iy = skyItemsY();
         if (iy + CFG_H <= py + ph - 22) {
             rr(g, x, iy, w, CFG_H, col(0xFFFFFF, 0.06f * e));
-            g.fill(x + w - 40, iy + 13, x + w - 28, iy + 25, col(0xFF4545, e));
-            g.fill(x + w - 24, iy + 13, x + w - 12, iy + 25, col(0x7480FF, e));
         }
     }
 
     private void skyText(GuiGraphics g, float e) {
         int x = cfgX(), y = skyHeroY();
         g.pose().pushPose();
-        g.pose().translate(x + 12, y + 8, 0f);
+        g.pose().translate(x + 2, y + 4, 0f);
         g.pose().scale(2f, 2f, 1f);
-        g.drawString(font, "JayRSky", 0, 0, col(0xFFFFFF, e), true);
+        g.drawString(font, "JayRSky", 0, 0, col(C_TEXT, e), false);
         g.pose().popPose();
-        g.drawString(font, "A sky realm built around Atlas Client.", x + 12, y + 29, col(0xF2E8FF, e), false);
         String dest = ClientHooks.effectiveDestination();
         String now = dest.isEmpty() ? "Auto" : dest.substring(dest.indexOf(':') + 1);
-        g.drawString(font, font.plainSubstrByWidth("Rifts lead to: " + now, cfgW() - 24), x + 12, y + 43, col(0xFFFFFF, 0.85f * e), false);
+        g.drawString(font, font.plainSubstrByWidth("A sky realm built around Atlas Client. Rifts lead to: " + now, cfgW() - 4),
+                x + 2, y + 28, col(C_SUB, e), false);
 
         int ty = skyToggleY();
         g.drawString(font, "Rift leads to JayRSky", x + 14, ty + 8, col(C_TEXT, e), false);
@@ -521,18 +463,18 @@ public class ModMenuScreen extends Screen {
     private int cfgX() { return px + 18; }
     private int cfgW() { return pw - 36; }
     // Rows keep their ids (0..8) for the click code; SLOT orders them on screen into two sections:
-    // Visuals = quality, blur, particles, shake, camera, halo, flash; JayRSky = rift destination, boss.
-    private static final int CFG_ROWS = 10;
-    private static final int[] SLOT = {4, 5, 6, 3, 2, 0, 7, 1, 8, 9};
-    private static final int SECTION2 = 7;
+    // Visuals = quality, particles, shake, camera, halo, flash; JayRSky = rift destination, boss, Alt.
+    private static final int CFG_ROWS = 9;
+    private static final int[] SLOT = {3, 4, 5, 2, 1, 0, 6, 7, 8};
+    private static final int SECTION2 = 6;
     /** Offset of a slot from the top of the list: a heading above each section, a wider gap before the second. */
-    private static int slotOff(int s) { return 20 + s * (CFG_H + 4) + (s >= SECTION2 ? 32 : 0); }
+    private static int slotOff(int s) { return 20 + s * (CFG_H + 4) + (s >= SECTION2 ? 28 : 0); }
     private int cfgBase() { return top + 2; }
     private int cfgY(int i) { return cfgBase() + slotOff(SLOT[i]) - Math.round(cfgScroll); }
     private int cfgTop() { return top - 4; }
     private int cfgBottom() { return py + ph - 22; }
     private float maxCfgScroll() { return Math.max(0f, slotOff(CFG_ROWS - 1) + CFG_H + 4 - (cfgBottom() - cfgBase())); }
-    private boolean rowEnabled(int i) { return i != 8 || ClientEvents.illusionerLoaded(); }
+    private boolean rowEnabled(int i) { return i != 7 || ClientEvents.illusionerLoaded(); }
     private int sliderX() { return cfgX() + cfgW() - 14 - 150; }
 
     private static int lerpColor(int a, int b, float t) {
@@ -556,13 +498,13 @@ public class ModMenuScreen extends Screen {
             float re = rowEnabled(i) ? e : 0.4f * e;
             boolean hov = rowEnabled(i) && my >= cfgTop() && my < cfgBottom() && mx >= cfgX() && mx < cfgX() + cfgW() && my >= y && my < y + CFG_H;
             rr(g, cfgX(), y, cfgW(), CFG_H, col(0xFFFFFF, ((hov || draggingSlider == i) ? 0.12f : 0.06f) * re));
-            if (i < 3 || i == 8) {
-                toggle(g, cfgX() + cfgW() - 14 - 34, y + (CFG_H - 16) / 2, i == 8 ? bossAnim : toggleAnim[i], hov, re);
+            if (i < 3 || i == 7) {
+                toggle(g, cfgX() + cfgW() - 14 - 34, y + (CFG_H - 16) / 2, i == 7 ? bossAnim : toggleAnim[i], hov, re);
             } else if (i >= 5) {
                 // outlined chip: the value reads at full contrast, the fill only hints state
                 int bw = i == 6 ? 150 : 84;
                 int bx = cfgX() + cfgW() - 14 - bw, by = y + (CFG_H - 18) / 2;
-                rr(g, bx, by, bw, 18, col(C_ACCENT, (i == 7 && !cBlur ? 0.04f : hov ? 0.22f : 0.12f) * e));
+                rr(g, bx, by, bw, 18, col(C_ACCENT, (hov ? 0.22f : 0.12f) * e));
                 frame(g, bx, by, bw, 18, col(C_ACCENT, 0.7f * e));
             } else {
                 float v = i == 3 ? cShake : cPart;
@@ -577,7 +519,7 @@ public class ModMenuScreen extends Screen {
             int th = cfgBottom() - cfgBase();
             int barH = Math.max(24, (int) (th * (th / (th + ms))));
             int barY = cfgBase() + (int) ((th - barH) * (cfgScroll / ms));
-            g.fill(px + pw - 12, barY, px + pw - 9, barY + barH, col(C_ACCENT, 0.8f * e));
+            g.fill(px + pw - 12, barY, px + pw - 9, barY + barH, col(0xFFFFFF, 0.25f * e));
         }
         g.disableScissor();
     }
@@ -589,31 +531,23 @@ public class ModMenuScreen extends Screen {
         for (int i = 0; i < CFG_ROWS; i++) {
             int y = cfgY(i);
             if (y + CFG_H < cfgTop() || y > cfgBottom()) continue;
-            if (i == 8) {
+            if (i == 7) {
                 boolean ill = ClientEvents.illusionerLoaded();
                 float re = ill ? e : 0.4f * e;
                 String sub = ill ? "Point at a player and " + (cAltBoss ? "hold Alt" : "press " + ClientEvents.JAYRSKY_KEY.getTranslatedKeyMessage().getString())
-                        + ": JayRSky opens his rift on them." : "Needs The Illusioner mod in your mods folder.";
-                g.drawString(font, "JayRSky boss", cfgX() + 14, y + 8, col(C_TEXT, re), false);
+                        + ": Flarial opens his rift on them." : "Needs The Illusioner mod in your mods folder.";
+                g.drawString(font, "Flarial boss", cfgX() + 14, y + 8, col(C_TEXT, re), false);
                 g.drawString(font, font.plainSubstrByWidth(sub, cfgW() - 80), cfgX() + 14, y + 21, col(C_SUB, re), false);
                 continue;
             }
-            if (i == 9) {
+            if (i == 8) {
                 g.drawString(font, "Alt ability", cfgX() + 14, y + 8, col(C_TEXT, e), false);
                 String sub = cAltBoss && !ClientEvents.illusionerLoaded() ? "The boss needs The Illusioner mod in your mods folder."
-                        : cAltBoss && !cBoss ? "Turn on JayRSky boss above for Alt to start it." : "What holding Alt does.";
+                        : cAltBoss && !cBoss ? "Turn on Flarial boss above for Alt to start it." : "What holding Alt does.";
                 g.drawString(font, font.plainSubstrByWidth(sub, cfgW() - 120), cfgX() + 14, y + 21, col(C_SUB, e), false);
-                String an = cAltBoss ? "JayRSky boss" : "Gate";
+                String an = cAltBoss ? "Flarial boss" : "Gate";
                 int bx = cfgX() + cfgW() - 14 - 84, by = y + (CFG_H - 18) / 2;
                 g.drawString(font, an, bx + (84 - font.width(an)) / 2, by + 5, col(0xFFFFFF, e), false);
-                continue;
-            }
-            if (i == 7) {
-                g.drawString(font, "Frosted glass blur", cfgX() + 14, y + 8, col(C_TEXT, e), false);
-                g.drawString(font, "Blurs the game behind this menu. Costs a little GPU time.", cfgX() + 14, y + 21, col(C_SUB, e), false);
-                String bn = cBlur ? "On" : "Off";
-                int bx = cfgX() + cfgW() - 14 - 84, by = y + (CFG_H - 18) / 2;
-                g.drawString(font, bn, bx + (84 - font.width(bn)) / 2, by + 5, col(0xFFFFFF, e), false);
                 continue;
             }
             if (i == 6) {
@@ -652,7 +586,7 @@ public class ModMenuScreen extends Screen {
         if (y + 9 < cfgTop() || y > cfgBottom()) return;
         Component c = Component.literal(label).withStyle(ChatFormatting.BOLD);
         int w = font.width(c);
-        g.drawString(font, c, cfgX() + 2, y, col(C_ACCENT, e), false);
+        g.drawString(font, c, cfgX() + 2, y, col(C_TEXT, e), false);
         g.fill(cfgX() + w + 10, y + 4, cfgX() + cfgW(), y + 5, col(0xFFFFFF, 0.10f * e));
     }
 
@@ -681,7 +615,6 @@ public class ModMenuScreen extends Screen {
 
     @Override
     public void removed() {
-        closeBlur();
         flush();
         super.removed();
     }
@@ -734,17 +667,11 @@ public class ModMenuScreen extends Screen {
                     if (my < cfgTop() || my >= cfgBottom()) break;
                     if (mx >= cfgX() && mx < cfgX() + cfgW() && my >= y && my < y + CFG_H) {
                         if (!rowEnabled(i)) return true;
-                        if (i == 8) { cBoss = !cBoss; save(TOAConfig.JAYRSKY_BOSS, cBoss); flush(); }
-                        else if (i == 9) { cAltBoss = !cAltBoss; save(TOAConfig.ALT_BOSS, cAltBoss); flush(); }
+                        if (i == 7) { cBoss = !cBoss; save(TOAConfig.JAYRSKY_BOSS, cBoss); flush(); }
+                        else if (i == 8) { cAltBoss = !cAltBoss; save(TOAConfig.ALT_BOSS, cAltBoss); flush(); }
                         else if (i == 0) { cCam = !cCam; save(TOAConfig.CINEMATIC_CAMERA, cCam); flush(); }
                         else if (i == 1) { cHalo = !cHalo; save(TOAConfig.SHOW_HALO, cHalo); flush(); }
                         else if (i == 2) { cFlash = !cFlash; save(TOAConfig.FLASH_EFFECTS, cFlash); flush(); }
-                        else if (i == 7) {
-                            cBlur = !cBlur;
-                            save(TOAConfig.MENU_BLUR, cBlur);
-                            flush();
-                            makeBlur();
-                        }
                         else if (i == 6) {
                             if (dims.size() > 1) {
                                 cDest = (cDest + 1) % dims.size();

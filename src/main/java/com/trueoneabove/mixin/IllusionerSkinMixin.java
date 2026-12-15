@@ -32,13 +32,15 @@ public abstract class IllusionerSkinMixin {
             ((IllusionerSkinMixin) cir.getReturnValue()).trueoneabove$boss = true;
     }
 
+    @Unique private static final PoseStack trueoneabove$pose = new PoseStack(); // render thread only; reset per part below
+
     @Inject(method = "render(Lcom/mojang/blaze3d/vertex/PoseStack$Pose;Lcom/mojang/blaze3d/vertex/VertexConsumer;[FIIIZZ)V",
             at = @At("HEAD"), cancellable = true, remap = false)
     private void trueoneabove$playerBody(PoseStack.Pose at, VertexConsumer out, float[] mats, int light, int overlay, int color,
                                         boolean mirrored, boolean eachTriangle, CallbackInfo ci) {
         if (mirrored || !trueoneabove$boss) return; // ModelPart can't flip winding: mirror draws keep their mesh
         float a = (color >>> 24) / 255f, r = (color >> 16 & 255) / 255f, g = (color >> 8 & 255) / 255f, b = (color & 255) / 255f;
-        PoseStack pose = new PoseStack();
+        PoseStack pose = trueoneabove$pose;
         for (int i = 0; i < 6; i++) {
             pose.last().pose().set(at.pose());
             pose.last().normal().set(at.normal());
