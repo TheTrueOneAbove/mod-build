@@ -66,6 +66,12 @@ public class ServerEvents {
     }
 
     private static void playerTick(ServerPlayer player) {
+        // the arena's golden deagle never needs a reload: keep its magazine full while held
+        net.minecraft.nbt.CompoundTag gun = player.getMainHandItem().getTag();
+        if (gun != null && "tacz:deagle_golden".equals(gun.getString("GunId")) && gun.getInt("GunCurrentAmmoCount") < 9) {
+            gun.putInt("GunCurrentAmmoCount", 9);
+            gun.putBoolean("HasBulletInBarrel", true);
+        }
         Powers.tick(player);
         Armor.tick(player);
         Gifts.tick(player);
@@ -127,8 +133,8 @@ public class ServerEvents {
     public void onChangedDimension(PlayerEvent.PlayerChangedDimensionEvent event) {
         if (!(event.getEntity() instanceof ServerPlayer p) || !event.getTo().location().toString().equals("illusioner:corrupted_void")) return;
         net.minecraft.nbt.CompoundTag kept = p.getPersistentData().getCompound(Player.PERSISTED_NBT_TAG);
-        if (kept.getBoolean("trueoneabove.arenaKit")) return;
-        kept.putBoolean("trueoneabove.arenaKit", true);
+        if (kept.getBoolean("trueoneabove.arenaKit2")) return; // "2": the kit grew, so earlier players get it once more
+        kept.putBoolean("trueoneabove.arenaKit2", true);
         p.getPersistentData().put(Player.PERSISTED_NBT_TAG, kept);
 
         var slots = new net.minecraft.world.entity.EquipmentSlot[]{net.minecraft.world.entity.EquipmentSlot.HEAD,
@@ -140,6 +146,18 @@ public class ServerEvents {
             p.setItemSlot(slots[i], new net.minecraft.world.item.ItemStack(atlas[i]));
             if (!old.isEmpty()) p.getInventory().placeItemBackInInventory(old); // drops it if the inventory is full
         }
+        net.minecraft.world.item.ItemStack sword = new net.minecraft.world.item.ItemStack(ModContent.ATLAS_SWORD.get());
+        sword.enchant(net.minecraft.world.item.enchantment.Enchantments.SHARPNESS, 5);
+        sword.enchant(net.minecraft.world.item.enchantment.Enchantments.UNBREAKING, 3);
+        sword.enchant(net.minecraft.world.item.enchantment.Enchantments.MENDING, 1);
+        sword.enchant(net.minecraft.world.item.enchantment.Enchantments.MOB_LOOTING, 3);
+        sword.enchant(net.minecraft.world.item.enchantment.Enchantments.FIRE_ASPECT, 2);
+        sword.enchant(net.minecraft.world.item.enchantment.Enchantments.KNOCKBACK, 2);
+        sword.enchant(net.minecraft.world.item.enchantment.Enchantments.SWEEPING_EDGE, 3);
+        sword.enchant(ModContent.ATLAS_EDGE.get(), 1);
+        sword.enchant(ModContent.ATLAS_SUNDER.get(), 1);
+        p.getInventory().placeItemBackInInventory(sword);
+        p.getInventory().placeItemBackInInventory(new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.GOLDEN_APPLE, 64));
         if (net.minecraftforge.fml.ModList.get().isLoaded("tacz")) {
             var items = net.minecraftforge.registries.ForgeRegistries.ITEMS;
             net.minecraft.world.item.ItemStack gun = new net.minecraft.world.item.ItemStack(items.getValue(new net.minecraft.resources.ResourceLocation("tacz", "modern_kinetic_gun")));
@@ -151,6 +169,19 @@ public class ServerEvents {
             ammo.getOrCreateTag().putBoolean("AllTypeCreative", true); // TACZ: infinite reloads for any gun
             p.getInventory().placeItemBackInInventory(gun);
             p.getInventory().placeItemBackInInventory(ammo);
+        }
+    }
+
+    /** Killing JayRSky (the Illusioner boss, not its clones) gives everyone in the arena a full Flatlas set. */
+    @SubscribeEvent
+    public void onBossDeath(net.minecraftforge.event.entity.living.LivingDeathEvent event) {
+        LivingEntity e = event.getEntity();
+        if (e.level().isClientSide || !"illusioner:illusioner".equals(String.valueOf(
+                net.minecraftforge.registries.ForgeRegistries.ENTITY_TYPES.getKey(e.getType())))) return;
+        for (ServerPlayer p : ((ServerLevel) e.level()).players()) {
+            for (var it : java.util.List.of(ModContent.FLATLAS_HELMET, ModContent.FLATLAS_CHESTPLATE, ModContent.FLATLAS_LEGGINGS, ModContent.FLATLAS_BOOTS)) {
+                p.getInventory().placeItemBackInInventory(new net.minecraft.world.item.ItemStack(it.get()));
+            }
         }
     }
 
@@ -434,7 +465,6 @@ public class ServerEvents {
         Perf perf = Perf.SERVER;
         long t = System.nanoTime(); Reality.tick(); perf.add(Perf.S_HOLES, t);
         t = System.nanoTime(); Will.tick(server); perf.add(Perf.S_WILL, t);
-        t = System.nanoTime(); UniverseCut.tick(); perf.add(Perf.S_CUTS, t);
         t = System.nanoTime(); WonderlandLink.tick(); perf.add(Perf.S_SPAWNS, t);
         t = System.nanoTime(); Gate.tick(server); perf.add(Perf.S_GATE, t);
         t = System.nanoTime(); Crater.tick(); perf.add(Perf.S_CRATER, t);

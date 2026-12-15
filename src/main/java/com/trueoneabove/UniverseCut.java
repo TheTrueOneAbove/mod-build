@@ -1,6 +1,5 @@
 package com.trueoneabove;
 
-import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvent;
@@ -10,51 +9,22 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.network.PacketDistributor;
 
-import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.Iterator;
-import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 
 /**
  * "Cut the universe in half": a Flarial / Atlas sword swung by someone wearing JayRSky armor (or by
  * TheTrueOneAbove). A plane through the eye, tilted like a sword stroke, slices everything in front: entities
- * caught in it are struck and thrown apart, and a one-block slice of the world is carved out, sweeping outward
- * a few blocks per tick. Unbreakable blocks, containers and the JayRSky monolith are spared.
+ * caught in it are struck and thrown apart. The world itself is left untouched.
  */
 public final class UniverseCut {
     private UniverseCut() {}
 
-    private static final class Carve {
-        final ServerLevel level;
-        final Vec3 o, f, a;
-        final double len, h;
-        /**
-         * Blocks already handled, only for the last few blocks along the cut: a block can only be hit again by
-         * samples within ~1.8 blocks of where it was first hit, so two rolling windows of 2 blocks are enough.
-         * Memory stays tiny no matter how big the cut is (the old single set grew to 300k+ entries per cut).
-         */
-        it.unimi.dsi.fastutil.longs.LongOpenHashSet recent = new it.unimi.dsi.fastutil.longs.LongOpenHashSet(),
-                older = new it.unimi.dsi.fastutil.longs.LongOpenHashSet();
-        double swapAt = 4.0D;
-        /** How far along the cut the carve has reached. */
-        double d = 2.0D;
-        int step;
-
-        Carve(ServerLevel level, Vec3 o, Vec3 f, Vec3 a, double len, double h) {
-            this.level = level; this.o = o; this.f = f; this.a = a; this.len = len; this.h = h;
-        }
-    }
-
-    private static final List<Carve> CARVES = new ArrayList<>();
     private static final Map<UUID, Integer> SIDE = new HashMap<>();
 
     public static boolean canCut(Player p) {
@@ -76,8 +46,7 @@ public final class UniverseCut {
         double h = full ? 96.0D : 40.0D + 6.0D * pieces;
         float dmg = full ? 60.0F : 14.0F + 4.0F * pieces;
         if (sunder) {
-            // Sunder: ten times the damage; the reach triples and the cut doubles in height (capped so the
-            // carve stays cheap for the server)
+            // Sunder: ten times the damage; the reach triples and the cut doubles in height
             dmg *= 10.0F;
             len = Math.min(256.0D, len * 3.0D);
             h = Math.min(160.0D, h * 2.0D);
@@ -118,10 +87,6 @@ public final class UniverseCut {
         sound(level, o.add(f.scale(len * 0.5D)), SoundEvents.GLASS_BREAK, 3.0F, 0.5F);
         if (sunder) sound(level, o.add(f.scale(len * 0.5D)), SoundEvents.GENERIC_EXPLODE, 3.0F, 0.6F);
 
-        while (CARVES.size() >= MAX_CARVES) CARVES.remove(0);
-        CARVES.add(new Carve(level, o, f, a, len, h));
-        // carving sweeps ~8 blocks a tick (longer when the per-tick budget runs out)
-        com.trueoneabove.compat.DistantHorizonsCompat.busy((int) Math.max(len / 8.0D, len * h / BUDGET) + 40);
         int cd = full ? 30 : 60;
         sp.getCooldowns().addCooldown(ModContent.FLARIAL_SWORD.get(), cd);
         sp.getCooldowns().addCooldown(ModContent.ATLAS_SWORD.get(), cd);
@@ -152,56 +117,9 @@ public final class UniverseCut {
         if (k >= 0) perform(sp, k, InteractionHand.MAIN_HAND);
     }
 
-    /**
-     * Most blocks the cuts may remove per tick, all cuts together. Every removed block costs a lighting update,
-     * a packet and a chunk re-render on every client nearby, so big cuts are spread over more ticks.
-     */
-    private static final int BUDGET = Platform.ANDROID ? 280 : 700;
-    /** Cuts carving at once; a new slash drops the oldest cut's unfinished work instead of queueing forever. */
-    private static final int MAX_CARVES = 2;
-
-    public static void tick() {
-        if (CARVES.isEmpty()) return;
-        Iterator<Carve> it = CARVES.iterator();
-        BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos();
-        int budget = Load.budget(BUDGET);
-        while (it.hasNext() && budget > 0) {
-            Carve c = it.next();
-            // sweeps outward at up to 8 blocks a tick, one full row across the blade at a time
-            double end = Math.min(c.len, c.d + 8.0D);
-            while (c.d < end && budget > 0) {
-                for (double s = -c.h; s <= c.h; s += 0.5D) {
-                    double x = c.o.x + c.f.x * c.d + c.a.x * s, y = c.o.y + c.f.y * c.d + c.a.y * s, z = c.o.z + c.f.z * c.d + c.a.z * s;
-                    p.set(Math.floor(x), Math.floor(y), Math.floor(z));
-                    long key = p.asLong();
-                    if (c.older.contains(key) || !c.recent.add(key)) continue;
-                    if (carve(c.level, p)) budget--;
-                }
-                c.d += 0.5D;
-                if (c.d >= c.swapAt) {
-                    var t = c.older; t.clear(); c.older = c.recent; c.recent = t;
-                    c.swapAt += 2.0D;
-                }
-            }
-            c.step++;
-            if (c.d >= c.len) it.remove();
-        }
-    }
-
-    /** Returns true if a block was actually removed. */
-    private static boolean carve(ServerLevel level, BlockPos.MutableBlockPos p) {
-        if (level.isOutsideBuildHeight(p) || !level.isLoaded(p)) return false;
-        BlockState st = level.getBlockState(p);
-        if (st.isAir() || st.hasBlockEntity() || st.getDestroySpeed(level, p) < 0) return false;
-        if (Monolith.protects(level, p)) return false;
-        level.setBlock(p, Blocks.AIR.defaultBlockState(), 2 | 16 | 32);
-        return true;
-    }
-
     public static void forget(UUID id) { SIDE.remove(id); }
 
     public static void reset() {
-        CARVES.clear();
         SIDE.clear();
     }
 }
