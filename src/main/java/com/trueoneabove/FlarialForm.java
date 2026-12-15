@@ -33,8 +33,8 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * "Become Flarial": the caster possesses a puppet of The Illusioner's boss (it already wears their skin) that casts
- * his whole moveset at whatever they point at, and can open his domain. Soft dependency: reflection only.
+ * "Become Flarial": the caster wears The Illusioner's boss as their body (it already wears their skin) and fires his
+ * attacks from a wheel, or opens his domain. Soft dependency: reflection only.
  */
 public final class FlarialForm {
     private static final String ILL = "com.fqkeh.illusioner.";
@@ -49,18 +49,18 @@ public final class FlarialForm {
         UUID target;
         ResourceKey<Level> homeDim;
         Vec3 home;
-        Vec3 last;
         boolean built;
         Form(int slot) { this.slot = slot; }
     }
 
     private static final Map<UUID, Form> FORMS = new HashMap<>();
     private static int nextSlot = 1;
-    private static Method hits, kind, motion, damage, hurtbox;
+    private static Method hits, kind, motion, damage, hurtbox, ctxBoss, attacking, fighting;
+    private static java.lang.reflect.Field origin, bossAi;
 
     private FlarialForm() {}
 
-    public static boolean active(ServerPlayer p) { return FORMS.containsKey(p.getUUID()); }
+    public static boolean active(Player p) { return FORMS.containsKey(p.getUUID()); }
 
     public static void toggle(ServerPlayer p) {
         Form f = FORMS.get(p.getUUID());
@@ -72,19 +72,43 @@ public final class FlarialForm {
             return;
         }
         FORMS.put(p.getUUID(), f);
-        p.displayClientMessage(Component.literal("You are Flarial. Point + Flarial key: hunt it. At nothing: his domain."), true);
+        p.displayClientMessage(Component.literal("You are Flarial. Hold the Flarial key for his attack wheel."), true);
     }
 
-    /** Flarial key while transformed: lock onto what you point at, else open (or leave) the domain. */
-    public static void act(ServerPlayer p) {
+    /** Every attack the wheel may ask for (the packet is untrusted). */
+    private static final Set<String> CASTS = Set.of("domain", "masquerade", "meteor_swarm", "ghosted_ravager", "phantom_tornado",
+            "ghosted_illagers", "ghosted_phantom", "prism_bolts", "ethereal_lance_sweep", "ethereal_lance_crown",
+            "everlasting_rainbow", "sun_dance", "sun_lines", "prism_dash", "prism_grid", "prism_ascension",
+            "illusioner_clones", "shattered_path");
+    private static final Set<String> HARD = Set.of("meteor_swarm", "ghosted_ravager", "phantom_tornado", "ghosted_illagers",
+            "ghosted_phantom", "prism_bolts", "everlasting_rainbow", "sun_dance", "sun_lines", "prism_dash", "prism_grid");
+    /** These reshape the floor around him, so only on his own arena disc. */
+    private static final Set<String> ARENA_ONLY = Set.of("prism_ascension", "illusioner_clones", "shattered_path");
+
+    /** Attack wheel: fire one of his attacks at what you look at (else your last prey, else the nearest mob). */
+    public static void cast(ServerPlayer p, String id, boolean hard) {
         Form f = FORMS.get(p.getUUID());
-        if (f == null) return;
-        LivingEntity hit = aimed(p, f);
-        if (hit != null) {
-            f.target = hit.getUUID();
-            p.displayClientMessage(Component.literal("Flarial hunts ").append(hit.getDisplayName()), true);
+        if (f == null || f.puppet == null || !CASTS.contains(id)) return;
+        if (id.equals("domain")) { domain(p, f); return; }
+        if (ARENA_ONLY.contains(id) && !inDomain(p)) {
+            p.displayClientMessage(Component.literal("That one only works inside your domain"), true);
             return;
         }
+        LivingEntity t = aimed(p, f);
+        if (t == null) t = target(f, p.serverLevel());
+        if (t == null) t = nearest(p, f);
+        if (t == null) { p.displayClientMessage(Component.literal("No target"), true); return; }
+        f.target = t.getUUID();
+        try {
+            if (!inDomain(p)) aiOrigin().set(f.brain, p.blockPosition());
+            f.puppet.getClass().getMethod("forceAttack", String.class).invoke(f.puppet, hard && HARD.contains(id) ? id + "_hard" : id);
+        } catch (ReflectiveOperationException | LinkageError e) {
+            LogUtils.getLogger().warn("Flarial cast {} failed", id, e);
+        }
+    }
+
+    /** Open his domain (pulling your prey in) or, inside it, go home. */
+    private static void domain(ServerPlayer p, Form f) {
         if (inDomain(p)) { goHome(p, f); return; }
         ServerLevel voidLevel = p.server.getLevel(ModDims.key());
         if (voidLevel == null) return;
@@ -104,7 +128,6 @@ public final class FlarialForm {
         LivingEntity t = target(f, p.serverLevel());
         p.teleportTo(voidLevel, o.getX() + 0.5D, o.getY(), o.getZ() - 8.5D, 0.0F, 0.0F);
         if (t != null) move(t, voidLevel, new Vec3(o.getX() + 0.5D, o.getY(), o.getZ() + 8.5D));
-        f.last = null;
     }
 
     /** The puppet's attack targets (for the IllusionerAi mixin): null for a real boss, else his locked prey or none. */
@@ -119,10 +142,38 @@ public final class FlarialForm {
 
     public static boolean anyActive() { return !FORMS.isEmpty(); }
 
-    /** True when the attacker is this player's own puppet (it must never hurt its owner). */
+    /** True when the attacker is this player's own puppet or one of his summons (they must never hurt their owner). */
     public static boolean ownPuppet(Player owner, Entity attacker) {
         Form f = FORMS.get(owner.getUUID());
-        return f != null && attacker != null && attacker == f.puppet;
+        if (f == null || attacker == null) return false;
+        // shortcut: any Illusioner ghost counts as his own while you are him, a real boss's ghosts included
+        return attacker == f.puppet || (attacker.getClass().getName().startsWith(ILL) && !attacker.getClass().getName().equals(ILL + "boss.illusioner.IllusionerEntity"));
+    }
+
+    /** A hit on his body lands on you instead (unless it is your own). True when it was his body. */
+    public static boolean forwardHit(LivingEntity hit, net.minecraft.world.damagesource.DamageSource src, float amount) {
+        for (Map.Entry<UUID, Form> e : FORMS.entrySet()) {
+            if (e.getValue().puppet != hit) continue;
+            ServerPlayer owner = hit.getServer() == null ? null : hit.getServer().getPlayerList().getPlayer(e.getKey());
+            Entity a = src.getEntity();
+            // only blows from someone: fire, falls and the void already reach the player where they stand
+            if (owner != null && a != null && a != owner && !ownPuppet(owner, a)) owner.hurt(src, amount);
+            return true;
+        }
+        return false;
+    }
+
+    /** Selector mixins: a puppet never picks an attack by itself, only what its owner casts. */
+    public static boolean puppetContext(Object ctx) {
+        if (FORMS.isEmpty()) return false;
+        try {
+            if (ctxBoss == null) { ctxBoss = ctx.getClass().getMethod("boss"); ctxBoss.setAccessible(true); }
+            Object boss = ctxBoss.invoke(ctx);
+            for (Form f : FORMS.values()) if (f.puppet == boss) return true;
+        } catch (ReflectiveOperationException | LinkageError e) {
+            LogUtils.getLogger().debug("Flarial context check failed", e);
+        }
+        return false;
     }
 
     /** His prism volleys only check players; repeat the same hit test for a locked non-player target. */
@@ -164,15 +215,15 @@ public final class FlarialForm {
                 it.remove();
                 continue;
             }
-            if (f.puppet == null || f.puppet.isRemoved() || f.puppet.level() != p.level()) {
+            if (f.puppet == null || f.puppet.isRemoved() || f.puppet.level() != p.level() || !armed(f)) {
                 if (f.puppet != null) f.puppet.discard();
                 if (!spawn(p, f, inDomain(p) ? origin(f) : p.blockPosition())) { end(p, f); it.remove(); continue; }
             }
             p.setInvisible(true);
             follow(p, f);
+            // always full: his phase changes and health-triggered attacks never fire by themselves
+            if (f.puppet.getHealth() < f.puppet.getMaxHealth()) f.puppet.setHealth(f.puppet.getMaxHealth());
             if (server.getTickCount() % 10 == 0) {
-                // full health outside his domain keeps the block-placing platform run (below 75%) out of the overworld
-                f.puppet.setHealth(f.puppet.getMaxHealth() * (inDomain(p) ? 0.45F : 1.0F));
                 f.bar.setProgress(Math.max(0.0F, Math.min(1.0F, p.getHealth() / p.getMaxHealth())));
                 for (ServerPlayer o : server.getPlayerList().getPlayers()) {
                     if (o.level() == p.level() && o.distanceToSqr(p) < 96.0D * 96.0D) f.bar.addPlayer(o);
@@ -182,18 +233,59 @@ public final class FlarialForm {
         }
     }
 
-    /** Player walking: he follows. Player still: they ride his dashes and flights. */
+    /** His body is yours: it stands where you stand and looks where you look; mid-attack you ride his dashes and flights. */
     private static void follow(ServerPlayer p, Form f) {
-        Vec3 now = p.position();
         Mob m = f.puppet;
-        if (f.last == null || now.distanceToSqr(f.last) > 0.0025D) {
-            m.moveTo(now.x, now.y, now.z, p.getYRot(), 0.0F);
+        if (!attacking(f)) {
+            m.moveTo(p.getX(), p.getY(), p.getZ(), p.getYRot(), p.getXRot());
+            m.setYHeadRot(p.getYHeadRot());
+            m.setYBodyRot(p.yBodyRot);
             m.setDeltaMovement(Vec3.ZERO);
-        } else if (m.position().distanceToSqr(now) > 0.25D) {
+        } else if (m.position().distanceToSqr(p.position()) > 0.25D) {
             p.connection.teleport(m.getX(), m.getY(), m.getZ(), p.getYRot(), p.getXRot());
             p.fallDistance = 0.0F;
         }
-        f.last = p.position();
+    }
+
+    private static boolean attacking(Form f) {
+        try {
+            if (attacking == null) {
+                bossAi = f.brain.getClass().getDeclaredField("bossAi");
+                bossAi.setAccessible(true);
+                attacking = bossAi.getType().getMethod("attacking");
+                attacking.setAccessible(true);
+            }
+            return (boolean) attacking.invoke(bossAi.get(f.brain));
+        } catch (ReflectiveOperationException | LinkageError e) {
+            return false;
+        }
+    }
+
+    /** His AI drops itself if anything inside it throws; then he is rebuilt. */
+    private static boolean armed(Form f) {
+        try {
+            if (fighting == null) fighting = f.puppet.getClass().getMethod("fighting");
+            if ((boolean) fighting.invoke(f.puppet)) return true;
+            LogUtils.getLogger().warn("Flarial form: his AI stopped; rebuilding him");
+            return false;
+        } catch (ReflectiveOperationException | LinkageError e) {
+            return true;
+        }
+    }
+
+    private static java.lang.reflect.Field aiOrigin() throws ReflectiveOperationException {
+        if (origin == null) {
+            origin = Class.forName(ILL + "boss.illusioner.IllusionerAi").getDeclaredField("arenaOrigin");
+            origin.setAccessible(true);
+        }
+        return origin;
+    }
+
+    private static LivingEntity nearest(ServerPlayer p, Form f) {
+        return p.serverLevel().getNearestEntity(LivingEntity.class,
+                net.minecraft.world.entity.ai.targeting.TargetingConditions.forCombat().range(32.0D)
+                        .selector(e -> e != f.puppet && !(e instanceof Player) && !e.getClass().getName().startsWith(ILL)),
+                p, p.getX(), p.getY(), p.getZ(), p.getBoundingBox().inflate(32.0D));
     }
 
     private static void end(ServerPlayer p, Form f) {
@@ -217,14 +309,12 @@ public final class FlarialForm {
             Entity e = type.create(p.serverLevel());
             if (!(e instanceof Mob m)) return false;
             m.moveTo(p.getX(), p.getY(), p.getZ(), p.getYRot(), 0.0F);
-            m.setInvulnerable(true);
             m.setPersistenceRequired();
             Object brain = Class.forName(ILL + "boss.illusioner.IllusionerAi").getConstructor(BlockPos.class).newInstance(aiOrigin);
             m.getClass().getMethod("activateAi", Class.forName(ILL + "boss.BossBrain")).invoke(m, brain);
             if (!p.serverLevel().addFreshEntity(m)) return false;
             f.puppet = m;
             f.brain = brain;
-            f.last = null;
             return true;
         } catch (ReflectiveOperationException | LinkageError | ClassCastException e) {
             LogUtils.getLogger().warn("Flarial form: The Illusioner is missing or a different version", e);
@@ -239,7 +329,6 @@ public final class FlarialForm {
         LivingEntity t = target(f, p.serverLevel());
         p.teleportTo(home, at.x, at.y, at.z, p.getYRot(), p.getXRot());
         if (t != null) move(t, home, at.add(3.0D, 0.0D, 0.0D));
-        f.last = null;
     }
 
     private static void move(LivingEntity t, ServerLevel to, Vec3 at) {

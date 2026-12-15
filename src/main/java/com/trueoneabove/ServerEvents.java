@@ -90,8 +90,15 @@ public class ServerEvents {
         }
 
         keep(player, MobEffects.DAMAGE_BOOST, 100, 40, 254);
-        keep(player, MobEffects.DAMAGE_RESISTANCE, 100, 40, 254);
-        keep(player, MobEffects.REGENERATION, 100, 40, 254);
+        if (FlarialForm.active(player)) { // as Flarial their body can be beaten: no god-mode resistance or regeneration
+            for (MobEffect god : new MobEffect[]{MobEffects.DAMAGE_RESISTANCE, MobEffects.REGENERATION}) {
+                MobEffectInstance cur = player.getEffect(god);
+                if (cur != null && cur.getAmplifier() >= 4) player.removeEffect(god);
+            }
+        } else {
+            keep(player, MobEffects.DAMAGE_RESISTANCE, 100, 40, 254);
+            keep(player, MobEffects.REGENERATION, 100, 40, 254);
+        }
         keep(player, MobEffects.SATURATION, 100, 40, 254);
         keep(player, MobEffects.NIGHT_VISION, 400, 240, 0);
     }
@@ -176,12 +183,17 @@ public class ServerEvents {
     public void onPlayerHurt(LivingAttackEvent event) {
         // TheTrueOneAbove can't be hurt; neither can anyone while their Gate of Babylon is open
         // ...except inside the JayRSky (Illusioner) boss arena, so the fight is real
+        // ...and while they are Flarial: his body is theirs, and it can be beaten
         if (event.getEntity() instanceof Player p && (TrueOneAboveMod.isTheOne(p) || Gate.isActive(p.getUUID()))
-                && !p.level().dimension().location().toString().equals("illusioner:corrupted_void")) {
+                && !FlarialForm.active(p) && !p.level().dimension().location().toString().equals("illusioner:corrupted_void")) {
             event.setCanceled(true);
         }
-        // Flarial (the player's own puppet boss) never hurts the one wearing him
+        // Flarial (the player's own body boss) and his summons never hurt the one wearing him
         if (event.getEntity() instanceof Player p && FlarialForm.ownPuppet(p, event.getSource().getEntity())) {
+            event.setCanceled(true);
+        }
+        // a hit on his body lands on the player wearing him
+        if (FlarialForm.anyActive() && FlarialForm.forwardHit(event.getEntity(), event.getSource(), event.getAmount())) {
             event.setCanceled(true);
         }
     }

@@ -187,9 +187,11 @@ public class ClientEvents {
             if (mc.player == null || mc.screen != null) return;
             // Alt: hold it to open the Gate of Babylon (see GateClient.holdAlt); a tap releases a waiting Gate
             while (GATE_KEY.consumeClick()) GateClient.onAlt(mc);
-            while (JAYRSKY_KEY.consumeClick())
-                if ((TOAConfig.JAYRSKY_BOSS.get() || flarialOf(mc.player) != null) && illusionerLoaded())
-                    TrueOneAboveMod.PACKET_HANDLER.sendToServer(new Packets.JayRSkyBoss());
+            while (JAYRSKY_KEY.consumeClick()) {
+                if (!illusionerLoaded()) continue;
+                if (flarialOf(mc.player) != null) { mc.setScreen(new FlarialWheelScreen(JAYRSKY_KEY)); break; }
+                if (TOAConfig.JAYRSKY_BOSS.get()) TrueOneAboveMod.PACKET_HANDLER.sendToServer(new Packets.JayRSkyBoss());
+            }
             while (PUNCH_KEY.consumeClick()) {
                 boolean one = TrueOneAboveMod.isTheOne(mc.player);
                 if (mc.options.keyJump.isDown()) {
