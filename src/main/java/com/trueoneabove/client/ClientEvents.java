@@ -132,7 +132,7 @@ public class ClientEvents {
             java.nio.file.Path path = net.minecraftforge.fml.ModList.get().getModFileById(TrueOneAboveMod.MODID)
                     .getFile().findResource("resourcepacks/jayrsky_illusioner");
             net.minecraft.server.packs.repository.Pack pack = net.minecraft.server.packs.repository.Pack.readMetaAndCreate(
-                    "trueoneabove:jayrsky_illusioner", net.minecraft.network.chat.Component.literal("JayRSky boss"), true,
+                    "trueoneabove:jayrsky_illusioner", net.minecraft.network.chat.Component.literal("Flarial boss"), true,
                     id -> new net.minecraft.server.packs.PathPackResources(id, path, true),
                     net.minecraft.server.packs.PackType.CLIENT_RESOURCES, net.minecraft.server.packs.repository.Pack.Position.TOP,
                     net.minecraft.server.packs.repository.PackSource.BUILT_IN);
