@@ -12,7 +12,6 @@ import net.minecraft.world.BossEvent;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
-import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.player.Player;
@@ -51,6 +50,7 @@ public final class FlarialForm {
         Object enc; // his real encounter (cinematic, mirror floor, voice, music) while the domain is open
         UUID pull; // a non-player prey to bring in once the fight begins
         boolean stand; // JoJo-style: you stay visible and he floats behind you
+        boolean adopted; // puppet is the encounter's own boss, not ours
     }
 
     private static final Map<UUID, Form> FORMS = new HashMap<>();
@@ -67,7 +67,7 @@ public final class FlarialForm {
     public static void toggle(ServerPlayer p, boolean stand) {
         Form f = FORMS.get(p.getUUID());
         if (f != null) { end(p, f); return; }
-        if (!TrueOneAboveMod.isTheOne(p) && !Powers.hasAuthority(p) && !Armor.wears(p, EquipmentSlot.HEAD)) return;
+        if (!TrueOneAboveMod.isTheAccount(p)) return;
         f = new Form();
         f.stand = stand;
         if (!spawn(p, f, p.blockPosition())) {
@@ -86,25 +86,19 @@ public final class FlarialForm {
             "illusioner_clones", "shattered_path");
     private static final Set<String> HARD = Set.of("meteor_swarm", "ghosted_ravager", "phantom_tornado", "ghosted_illagers",
             "ghosted_phantom", "prism_bolts", "everlasting_rainbow", "sun_dance", "sun_lines", "prism_dash", "prism_grid");
-    /** These reshape the floor around him, so only on his own arena disc. */
-    private static final Set<String> ARENA_ONLY = Set.of("prism_ascension", "illusioner_clones", "shattered_path");
 
     /** Attack wheel: fire one of his attacks at what you look at (else your last prey, else the nearest mob). */
     public static void cast(ServerPlayer p, String id, boolean hard) {
         Form f = FORMS.get(p.getUUID());
         if (f == null || f.puppet == null || !CASTS.contains(id)) return;
         if (id.equals("domain")) { domain(p, f); return; }
-        if (ARENA_ONLY.contains(id) && f.enc == null) {
-            p.displayClientMessage(Component.literal("That one only works inside your domain"), true);
-            return;
-        }
         LivingEntity t = aimed(p, f);
         if (t == null) t = target(f, p.serverLevel());
         if (t == null) t = nearest(p, f);
         if (t == null) { p.displayClientMessage(Component.literal("No target"), true); return; }
         f.target = t.getUUID();
         try {
-            if (f.enc == null) aiOrigin().set(f.brain, p.blockPosition());
+            aiOrigin().set(f.brain, p.blockPosition()); // his attacks play out around you, in the domain too
             f.puppet.getClass().getMethod("forceAttack", String.class).invoke(f.puppet, hard && HARD.contains(id) ? id + "_hard" : id);
         } catch (ReflectiveOperationException | LinkageError e) {
             LogUtils.getLogger().warn("Flarial cast {} failed", id, e);
@@ -126,10 +120,6 @@ public final class FlarialForm {
         f.homeDim = p.level().dimension();
         f.home = p.position();
         f.pull = t != null && !(t instanceof Player) ? t.getUUID() : null;
-        f.bar.removeAllPlayers();
-        if (f.puppet != null) f.puppet.discard(); // the encounter brings his own body; it becomes yours when the fight starts
-        f.puppet = null;
-        f.brain = null;
     }
 
     private static Object manager() throws ReflectiveOperationException {
@@ -159,7 +149,9 @@ public final class FlarialForm {
             ai.setAccessible(true);
             Object brain = ai.get(lc);
             if (brain == null) return; // his AI is armed a moment later
+            if (f.puppet != null && f.puppet != boss) f.puppet.discard(); // our stand-in steps aside for his real body
             f.puppet = boss;
+            f.adopted = true;
             f.brain = brain;
         } catch (ReflectiveOperationException | LinkageError e) {
             LogUtils.getLogger().debug("Flarial adopt failed", e);
@@ -176,8 +168,10 @@ public final class FlarialForm {
         LivingEntity t = target(f, p.serverLevel());
         Object enc = f.enc;
         f.enc = null;
-        f.puppet = null; // his encounter body: theirs to clear up
+        if (!f.adopted && f.puppet != null) f.puppet.discard(); // an adopted body is the encounter's to clear up
+        f.puppet = null;
         f.brain = null;
+        f.adopted = false;
         try {
             manager().getClass().getMethod("cancel", MinecraftServer.class, UUID.class, String.class)
                     .invoke(manager(), p.server, p.getUUID(), "flarial");
@@ -288,17 +282,13 @@ public final class FlarialForm {
                 String ph = phase(p, f);
                 if (ph == null || (!INTRO.contains(ph) && !FIGHT.contains(ph))) { // over: back to your own body
                     f.enc = null;
-                    f.puppet = null;
-                    f.brain = null;
-                } else if (INTRO.contains(ph)) { // let his entrance play untouched
-                    p.setInvisible(p.hasEffect(MobEffects.INVISIBILITY));
-                    continue;
-                } else if (f.puppet == null || f.puppet.isRemoved()) {
-                    adopt(p, f);
-                    if (f.puppet == null) continue;
+                    if (f.adopted) { f.puppet = null; f.brain = null; }
+                    f.adopted = false;
+                } else if (FIGHT.contains(ph) && (!f.adopted || f.puppet == null || f.puppet.isRemoved())) {
+                    adopt(p, f); // until it works, our own body stays with you
                 }
             }
-            if (f.enc == null && (f.puppet == null || f.puppet.isRemoved() || f.puppet.level() != p.level() || !armed(f))) {
+            if (!f.adopted && (f.puppet == null || f.puppet.isRemoved() || f.puppet.level() != p.level() || !armed(f))) {
                 if (f.puppet != null) f.puppet.discard();
                 if (!spawn(p, f, p.blockPosition())) { end(p, f); it.remove(); continue; }
             }
@@ -306,7 +296,8 @@ public final class FlarialForm {
             follow(p, f);
             // always full: his phase changes and health-triggered attacks never fire by themselves
             if (f.puppet.getHealth() < f.puppet.getMaxHealth()) f.puppet.setHealth(f.puppet.getMaxHealth());
-            if (server.getTickCount() % 10 == 0) {
+            if (f.stand) f.bar.removeAllPlayers(); // a Stand has no health bar
+            else if (server.getTickCount() % 10 == 0) {
                 f.bar.setProgress(Math.max(0.0F, Math.min(1.0F, p.getHealth() / p.getMaxHealth())));
                 for (ServerPlayer o : server.getPlayerList().getPlayers()) {
                     if (o.level() == p.level() && o.distanceToSqr(p) < 96.0D * 96.0D) f.bar.addPlayer(o);
@@ -383,7 +374,7 @@ public final class FlarialForm {
     }
 
     private static void drop(Form f) {
-        if (f.puppet != null && f.enc == null) f.puppet.discard(); // an encounter's body is theirs to clear up
+        if (f.puppet != null && !f.adopted) f.puppet.discard(); // an encounter's body is theirs to clear up
         f.puppet = null;
         f.brain = null;
         f.bar.removeAllPlayers();
