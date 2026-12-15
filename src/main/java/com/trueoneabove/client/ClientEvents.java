@@ -72,9 +72,15 @@ public class ClientEvents {
     private static final String FLARIAL = "com.fqkeh.illusioner.boss.illusioner.IllusionerEntity";
 
     /** The puppet Flarial a player is wearing ("Become Flarial"): an invisible player with his boss standing in them. */
+    /** The player who asked for Flarial as a Stand (he floats behind you; you stay visible). Death or logout makes a new player, which clears it. */
+    public static net.minecraft.world.entity.player.Player standFor;
+
+    public static boolean standMode() { return standFor != null && standFor == Minecraft.getInstance().player; }
+
     public static net.minecraft.world.entity.Entity flarialOf(net.minecraft.world.entity.player.Player p) {
-        if (!p.isInvisible() || !illusionerLoaded()) return null;
-        for (var e : p.level().getEntities(p, p.getBoundingBox().inflate(1.5D)))
+        boolean stand = p == standFor && standMode();
+        if ((!stand && !p.isInvisible()) || !illusionerLoaded()) return null;
+        for (var e : p.level().getEntities(p, p.getBoundingBox().inflate(stand ? 4.0D : 1.5D)))
             if (e.getClass().getName().equals(FLARIAL)) return e;
         return null;
     }
@@ -988,17 +994,12 @@ public class ClientEvents {
         private static final java.util.Set<Integer> STRETCHED = new java.util.HashSet<>();
 
         /** Runs last so nothing can cancel the render after we push the pose; Post always pops it. */
-        /** As Flarial: your own armour and items don't float around him, and he doesn't fill your first-person view. */
+        /** As Flarial: your own armour and items don't float around him. */
         @SubscribeEvent(priority = EventPriority.HIGHEST)
         public static void onRenderFlarial(RenderLivingEvent.Pre<?, ?> event) {
             LivingEntity le = event.getEntity();
-            Minecraft mc = Minecraft.getInstance();
-            if (le instanceof net.minecraft.world.entity.player.Player p) {
-                if (p.isInvisible() && flarialOf(p) != null) event.setCanceled(true);
-            } else if (mc.player != null && mc.options.getCameraType().isFirstPerson()
-                    && le.getClass().getName().equals(FLARIAL) && flarialOf(mc.player) == le) {
-                event.setCanceled(true);
-            }
+            // his own body is hidden in first person by FlarialViewMixin (his renderer never fires this event)
+            if (le instanceof net.minecraft.world.entity.player.Player p && p.isInvisible() && flarialOf(p) != null) event.setCanceled(true);
         }
 
         @SubscribeEvent(priority = EventPriority.LOWEST)

@@ -474,6 +474,13 @@ public class ModMenuScreen extends Screen {
     private int cfgTop() { return top - 4; }
     private int cfgBottom() { return py + ph - 22; }
     private float maxCfgScroll() { return Math.max(0f, slotOff(CFG_ROWS - 1) + CFG_H + 4 - (cfgBottom() - cfgBase())); }
+    private boolean flarialOn() {
+        return minecraft != null && minecraft.player != null && ClientEvents.flarialOf(minecraft.player) != null;
+    }
+
+    /** Left edge of the Flarial row's chip c: 0 = "Become him" / "Leave form" (84 wide), 1 = "Stand" (64 wide). */
+    private int flarialChip(int c) { return cfgX() + cfgW() - 14 - 84 - (c == 0 ? 0 : 70); }
+
     private boolean rowEnabled(int i) { return (i != 7 && i != 9) || ClientEvents.illusionerLoaded(); }
     private int sliderX() { return cfgX() + cfgW() - 14 - 150; }
 
@@ -500,6 +507,14 @@ public class ModMenuScreen extends Screen {
             rr(g, cfgX(), y, cfgW(), CFG_H, col(0xFFFFFF, ((hov || draggingSlider == i) ? 0.12f : 0.06f) * re));
             if (i < 3 || i == 7) {
                 toggle(g, cfgX() + cfgW() - 14 - 34, y + (CFG_H - 16) / 2, i == 7 ? bossAnim : toggleAnim[i], hov, re);
+            } else if (i == 9 && !flarialOn()) { // two choices: wear him, or call him as your Stand
+                int by = y + (CFG_H - 18) / 2;
+                for (int c = 0; c < 2; c++) {
+                    int bx = flarialChip(c), bw = c == 0 ? 84 : 64;
+                    boolean ch = hov && mx >= bx && mx < bx + bw;
+                    rr(g, bx, by, bw, 18, col(C_ACCENT, (ch ? 0.26f : 0.12f) * re));
+                    frame(g, bx, by, bw, 18, col(C_ACCENT, 0.7f * re));
+                }
             } else if (i >= 5) {
                 // outlined chip: the value reads at full contrast, the fill only hints state
                 int bw = i == 6 ? 150 : 84;
@@ -543,15 +558,18 @@ public class ModMenuScreen extends Screen {
             if (i == 9) {
                 boolean ill = ClientEvents.illusionerLoaded();
                 float re = ill ? e : 0.4f * e;
-                boolean on = minecraft != null && minecraft.player != null && ClientEvents.flarialOf(minecraft.player) != null;
+                boolean on = flarialOn();
                 String key = cAltBoss ? "Alt" : ClientEvents.JAYRSKY_KEY.getTranslatedKeyMessage().getString();
                 String sub = !ill ? "Needs The Illusioner mod in your mods folder."
-                        : "Hold " + key + ": attack wheel. Release on an attack to cast it.";
+                        : "Tap " + key + " for the attack wheel, then tap an attack.";
                 g.drawString(font, "Become Flarial", cfgX() + 14, y + 8, col(C_TEXT, re), false);
-                g.drawString(font, font.plainSubstrByWidth(sub, cfgW() - 120), cfgX() + 14, y + 21, col(C_SUB, re), false);
-                String an = on ? "Leave form" : "Transform";
-                int bx = cfgX() + cfgW() - 14 - 84, by = y + (CFG_H - 18) / 2;
-                g.drawString(font, an, bx + (84 - font.width(an)) / 2, by + 5, col(0xFFFFFF, re), false);
+                g.drawString(font, font.plainSubstrByWidth(sub, cfgW() - (on ? 120 : 190)), cfgX() + 14, y + 21, col(C_SUB, re), false);
+                int by = y + (CFG_H - 18) / 2;
+                for (int c = 0; c < (on ? 1 : 2); c++) {
+                    String an = on ? "Leave form" : c == 0 ? "Become him" : "Stand";
+                    int bx = flarialChip(c), bw = c == 0 ? 84 : 64;
+                    g.drawString(font, an, bx + (bw - font.width(an)) / 2, by + 5, col(0xFFFFFF, re), false);
+                }
                 continue;
             }
             if (i == 8) {
@@ -683,7 +701,12 @@ public class ModMenuScreen extends Screen {
                         if (!rowEnabled(i)) return true;
                         if (i == 7) { cBoss = !cBoss; save(TOAConfig.JAYRSKY_BOSS, cBoss); flush(); }
                         else if (i == 8) { cAltBoss = !cAltBoss; save(TOAConfig.ALT_BOSS, cAltBoss); flush(); }
-                        else if (i == 9) TrueOneAboveMod.PACKET_HANDLER.sendToServer(new Packets.FlarialForm());
+                        else if (i == 9) {
+                            boolean on = flarialOn(), him = on || mx >= flarialChip(0);
+                            if (!him && (mx < flarialChip(1) || mx >= flarialChip(1) + 64)) return true; // not on a chip
+                            ClientEvents.standFor = !on && !him ? minecraft.player : null;
+                            TrueOneAboveMod.PACKET_HANDLER.sendToServer(new Packets.FlarialForm(!on && !him));
+                        }
                         else if (i == 0) { cCam = !cCam; save(TOAConfig.CINEMATIC_CAMERA, cCam); flush(); }
                         else if (i == 1) { cHalo = !cHalo; save(TOAConfig.SHOW_HALO, cHalo); flush(); }
                         else if (i == 2) { cFlash = !cFlash; save(TOAConfig.FLASH_EFFECTS, cFlash); flush(); }
