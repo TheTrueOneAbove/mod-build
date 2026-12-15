@@ -38,7 +38,7 @@ public class FlarialWheelScreen extends Screen {
             {"masquerade", "Masquerade", "Masque", "4"},
             {"prism_ascension", "Prism Ascension", "Ascend", "5"}, {"illusioner_clones", "Illusioner Clones", "Clones", "5"},
             {"shattered_path", "Shattered Path", "Path", "5"}};
-    private static final String[] FAMILY = {"His realm", "Prism", "Sun", "Lance", "Ghosts", "Inside his domain"};
+    private static final String[] FAMILY = {"His realm", "Prism", "Sun", "Lance", "Ghosts", "Arena"};
     private static final int[] TINT = {0xFFC857, 0x5FD4FF, 0xFF8A3D, 0xFF4D6D, 0xA77BFF, 0x7F9CC8};
     /** Same list as the server's (it checks again): these have a "_hard" version. */
     private static final Set<String> HAS_HARD = Set.of("meteor_swarm", "ghosted_ravager", "phantom_tornado", "ghosted_illagers",
