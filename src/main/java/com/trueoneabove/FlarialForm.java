@@ -50,6 +50,7 @@ public final class FlarialForm {
         ResourceKey<Level> homeDim;
         Vec3 home;
         boolean built;
+        boolean stand; // JoJo-style: you stay visible and he floats behind you
         Form(int slot) { this.slot = slot; }
     }
 
@@ -62,17 +63,19 @@ public final class FlarialForm {
 
     public static boolean active(Player p) { return FORMS.containsKey(p.getUUID()); }
 
-    public static void toggle(ServerPlayer p) {
+    public static void toggle(ServerPlayer p, boolean stand) {
         Form f = FORMS.get(p.getUUID());
         if (f != null) { end(p, f); return; }
         if (!TrueOneAboveMod.isTheOne(p) && !Powers.hasAuthority(p) && !Armor.wears(p, EquipmentSlot.HEAD)) return;
         f = new Form(nextSlot++);
+        f.stand = stand;
         if (!spawn(p, f, p.blockPosition())) {
             p.displayClientMessage(Component.literal("Flarial can't come: The Illusioner mod is missing"), true);
             return;
         }
         FORMS.put(p.getUUID(), f);
-        p.displayClientMessage(Component.literal("You are Flarial. Hold the Flarial key for his attack wheel."), true);
+        p.displayClientMessage(Component.literal(stand ? "Flarial is your Stand. Tap the Flarial key for his attack wheel."
+                : "You are Flarial. Tap the Flarial key for his attack wheel."), true);
     }
 
     /** Every attack the wheel may ask for (the packet is untrusted). */
@@ -219,7 +222,7 @@ public final class FlarialForm {
                 if (f.puppet != null) f.puppet.discard();
                 if (!spawn(p, f, inDomain(p) ? origin(f) : p.blockPosition())) { end(p, f); it.remove(); continue; }
             }
-            p.setInvisible(true);
+            p.setInvisible(!f.stand || p.hasEffect(MobEffects.INVISIBILITY));
             follow(p, f);
             // always full: his phase changes and health-triggered attacks never fire by themselves
             if (f.puppet.getHealth() < f.puppet.getMaxHealth()) f.puppet.setHealth(f.puppet.getMaxHealth());
@@ -237,11 +240,14 @@ public final class FlarialForm {
     private static void follow(ServerPlayer p, Form f) {
         Mob m = f.puppet;
         if (!attacking(f)) {
-            m.moveTo(p.getX(), p.getY(), p.getZ(), p.getYRot(), p.getXRot());
+            if (f.stand) { // behind your right shoulder, a little up
+                double yaw = Math.toRadians(p.getYRot()), sin = Math.sin(yaw), cos = Math.cos(yaw);
+                m.moveTo(p.getX() + sin * 1.3D - cos * 0.9D, p.getY() + 0.4D, p.getZ() - cos * 1.3D - sin * 0.9D, p.getYRot(), p.getXRot());
+            } else m.moveTo(p.getX(), p.getY(), p.getZ(), p.getYRot(), p.getXRot());
             m.setYHeadRot(p.getYHeadRot());
             m.setYBodyRot(p.yBodyRot);
             m.setDeltaMovement(Vec3.ZERO);
-        } else if (m.position().distanceToSqr(p.position()) > 0.25D) {
+        } else if (!f.stand && m.position().distanceToSqr(p.position()) > 0.25D) {
             p.connection.teleport(m.getX(), m.getY(), m.getZ(), p.getYRot(), p.getXRot());
             p.fallDistance = 0.0F;
         }

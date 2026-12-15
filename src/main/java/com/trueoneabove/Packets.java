@@ -35,7 +35,7 @@ public final class Packets {
                 Spaghetti::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT));
         ch.registerMessage(26, JayRSkyBoss.class, (m, b) -> {}, b -> new JayRSkyBoss(), JayRSkyBoss::handle,
                 Optional.of(NetworkDirection.PLAY_TO_SERVER));
-        ch.registerMessage(27, FlarialForm.class, (m, b) -> {}, b -> new FlarialForm(), FlarialForm::handle,
+        ch.registerMessage(27, FlarialForm.class, (m, b) -> b.writeBoolean(m.stand), b -> new FlarialForm(b.readBoolean()), FlarialForm::handle,
                 Optional.of(NetworkDirection.PLAY_TO_SERVER));
         ch.registerMessage(28, FlarialCast.class, FlarialCast::encode, FlarialCast::decode, FlarialCast::handle,
                 Optional.of(NetworkDirection.PLAY_TO_SERVER));
@@ -358,10 +358,12 @@ public final class Packets {
 
     // ------------------------------------------------------------ The Will of JayRSky
 
-    /** Client -> server: Jump + Right Shift. */
+    /** Client -> server: become Flarial (or summon him as your Stand), or leave the form. */
     public static class FlarialForm {
+        final boolean stand;
+        public FlarialForm(boolean stand) { this.stand = stand; }
         public static void handle(FlarialForm m, Supplier<NetworkEvent.Context> ctx) {
-            ctx.get().enqueueWork(() -> { ServerPlayer p = ctx.get().getSender(); if (p != null) com.trueoneabove.FlarialForm.toggle(p); });
+            ctx.get().enqueueWork(() -> { ServerPlayer p = ctx.get().getSender(); if (p != null) com.trueoneabove.FlarialForm.toggle(p, m.stand); });
             ctx.get().setPacketHandled(true);
         }
     }

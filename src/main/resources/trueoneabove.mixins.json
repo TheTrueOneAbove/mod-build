@@ -4,6 +4,6 @@
   "package": "com.trueoneabove.mixin",
   "compatibilityLevel": "JAVA_17",
   "mixins": ["IllusionerDifficultyMixin", "IllusionerLootMixin", "IllusionerAiTargetMixin", "IllusionerPrismHitMixin", "IllusionerSweepMixin", "IllusionerSelectorMixin", "IllusionerTriggerMixin"],
-  "client": ["IllusionerSkinMixin", "IllusionerWordMixin", "IllusionerMusicLoopMixin", "FlarialPickMixin"],
+  "client": ["IllusionerSkinMixin", "IllusionerWordMixin", "IllusionerMusicLoopMixin", "FlarialPickMixin", "FlarialViewMixin", "FlarialCameraMixin"],
   "injectors": { "defaultRequire": 0 }
 }
