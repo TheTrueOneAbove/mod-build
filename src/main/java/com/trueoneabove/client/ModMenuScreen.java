@@ -464,8 +464,8 @@ public class ModMenuScreen extends Screen {
     private int cfgW() { return pw - 36; }
     // Rows keep their ids (0..8) for the click code; SLOT orders them on screen into two sections:
     // Visuals = quality, particles, shake, camera, halo, flash; JayRSky = rift destination, boss, Alt.
-    private static final int CFG_ROWS = 9;
-    private static final int[] SLOT = {3, 4, 5, 2, 1, 0, 6, 7, 8};
+    private static final int CFG_ROWS = 10;
+    private static final int[] SLOT = {3, 4, 5, 2, 1, 0, 6, 7, 8, 9};
     private static final int SECTION2 = 6;
     /** Offset of a slot from the top of the list: a heading above each section, a wider gap before the second. */
     private static int slotOff(int s) { return 20 + s * (CFG_H + 4) + (s >= SECTION2 ? 28 : 0); }
@@ -474,7 +474,7 @@ public class ModMenuScreen extends Screen {
     private int cfgTop() { return top - 4; }
     private int cfgBottom() { return py + ph - 22; }
     private float maxCfgScroll() { return Math.max(0f, slotOff(CFG_ROWS - 1) + CFG_H + 4 - (cfgBottom() - cfgBase())); }
-    private boolean rowEnabled(int i) { return i != 7 || ClientEvents.illusionerLoaded(); }
+    private boolean rowEnabled(int i) { return (i != 7 && i != 9) || ClientEvents.illusionerLoaded(); }
     private int sliderX() { return cfgX() + cfgW() - 14 - 150; }
 
     private static int lerpColor(int a, int b, float t) {
@@ -504,8 +504,8 @@ public class ModMenuScreen extends Screen {
                 // outlined chip: the value reads at full contrast, the fill only hints state
                 int bw = i == 6 ? 150 : 84;
                 int bx = cfgX() + cfgW() - 14 - bw, by = y + (CFG_H - 18) / 2;
-                rr(g, bx, by, bw, 18, col(C_ACCENT, (hov ? 0.22f : 0.12f) * e));
-                frame(g, bx, by, bw, 18, col(C_ACCENT, 0.7f * e));
+                rr(g, bx, by, bw, 18, col(C_ACCENT, (hov ? 0.22f : 0.12f) * re));
+                frame(g, bx, by, bw, 18, col(C_ACCENT, 0.7f * re));
             } else {
                 float v = i == 3 ? cShake : cPart;
                 int sx = sliderX(), sy = y + CFG_H / 2 - 2;
@@ -538,6 +538,20 @@ public class ModMenuScreen extends Screen {
                         + ": Flarial opens his rift on them." : "Needs The Illusioner mod in your mods folder.";
                 g.drawString(font, "Flarial boss", cfgX() + 14, y + 8, col(C_TEXT, re), false);
                 g.drawString(font, font.plainSubstrByWidth(sub, cfgW() - 80), cfgX() + 14, y + 21, col(C_SUB, re), false);
+                continue;
+            }
+            if (i == 9) {
+                boolean ill = ClientEvents.illusionerLoaded();
+                float re = ill ? e : 0.4f * e;
+                boolean on = minecraft != null && minecraft.player != null && ClientEvents.flarialOf(minecraft.player) != null;
+                String key = cAltBoss ? "Alt" : ClientEvents.JAYRSKY_KEY.getTranslatedKeyMessage().getString();
+                String sub = !ill ? "Needs The Illusioner mod in your mods folder."
+                        : "Point + " + key + ": he attacks anything. At nothing: open or close his domain.";
+                g.drawString(font, "Become Flarial", cfgX() + 14, y + 8, col(C_TEXT, re), false);
+                g.drawString(font, font.plainSubstrByWidth(sub, cfgW() - 120), cfgX() + 14, y + 21, col(C_SUB, re), false);
+                String an = on ? "Leave form" : "Transform";
+                int bx = cfgX() + cfgW() - 14 - 84, by = y + (CFG_H - 18) / 2;
+                g.drawString(font, an, bx + (84 - font.width(an)) / 2, by + 5, col(0xFFFFFF, re), false);
                 continue;
             }
             if (i == 8) {
@@ -669,6 +683,7 @@ public class ModMenuScreen extends Screen {
                         if (!rowEnabled(i)) return true;
                         if (i == 7) { cBoss = !cBoss; save(TOAConfig.JAYRSKY_BOSS, cBoss); flush(); }
                         else if (i == 8) { cAltBoss = !cAltBoss; save(TOAConfig.ALT_BOSS, cAltBoss); flush(); }
+                        else if (i == 9) TrueOneAboveMod.PACKET_HANDLER.sendToServer(new Packets.FlarialForm());
                         else if (i == 0) { cCam = !cCam; save(TOAConfig.CINEMATIC_CAMERA, cCam); flush(); }
                         else if (i == 1) { cHalo = !cHalo; save(TOAConfig.SHOW_HALO, cHalo); flush(); }
                         else if (i == 2) { cFlash = !cFlash; save(TOAConfig.FLASH_EFFECTS, cFlash); flush(); }
