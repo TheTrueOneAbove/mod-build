@@ -35,6 +35,8 @@ public final class Packets {
                 Spaghetti::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT));
         ch.registerMessage(26, JayRSkyBoss.class, (m, b) -> {}, b -> new JayRSkyBoss(), JayRSkyBoss::handle,
                 Optional.of(NetworkDirection.PLAY_TO_SERVER));
+        ch.registerMessage(27, FlarialForm.class, (m, b) -> {}, b -> new FlarialForm(), FlarialForm::handle,
+                Optional.of(NetworkDirection.PLAY_TO_SERVER));
         ch.registerMessage(8, WillCast.class, (m, b) -> {}, b -> new WillCast(), WillCast::handle,
                 Optional.of(NetworkDirection.PLAY_TO_SERVER));
         ch.registerMessage(9, WillMenu.class, WillMenu::encode, WillMenu::decode, WillMenu::handle,
@@ -355,6 +357,13 @@ public final class Packets {
     // ------------------------------------------------------------ The Will of JayRSky
 
     /** Client -> server: Jump + Right Shift. */
+    public static class FlarialForm {
+        public static void handle(FlarialForm m, Supplier<NetworkEvent.Context> ctx) {
+            ctx.get().enqueueWork(() -> { ServerPlayer p = ctx.get().getSender(); if (p != null) com.trueoneabove.FlarialForm.toggle(p); });
+            ctx.get().setPacketHandled(true);
+        }
+    }
+
     public static class JayRSkyBoss {
         public static void handle(JayRSkyBoss m, Supplier<NetworkEvent.Context> ctx) {
             ctx.get().enqueueWork(() -> { ServerPlayer p = ctx.get().getSender(); if (p != null) com.trueoneabove.JayRSkyBoss.summon(p); });

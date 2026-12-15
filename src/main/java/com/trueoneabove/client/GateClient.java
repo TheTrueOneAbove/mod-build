@@ -1211,7 +1211,7 @@ public final class GateClient {
             altFired = true;
             altHeld = 0;
             if (!boss) TrueOneAboveMod.PACKET_HANDLER.sendToServer(new Packets.GateCast());
-            else if (com.trueoneabove.TOAConfig.JAYRSKY_BOSS.get() && ClientEvents.illusionerLoaded())
+            else if ((com.trueoneabove.TOAConfig.JAYRSKY_BOSS.get() || ClientEvents.flarialOf(mc.player) != null) && ClientEvents.illusionerLoaded())
                 TrueOneAboveMod.PACKET_HANDLER.sendToServer(new Packets.JayRSkyBoss());
         }
     }
