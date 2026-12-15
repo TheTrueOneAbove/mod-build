@@ -72,15 +72,18 @@ public class ClientEvents {
     private static final String FLARIAL = "com.fqkeh.illusioner.boss.illusioner.IllusionerEntity";
 
     /** The puppet Flarial a player is wearing ("Become Flarial"): an invisible player with his boss standing in them. */
-    /** The player who asked for Flarial as a Stand (he floats behind you; you stay visible). Death or logout makes a new player, which clears it. */
-    public static net.minecraft.world.entity.player.Player standFor;
+    /** Who asked for Flarial as a Stand (he floats behind you; you stay visible). A UUID: changing dimension makes a new player object. */
+    public static java.util.UUID standFor;
 
-    public static boolean standMode() { return standFor != null && standFor == Minecraft.getInstance().player; }
+    public static boolean standMode() {
+        var me = Minecraft.getInstance().player;
+        return standFor != null && me != null && standFor.equals(me.getUUID());
+    }
 
     public static net.minecraft.world.entity.Entity flarialOf(net.minecraft.world.entity.player.Player p) {
-        boolean stand = p == standFor && standMode();
+        boolean stand = p.getUUID().equals(standFor) && standMode();
         if ((!stand && !p.isInvisible()) || !illusionerLoaded()) return null;
-        for (var e : p.level().getEntities(p, p.getBoundingBox().inflate(stand ? 4.0D : 1.5D)))
+        for (var e : p.level().getEntities(p, p.getBoundingBox().inflate(stand ? 6.0D : 1.5D)))
             if (e.getClass().getName().equals(FLARIAL)) return e;
         return null;
     }

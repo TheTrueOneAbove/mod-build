@@ -49,6 +49,11 @@ public class ServerEvents {
         if (TrueOneAboveMod.isTheAccount(event.getEntity())) event.setDisplayName(NAME);
     }
 
+    @SubscribeEvent
+    public void onFlarialPunch(net.minecraftforge.event.entity.player.AttackEntityEvent event) {
+        if (event.getEntity() instanceof ServerPlayer p && FlarialForm.active(p)) FlarialForm.mark(p, event.getTarget());
+    }
+
     /** Re-applies an effect only when it is about to run out, so we don't spam update packets every tick. */
     private static void keep(ServerPlayer player, MobEffect effect, int duration, int refreshBelow, int amp) {
         MobEffectInstance current = player.getEffect(effect);

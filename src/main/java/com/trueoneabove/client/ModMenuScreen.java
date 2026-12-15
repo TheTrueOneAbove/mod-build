@@ -704,7 +704,7 @@ public class ModMenuScreen extends Screen {
                         else if (i == 9) {
                             boolean on = flarialOn(), him = on || mx >= flarialChip(0);
                             if (!him && (mx < flarialChip(1) || mx >= flarialChip(1) + 64)) return true; // not on a chip
-                            ClientEvents.standFor = !on && !him ? minecraft.player : null;
+                            ClientEvents.standFor = !on && !him ? minecraft.player.getUUID() : null;
                             TrueOneAboveMod.PACKET_HANDLER.sendToServer(new Packets.FlarialForm(!on && !him));
                         }
                         else if (i == 0) { cCam = !cCam; save(TOAConfig.CINEMATIC_CAMERA, cCam); flush(); }

@@ -41,7 +41,6 @@ public final class FlarialForm {
     private static final double RANGE = 64.0D;
 
     private static final class Form {
-        final int slot;
         final ServerBossEvent bar = new ServerBossEvent(Component.literal("Flarial"),
                 BossEvent.BossBarColor.PURPLE, BossEvent.BossBarOverlay.PROGRESS);
         Mob puppet;
@@ -49,13 +48,15 @@ public final class FlarialForm {
         UUID target;
         ResourceKey<Level> homeDim;
         Vec3 home;
-        boolean built;
+        Object enc; // his real encounter (cinematic, mirror floor, voice, music) while the domain is open
+        UUID pull; // a non-player prey to bring in once the fight begins
         boolean stand; // JoJo-style: you stay visible and he floats behind you
-        Form(int slot) { this.slot = slot; }
     }
 
     private static final Map<UUID, Form> FORMS = new HashMap<>();
-    private static int nextSlot = 1;
+    private static final Set<String> INTRO = Set.of("PREPARING", "FALSE_WORLD", "WORLD_COLLAPSE", "TRANSFERRING",
+            "VOID_REVEAL", "RIFT_FORMING", "BOSS_EMERGING");
+    private static final Set<String> FIGHT = Set.of("FIGHT_ACTIVE", "FINISHER");
     private static Method hits, kind, motion, damage, hurtbox, ctxBoss, attacking, fighting;
     private static java.lang.reflect.Field origin, bossAi;
 
@@ -67,7 +68,7 @@ public final class FlarialForm {
         Form f = FORMS.get(p.getUUID());
         if (f != null) { end(p, f); return; }
         if (!TrueOneAboveMod.isTheOne(p) && !Powers.hasAuthority(p) && !Armor.wears(p, EquipmentSlot.HEAD)) return;
-        f = new Form(nextSlot++);
+        f = new Form();
         f.stand = stand;
         if (!spawn(p, f, p.blockPosition())) {
             p.displayClientMessage(Component.literal("Flarial can't come: The Illusioner mod is missing"), true);
@@ -93,7 +94,7 @@ public final class FlarialForm {
         Form f = FORMS.get(p.getUUID());
         if (f == null || f.puppet == null || !CASTS.contains(id)) return;
         if (id.equals("domain")) { domain(p, f); return; }
-        if (ARENA_ONLY.contains(id) && !inDomain(p)) {
+        if (ARENA_ONLY.contains(id) && f.enc == null) {
             p.displayClientMessage(Component.literal("That one only works inside your domain"), true);
             return;
         }
@@ -103,34 +104,99 @@ public final class FlarialForm {
         if (t == null) { p.displayClientMessage(Component.literal("No target"), true); return; }
         f.target = t.getUUID();
         try {
-            if (!inDomain(p)) aiOrigin().set(f.brain, p.blockPosition());
+            if (f.enc == null) aiOrigin().set(f.brain, p.blockPosition());
             f.puppet.getClass().getMethod("forceAttack", String.class).invoke(f.puppet, hard && HARD.contains(id) ? id + "_hard" : id);
         } catch (ReflectiveOperationException | LinkageError e) {
             LogUtils.getLogger().warn("Flarial cast {} failed", id, e);
         }
     }
 
-    /** Open his domain (pulling your prey in) or, inside it, go home. */
+    /** Open his real domain (his full entrance, mirror floor, voice and music; your prey comes too) or, inside it, leave. */
     private static void domain(ServerPlayer p, Form f) {
-        if (inDomain(p)) { goHome(p, f); return; }
-        ServerLevel voidLevel = p.server.getLevel(ModDims.key());
-        if (voidLevel == null) return;
-        BlockPos o = origin(f);
+        if (f.enc != null) { leave(p, f); return; }
+        LivingEntity t = target(f, p.serverLevel());
+        List<ServerPlayer> who = t instanceof ServerPlayer sp && sp != p ? List.of(p, sp) : List.of(p);
         try {
-            if (!f.built) {
-                Class.forName(ILL + "world.ArenaBuilder").getMethod("buildFull", ServerLevel.class, BlockPos.class)
-                        .invoke(null, voidLevel, o);
-                f.built = true;
-            }
+            f.enc = manager().getClass().getMethod("start", MinecraftServer.class, java.util.Collection.class)
+                    .invoke(manager(), p.server, who);
         } catch (ReflectiveOperationException | LinkageError e) {
             LogUtils.getLogger().warn("Flarial domain: The Illusioner is a different version", e);
-            return;
         }
+        if (f.enc == null) { p.displayClientMessage(Component.literal("Your domain can't open right now"), true); return; }
         f.homeDim = p.level().dimension();
         f.home = p.position();
+        f.pull = t != null && !(t instanceof Player) ? t.getUUID() : null;
+        f.bar.removeAllPlayers();
+        if (f.puppet != null) f.puppet.discard(); // the encounter brings his own body; it becomes yours when the fight starts
+        f.puppet = null;
+        f.brain = null;
+    }
+
+    private static Object manager() throws ReflectiveOperationException {
+        return Class.forName(ILL + "encounter.EncounterManager").getMethod("get").invoke(null);
+    }
+
+    /** The encounter's phase name, or null once it is over or you are no longer in it. */
+    private static String phase(ServerPlayer p, Form f) {
+        try {
+            Object m = manager();
+            if (!(boolean) m.getClass().getMethod("isParticipant", UUID.class).invoke(m, p.getUUID())) return null;
+            return ((Enum<?>) f.enc.getClass().getMethod("phase").invoke(f.enc)).name();
+        } catch (ReflectiveOperationException | LinkageError | ClassCastException e) {
+            return null;
+        }
+    }
+
+    /** At the fight's start his body (the encounter's boss) and brain become yours; your prey is brought in. */
+    private static void adopt(ServerPlayer p, Form f) {
+        try {
+            Object id = f.enc.getClass().getMethod("bossId").invoke(f.enc);
+            if (!(id instanceof UUID uuid) || !(p.serverLevel().getEntity(uuid) instanceof Mob boss)) return;
+            java.lang.reflect.Field life = f.enc.getClass().getDeclaredField("boss");
+            life.setAccessible(true);
+            Object lc = life.get(f.enc);
+            java.lang.reflect.Field ai = lc.getClass().getDeclaredField("ai");
+            ai.setAccessible(true);
+            Object brain = ai.get(lc);
+            if (brain == null) return; // his AI is armed a moment later
+            f.puppet = boss;
+            f.brain = brain;
+        } catch (ReflectiveOperationException | LinkageError e) {
+            LogUtils.getLogger().debug("Flarial adopt failed", e);
+            return;
+        }
+        ServerLevel from = f.homeDim == null ? null : p.server.getLevel(f.homeDim);
+        if (f.pull != null && from != null && from.getEntity(f.pull) instanceof LivingEntity t && t.isAlive())
+            move(t, p.serverLevel(), p.position().add(3.0D, 0.0D, 0.0D));
+        f.pull = null;
+    }
+
+    /** Close the domain: the encounter returns the players; a non-player prey is carried home by hand. */
+    private static void leave(ServerPlayer p, Form f) {
         LivingEntity t = target(f, p.serverLevel());
-        p.teleportTo(voidLevel, o.getX() + 0.5D, o.getY(), o.getZ() - 8.5D, 0.0F, 0.0F);
-        if (t != null) move(t, voidLevel, new Vec3(o.getX() + 0.5D, o.getY(), o.getZ() + 8.5D));
+        Object enc = f.enc;
+        f.enc = null;
+        f.puppet = null; // his encounter body: theirs to clear up
+        f.brain = null;
+        try {
+            manager().getClass().getMethod("cancel", MinecraftServer.class, UUID.class, String.class)
+                    .invoke(manager(), p.server, p.getUUID(), "flarial");
+        } catch (ReflectiveOperationException | LinkageError e) {
+            LogUtils.getLogger().warn("Flarial domain close failed", e);
+        }
+        ServerLevel home = f.homeDim == null ? null : p.server.getLevel(f.homeDim);
+        if (enc != null && t != null && !(t instanceof Player) && home != null && f.home != null)
+            move(t, home, f.home.add(3.0D, 0.0D, 0.0D));
+    }
+
+    /** Stand mode: punching something makes it your prey (it glows; the domain brings it). */
+    public static void mark(ServerPlayer p, Entity victim) {
+        Form f = FORMS.get(p.getUUID());
+        if (f == null || !f.stand || victim == f.puppet || !(victim instanceof LivingEntity l)) return;
+        f.target = l.getUUID();
+        l.addEffect(new net.minecraft.world.effect.MobEffectInstance(MobEffects.GLOWING, 200, 0, false, false));
+        p.displayClientMessage(Component.literal("Target: ").append(l.getDisplayName()), true);
+        if (f.puppet != null) f.puppet.swing(net.minecraft.world.InteractionHand.MAIN_HAND);
     }
 
     /** The puppet's attack targets (for the IllusionerAi mixin): null for a real boss, else his locked prey or none. */
@@ -218,9 +284,23 @@ public final class FlarialForm {
                 it.remove();
                 continue;
             }
-            if (f.puppet == null || f.puppet.isRemoved() || f.puppet.level() != p.level() || !armed(f)) {
+            if (f.enc != null) {
+                String ph = phase(p, f);
+                if (ph == null || (!INTRO.contains(ph) && !FIGHT.contains(ph))) { // over: back to your own body
+                    f.enc = null;
+                    f.puppet = null;
+                    f.brain = null;
+                } else if (INTRO.contains(ph)) { // let his entrance play untouched
+                    p.setInvisible(p.hasEffect(MobEffects.INVISIBILITY));
+                    continue;
+                } else if (f.puppet == null || f.puppet.isRemoved()) {
+                    adopt(p, f);
+                    if (f.puppet == null) continue;
+                }
+            }
+            if (f.enc == null && (f.puppet == null || f.puppet.isRemoved() || f.puppet.level() != p.level() || !armed(f))) {
                 if (f.puppet != null) f.puppet.discard();
-                if (!spawn(p, f, inDomain(p) ? origin(f) : p.blockPosition())) { end(p, f); it.remove(); continue; }
+                if (!spawn(p, f, p.blockPosition())) { end(p, f); it.remove(); continue; }
             }
             p.setInvisible(!f.stand || p.hasEffect(MobEffects.INVISIBILITY));
             follow(p, f);
@@ -295,7 +375,7 @@ public final class FlarialForm {
     }
 
     private static void end(ServerPlayer p, Form f) {
-        if (inDomain(p)) goHome(p, f);
+        if (f.enc != null) leave(p, f);
         drop(f);
         p.setInvisible(p.hasEffect(MobEffects.INVISIBILITY));
         FORMS.remove(p.getUUID());
@@ -303,7 +383,7 @@ public final class FlarialForm {
     }
 
     private static void drop(Form f) {
-        if (f.puppet != null) f.puppet.discard();
+        if (f.puppet != null && f.enc == null) f.puppet.discard(); // an encounter's body is theirs to clear up
         f.puppet = null;
         f.brain = null;
         f.bar.removeAllPlayers();
@@ -328,15 +408,6 @@ public final class FlarialForm {
         }
     }
 
-    private static void goHome(ServerPlayer p, Form f) {
-        ServerLevel home = f.homeDim == null ? null : p.server.getLevel(f.homeDim);
-        if (home == null) home = p.server.overworld();
-        Vec3 at = f.home != null ? f.home : Vec3.atBottomCenterOf(home.getSharedSpawnPos());
-        LivingEntity t = target(f, p.serverLevel());
-        p.teleportTo(home, at.x, at.y, at.z, p.getYRot(), p.getXRot());
-        if (t != null) move(t, home, at.add(3.0D, 0.0D, 0.0D));
-    }
-
     private static void move(LivingEntity t, ServerLevel to, Vec3 at) {
         if (t instanceof ServerPlayer sp) sp.teleportTo(to, at.x, at.y, at.z, sp.getYRot(), sp.getXRot());
         else t.teleportTo(to, at.x, at.y, at.z, Set.of(), t.getYRot(), t.getXRot());
@@ -347,10 +418,6 @@ public final class FlarialForm {
         return level.getEntity(f.target) instanceof LivingEntity t && t.isAlive() && !t.isSpectator() ? t : null;
     }
 
-    private static boolean inDomain(ServerPlayer p) { return p.level().dimension() == ModDims.key(); }
-
-    private static BlockPos origin(Form f) { return ModDims.origin().offset(4000 * f.slot, 0, 0); }
-
     /** The living thing under the crosshair (not you or your puppet). */
     private static LivingEntity aimed(ServerPlayer p, Form f) {
         Vec3 eye = p.getEyePosition();
@@ -360,27 +427,5 @@ public final class FlarialForm {
         EntityHitResult hit = ProjectileUtil.getEntityHitResult(p.level(), p, eye, end, new AABB(eye, end).inflate(1.0D),
                 e -> e instanceof LivingEntity && e.isAlive() && e != f.puppet && !e.isSpectator(), 0.3F);
         return hit == null ? null : (LivingEntity) hit.getEntity();
-    }
-
-    /** The Illusioner's arena dimension and origin, read once. */
-    private static final class ModDims {
-        private static ResourceKey<Level> key;
-        private static BlockPos origin;
-
-        @SuppressWarnings("unchecked")
-        static ResourceKey<Level> key() {
-            if (key == null) {
-                try {
-                    Class<?> c = Class.forName(ILL + "world.ModDimensions");
-                    key = (ResourceKey<Level>) c.getField("CORRUPTED_VOID").get(null);
-                    origin = (BlockPos) c.getField("ARENA_ORIGIN").get(null);
-                } catch (ReflectiveOperationException | LinkageError e) {
-                    return null;
-                }
-            }
-            return key;
-        }
-
-        static BlockPos origin() { key(); return origin == null ? BlockPos.ZERO : origin; }
     }
 }
