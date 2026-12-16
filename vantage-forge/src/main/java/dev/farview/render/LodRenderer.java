@@ -40,6 +40,8 @@ public final class LodRenderer {
 	private static final ByteBuffer ZEROS = MemoryUtil.memCalloc(Arena.ALIGN);
 	private ByteBuffer uniforms = MemoryUtil.memAlloc(RenderBackend.UNIFORM_SLOT * 8);
 	private ByteBuffer commands = MemoryUtil.memAlloc(RenderBackend.COMMAND_BYTES * 4096);
+	/** Reused upload buffer for mesh data plus alignment padding (no allocation per upload). */
+	private ByteBuffer padBuf = MemoryUtil.memAlloc(256 * 1024);
 	private int[] cmdArray = new int[4 * 4096];
 	private final RenderBackend.Batch[] batches = new RenderBackend.Batch[8];
 	private int batchCount;
@@ -75,6 +77,7 @@ public final class LodRenderer {
 		Minecraft mc = Minecraft.getInstance();
 		ClientLevel level = mc.level;
 		freeEvicted(world);
+		logMemory(world);
 		boolean formatChanged = backend.beginFrame();
 		dev.farview.mesh.LodMesher.tiled = backend.perNodeDraws();
 		if (formatChanged) rebuildGpu(world);
@@ -220,7 +223,11 @@ public final class LodRenderer {
 
 	private long maxGpuBytes(FarViewConfig cfg) {
 		// Shader-pack geometry is 13x larger per quad; allow it more room so the same distance still fits.
-		return quadBytes == Mesh.QUAD_BYTES ? cfg.rMaxGpuBytes : cfg.rMaxGpuBytes * 3;
+		if (quadBytes == Mesh.QUAD_BYTES) return cfg.rMaxGpuBytes;
+		if (!dev.farview.platform.DeviceProfile.get().isMobile()) return cfg.rMaxGpuBytes * 3;
+		// Phones: GPU memory is system RAM, so only allow what the quad budget needs (drawn nodes plus parents
+		// and off-screen ones, about 3x), within the old limit.
+		return Math.min(cfg.rMaxGpuBytes * 3, Math.max(cfg.rMaxGpuBytes, cfg.rQuadBudget * quadBytes * 3));
 	}
 
 	private boolean drawable(LodNode n) {
@@ -358,7 +365,12 @@ public final class LodRenderer {
 	}
 
 	private void uploadMeshes(LodWorld world, FarViewConfig cfg) {
-		for (LodNode n; (n = world.meshReady.poll()) != null; ) uploadQueue.add(n);
+		for (LodNode n; (n = world.meshReady.poll()) != null; ) {
+			if (!n.inUpload) {
+				n.inUpload = true;
+				uploadQueue.add(n);
+			}
+		}
 		if (uploadQueue.isEmpty()) {
 			statUploadsKb = 0;
 			return;
@@ -370,6 +382,7 @@ public final class LodRenderer {
 		// Also a time cap: with vsync a single slow frame is a visible stutter, so uploads never take more than ~1.5 ms.
 		long deadline = System.nanoTime() + 1_500_000L;
 		int i = 0;
+		boolean full = false;
 		for (; i < uploadQueue.size(); i++) {
 			if (spent > 0 && System.nanoTime() > deadline) break;
 			LodNode n = uploadQueue.get(i);
@@ -395,21 +408,27 @@ public final class LodRenderer {
 				}
 				break;
 			}
-			if (!place(n, m, cfg)) {
-				synchronized (n) {
-					if (n.pendingMesh == null) n.pendingMesh = m;
-					else m.free();
-				}
-				break;
+			if ((full && bytes > 0) || !place(n, m, cfg)) {
+				full = true;
+				// GPU budget full and nothing can be evicted: drop this and the rest (farther) of this frame's meshes;
+				// they are meshed again after a pause. Holding them would pile up native memory.
+				m.free();
+				statDroppedFull++;
+				n.retryAfter = System.currentTimeMillis() + 3000;
+				continue;
 			}
 			spent += bytes;
 			m.free();
 		}
 		statUploadsKb = (int) (spent / 1024);
 		// Keep the ones we did not get to (they still hold their pending mesh).
+		for (int j = 0; j < i; j++) uploadQueue.get(j).inUpload = false;
 		List<LodNode> rest = new ArrayList<>(uploadQueue.subList(i, uploadQueue.size()));
 		uploadQueue.clear();
-		for (LodNode n : rest) if (n.pendingMesh != null && !n.removed) uploadQueue.add(n);
+		for (LodNode n : rest) {
+			if (n.pendingMesh != null && !n.removed) uploadQueue.add(n);
+			else n.inUpload = false;
+		}
 	}
 
 	private boolean place(LodNode n, Mesh m, FarViewConfig cfg) {
@@ -422,9 +441,14 @@ public final class LodRenderer {
 			int pad = (int) (Arena.round(bytes) - bytes);
 			if (pad > 0) {
 				// One write per node (data and zero padding together) keeps driver work and stalls down.
-				java.nio.ByteBuffer all = java.nio.ByteBuffer.allocateDirect(data.remaining() + pad).order(java.nio.ByteOrder.nativeOrder());
-				all.put(data.duplicate()).put(ZEROS.duplicate().limit(pad)).flip();
-				data = all;
+				int need = data.remaining() + pad;
+				if (padBuf.capacity() < need) {
+					MemoryUtil.memFree(padBuf);
+					padBuf = MemoryUtil.memAlloc(Math.max(need, padBuf.capacity() * 2));
+				}
+				padBuf.clear();
+				padBuf.put(data.duplicate()).put(ZEROS.duplicate().limit(pad)).flip();
+				data = padBuf;
 			}
 			backend.upload(off, data);
 		}
@@ -457,18 +481,21 @@ public final class LodRenderer {
 		if (off >= 0) return off;
 		long max = maxGpuBytes(cfg);
 		if (arena.size() < max) {
-			long newSize = Math.min(max, Math.max(arena.size() + Arena.round(bytes), arena.size() * 3 / 2));
+			long newSize = Math.min(max, Math.max(arena.size() + Arena.round(bytes), arena.size() * 5 / 4));
 			if (backend.resizeArena(newSize, arena.highWater())) {
 				arena.grow(newSize);
 				off = arena.alloc(bytes);
 				if (off >= 0) return off;
 			}
 		}
-		// Full: evict nodes that have not been drawn for a while, oldest first.
+		// Full: evict nodes nobody needed for 2 s (lastTouched also covers parents whose children are drawn, so
+		// the coarse fallback stays), farthest first.
+		long cutoff = System.currentTimeMillis() - 2000;
 		List<LodNode> victims = new ArrayList<>();
-		for (LodNode o : onGpu) if (frame - o.lastDrawnFrame > 30) victims.add(o);
-		victims.sort((a, b) -> Long.compare(a.lastDrawnFrame, b.lastDrawnFrame));
+		for (LodNode o : onGpu) if (o.lastTouched < cutoff) victims.add(o);
+		victims.sort((a, b) -> Double.compare(horizDist(b.level, b.x, b.z), horizDist(a.level, a.x, a.z)));
 		for (LodNode v : victims) {
+			statEvicted++;
 			freeGpu(v);
 			v.gpuVersion = -1;
 			off = arena.alloc(bytes);
@@ -734,12 +761,43 @@ public final class LodRenderer {
 		backend.drawShadow(batches, batchCount, cmdArray, modelView, projection, (float) (camX - cx), (float) (camY - cy), (float) (camZ - cz));
 	}
 
+	private long lastMemLog;
+	private int statEvicted, statDroppedFull;
+
+	/** One line every 60 s so a log shows at once whether anything keeps growing. */
+	private void logMemory(LodWorld world) {
+		long now = System.currentTimeMillis();
+		if (world == null || now - lastMemLog < 60_000) return;
+		lastMemLog = now;
+		Runtime rt = Runtime.getRuntime();
+		var wk = FarView.workers();
+		FarView.LOG.info("Vantage memory: heap {}/{} MB, nodes {}, LOD data {} MB, unuploaded meshes {} MB, upload queue {}, "
+				+ "GPU arena {}/{} MB (cap {} MB), unsaved {}, worker queue {}; last 60 s: GPU evictions {}, dropped (GPU full) {}, "
+				+ "RAM drops far/cap {}/{}, heap pauses {} (heap tight now: {}), drawn quads {}k of {}k budget",
+			(rt.totalMemory() - rt.freeMemory()) >> 20, rt.maxMemory() >> 20, world.nodeCount(), world.dataBytes >> 20,
+			Mesh.LIVE_BYTES.get() >> 20, uploadQueue.size(), arena.used() >> 20, arena.size() >> 20,
+			maxGpuBytes(FarView.config()) >> 20, world.storagePending(), wk == null ? 0 : wk.queued(),
+			statEvicted, statDroppedFull, world.droppedFar.getAndSet(0), world.droppedCap.getAndSet(0),
+			world.heapPauses.getAndSet(0), LodWorld.heapTight(), statQuads / 1000, FarView.config().rQuadBudget / 1000);
+		statEvicted = 0;
+		statDroppedFull = 0;
+	}
+
 	public void reset() {
 		for (LodNode n : new ArrayList<>(onGpu)) {
 			freeGpu(n);
 			n.gpuVersion = -1;
 		}
 		onGpu.clear();
+		for (LodNode n : uploadQueue) {
+			n.inUpload = false;
+			Mesh m;
+			synchronized (n) {
+				m = n.pendingMesh;
+				n.pendingMesh = null;
+			}
+			if (m != null) m.free();
+		}
 		uploadQueue.clear();
 		arena.reset();
 		originX = Integer.MIN_VALUE;
@@ -753,5 +811,6 @@ public final class LodRenderer {
 		backend.close();
 		MemoryUtil.memFree(uniforms);
 		MemoryUtil.memFree(commands);
+		MemoryUtil.memFree(padBuf);
 	}
 }
