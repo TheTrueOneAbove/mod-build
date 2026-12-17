@@ -37,6 +37,32 @@ public final class JayRSkyBody {
         return parts[i];
     }
 
+    // stand punches: their Mob never ticks swingTime, so the vanilla animate packet's `swinging` flag is caught here instead
+    private static final java.util.Map<net.minecraft.world.entity.Entity, float[]> JABS = new java.util.WeakHashMap<>();
+    private static float[] jab; // the boss being drawn right now: start time of its right and left jab
+    private static float now;
+
+    /** Called for every entity about to render; remembers the Flarial being drawn and any swing it just got. */
+    public static void track(net.minecraft.world.entity.Entity e, float partial) {
+        if (!(e instanceof net.minecraft.world.entity.LivingEntity l) || !e.getClass().getName().endsWith("IllusionerEntity")) {
+            jab = null;
+            return;
+        }
+        now = e.level().getGameTime() + partial;
+        jab = JABS.computeIfAbsent(e, k -> new float[] {-99, -99});
+        if (l.swinging) {
+            jab[l.swingingArm == net.minecraft.world.InteractionHand.OFF_HAND ? 1 : 0] = (float) e.level().getGameTime();
+            l.swinging = false;
+        }
+    }
+
+    /** 0..1 how far part i (2 right arm, 3 left arm) is thrust out right now. */
+    public static float punch(int i) {
+        if (jab == null || (i != 2 && i != 3)) return 0;
+        float t = (now - jab[i - 2]) / 5f;
+        return t <= 0 || t >= 1 ? 0 : net.minecraft.util.Mth.sin(t * (float) Math.PI);
+    }
+
     // render-thread scratch: place() runs six times per boss per frame, so it allocates nothing
     private static final Matrix4f JOINT = new Matrix4f(), BODY = new Matrix4f();
     private static final Matrix3f NORMAL = new Matrix3f();

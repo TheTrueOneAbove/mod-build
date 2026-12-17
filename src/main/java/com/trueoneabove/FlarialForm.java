@@ -53,7 +53,7 @@ public final class FlarialForm {
         boolean adopted; // puppet is the encounter's own boss, not ours
         Entity dummy; // stand-in prey so a move plays out with nothing to aim at
         long dummyAt, lastCast, lastPunch;
-        int punch, combo; // stand M1: lunge ticks left, hits in a row
+        int punch, combo; boolean left; // stand M1: lunge ticks left, hits in a row
         Vec3 punchPos; // where his fist lands
     }
 
@@ -253,7 +253,7 @@ public final class FlarialForm {
         if (ora) p.displayClientMessage(Component.literal("ORA ORA ORA!").withStyle(net.minecraft.ChatFormatting.GOLD, net.minecraft.ChatFormatting.BOLD), true);
         f.punch = 6;
         f.punchPos = ora ? hit.add((p.getRandom().nextDouble() - 0.5D) * 0.6D, (p.getRandom().nextDouble() - 0.5D) * 0.4D, (p.getRandom().nextDouble() - 0.5D) * 0.6D) : hit;
-        if (f.puppet != null) f.puppet.swing(net.minecraft.world.InteractionHand.MAIN_HAND);
+        if (f.puppet != null) f.puppet.swing(ora && (f.left = !f.left) ? net.minecraft.world.InteractionHand.OFF_HAND : net.minecraft.world.InteractionHand.MAIN_HAND);
     }
 
     /** Stand mode: right after a cast, a launch or drop never costs you fall damage. */
