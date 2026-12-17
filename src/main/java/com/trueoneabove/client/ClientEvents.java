@@ -156,6 +156,19 @@ public class ClientEvents {
                     net.minecraft.server.packs.PackType.CLIENT_RESOURCES, net.minecraft.server.packs.repository.Pack.Position.TOP,
                     net.minecraft.server.packs.repository.PackSource.BUILT_IN);
             if (pack != null) event.addRepositorySource(c -> c.accept(pack));
+            // JoJo bean skin: added after the Flarial pack so it wins; checked on every repository reload, so the menu toggle applies live
+            java.nio.file.Path jojo = net.minecraftforge.fml.ModList.get().getModFileById(TrueOneAboveMod.MODID)
+                    .getFile().findResource("resourcepacks/jojo_bean");
+            net.minecraft.server.packs.repository.Pack jojoPack = net.minecraft.server.packs.repository.Pack.readMetaAndCreate(
+                    "trueoneabove:jojo_bean", net.minecraft.network.chat.Component.literal("JoJo bean boss"), true,
+                    id -> new net.minecraft.server.packs.PathPackResources(id, jojo, true),
+                    net.minecraft.server.packs.PackType.CLIENT_RESOURCES, net.minecraft.server.packs.repository.Pack.Position.TOP,
+                    net.minecraft.server.packs.repository.PackSource.BUILT_IN);
+            if (jojoPack != null) event.addRepositorySource(c -> {
+                boolean on;
+                try { on = com.trueoneabove.TOAConfig.JOJO_SKIN.get(); } catch (IllegalStateException notLoaded) { on = false; }
+                if (on) c.accept(jojoPack);
+            });
         }
 
         @SubscribeEvent
