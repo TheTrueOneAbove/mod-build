@@ -39,6 +39,8 @@ public final class Packets {
                 Optional.of(NetworkDirection.PLAY_TO_SERVER));
         ch.registerMessage(28, FlarialCast.class, FlarialCast::encode, FlarialCast::decode, FlarialCast::handle,
                 Optional.of(NetworkDirection.PLAY_TO_SERVER));
+        ch.registerMessage(29, FlarialPunch.class, (m, b) -> b.writeBoolean(m.ora), b -> new FlarialPunch(b.readBoolean()), FlarialPunch::handle,
+                Optional.of(NetworkDirection.PLAY_TO_SERVER));
         ch.registerMessage(8, WillCast.class, (m, b) -> {}, b -> new WillCast(), WillCast::handle,
                 Optional.of(NetworkDirection.PLAY_TO_SERVER));
         ch.registerMessage(9, WillMenu.class, WillMenu::encode, WillMenu::decode, WillMenu::handle,
@@ -377,6 +379,15 @@ public final class Packets {
         static FlarialCast decode(FriendlyByteBuf b) { return new FlarialCast(b.readUtf(64), b.readBoolean()); }
         public static void handle(FlarialCast m, Supplier<NetworkEvent.Context> ctx) {
             ctx.get().enqueueWork(() -> { ServerPlayer p = ctx.get().getSender(); if (p != null) com.trueoneabove.FlarialForm.cast(p, m.id, m.hard); });
+            ctx.get().setPacketHandled(true);
+        }
+    }
+
+    public static class FlarialPunch {
+        final boolean ora;
+        public FlarialPunch(boolean ora) { this.ora = ora; }
+        public static void handle(FlarialPunch m, Supplier<NetworkEvent.Context> ctx) {
+            ctx.get().enqueueWork(() -> { ServerPlayer p = ctx.get().getSender(); if (p != null) com.trueoneabove.FlarialForm.punch(p, m.ora); });
             ctx.get().setPacketHandled(true);
         }
     }
