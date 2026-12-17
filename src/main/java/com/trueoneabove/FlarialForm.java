@@ -54,7 +54,7 @@ public final class FlarialForm {
         Entity dummy; // stand-in prey so a move plays out with nothing to aim at
         long dummyAt, lastCast, lastPunch;
         int punch, combo; // stand M1: lunge ticks left, hits in a row
-        LivingEntity punchAt;
+        Vec3 punchPos; // where his fist lands
     }
 
     private static final Map<UUID, Form> FORMS = new HashMap<>();
@@ -221,18 +221,39 @@ public final class FlarialForm {
         f.target = l.getUUID();
         l.addEffect(new net.minecraft.world.effect.MobEffectInstance(MobEffects.GLOWING, 200, 0, false, false));
         p.displayClientMessage(Component.literal("Target: ").append(l.getDisplayName()), true);
-        if (f.puppet == null) return;
-        // M1: he lunges in and lands a blow of his own; every 4th in a row is a heavy one
+    }
+
+    /** Stand M1 (any attack click, air included) or one ORA of a held barrage: hits what you face, he lunges there. */
+    public static void punch(ServerPlayer p, boolean ora) {
+        Form f = FORMS.get(p.getUUID());
+        if (f == null || !f.stand) return;
         long now = p.server.getTickCount();
-        f.combo = now - f.lastPunch > 30 ? 1 : f.combo + 1;
+        if (now - f.lastPunch < (ora ? 2 : 4)) return;
+        f.combo = ora ? 0 : now - f.lastPunch > 30 ? 1 : f.combo + 1;
         f.lastPunch = now;
-        boolean heavy = f.combo % 4 == 0;
+        ServerLevel lvl = p.serverLevel();
+        Vec3 eye = p.getEyePosition(), look = p.getLookAngle(), end = eye.add(look.scale(4.5D));
+        EntityHitResult eh = ProjectileUtil.getEntityHitResult(lvl, p, eye, end, p.getBoundingBox().expandTowards(look.scale(4.5D)).inflate(1.0D),
+                e -> e instanceof LivingEntity && e.isPickable() && e != f.puppet && e != f.dummy && !ownPuppet(p, e));
+        Vec3 hit;
+        if (eh != null && eh.getEntity() instanceof LivingEntity l) {
+            hit = eh.getLocation();
+            boolean heavy = !ora && f.combo % 4 == 0;
+            l.invulnerableTime = 0;
+            if (l.hurt(p.damageSources().playerAttack(p), ora ? 3.0F : 8.0F) && (ora || heavy))
+                l.knockback(ora ? 0.15D : 1.2D, p.getX() - l.getX(), p.getZ() - l.getZ());
+        } else {
+            HitResult bh = lvl.clip(new ClipContext(eye, eye.add(look.scale(3.0D)), ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, p));
+            hit = bh.getType() == HitResult.Type.MISS ? eye.add(look.scale(3.0D)) : bh.getLocation();
+        }
+        lvl.sendParticles(net.minecraft.core.particles.ParticleTypes.CRIT, hit.x, hit.y, hit.z, ora ? 6 : 12, 0.25D, 0.25D, 0.25D, 0.3D);
+        if (ora) lvl.sendParticles(net.minecraft.core.particles.ParticleTypes.SWEEP_ATTACK, hit.x, hit.y, hit.z, 1, 0.3D, 0.3D, 0.3D, 0.0D);
+        lvl.playSound(null, hit.x, hit.y, hit.z, ora ? net.minecraft.sounds.SoundEvents.PLAYER_ATTACK_WEAK : net.minecraft.sounds.SoundEvents.PLAYER_ATTACK_STRONG,
+                net.minecraft.sounds.SoundSource.PLAYERS, 1.0F, ora ? 1.2F + p.getRandom().nextFloat() * 0.3F : 1.0F);
+        if (ora) p.displayClientMessage(Component.literal("ORA ORA ORA!").withStyle(net.minecraft.ChatFormatting.GOLD, net.minecraft.ChatFormatting.BOLD), true);
         f.punch = 6;
-        f.punchAt = l;
-        f.puppet.swing(net.minecraft.world.InteractionHand.MAIN_HAND);
-        l.invulnerableTime = 0; // lands even mid i-frames; your bare-hand hit that follows is absorbed by his
-        if (l.hurt(p.damageSources().mobAttack(f.puppet), heavy ? 9.0F : 5.0F) && heavy)
-            l.knockback(1.2D, p.getX() - l.getX(), p.getZ() - l.getZ());
+        f.punchPos = ora ? hit.add((p.getRandom().nextDouble() - 0.5D) * 0.6D, (p.getRandom().nextDouble() - 0.5D) * 0.4D, (p.getRandom().nextDouble() - 0.5D) * 0.6D) : hit;
+        if (f.puppet != null) f.puppet.swing(net.minecraft.world.InteractionHand.MAIN_HAND);
     }
 
     /** Stand mode: right after a cast, a launch or drop never costs you fall damage. */
@@ -367,9 +388,9 @@ public final class FlarialForm {
     /** His body is yours: it stands where you stand and looks where you look; mid-attack you ride his dashes and flights. */
     private static void follow(ServerPlayer p, Form f) {
         Mob m = f.puppet;
-        if (f.stand && f.punch > 0 && f.punchAt != null && f.punchAt.isAlive()) { // M1 lunge: between you and it, facing it
+        if (f.stand && f.punch > 0 && f.punchPos != null) { // M1 lunge: between you and the blow, facing it
             f.punch--;
-            Vec3 to = f.punchAt.position(), d = p.position().subtract(to);
+            Vec3 to = f.punchPos.subtract(0.0D, 1.0D, 0.0D), d = p.position().subtract(to).multiply(1.0D, 0.0D, 1.0D);
             Vec3 at = d.lengthSqr() > 1.0E-4D ? to.add(d.normalize()) : to;
             float yaw = (float) Math.toDegrees(Math.atan2(-(to.x - at.x), to.z - at.z));
             m.moveTo(at.x, at.y, at.z, yaw, 0.0F);

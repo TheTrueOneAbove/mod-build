@@ -286,6 +286,8 @@ public class ClientEvents {
             if (event.phase == TickEvent.Phase.END) com.trueoneabove.Perf.CLIENT_FRAME.end();
         }
 
+        private static int punchHeld;
+
         private static void clientTick() {
             Minecraft mc = Minecraft.getInstance();
             if (com.trueoneabove.compat.DistantHorizonsCompat.PRESENT) {
@@ -300,6 +302,12 @@ public class ClientEvents {
                 if (!ClientState.ASCENSIONS.isEmpty() || !ClientState.HOLES.isEmpty()) ClientState.clear();
                 return;
             }
+            // stand M1: a click punches (air too); held past ~0.3s it becomes an ORA barrage
+            if (mc.screen == null && mc.options.keyAttack.isDown() && standMode()) {
+                punchHeld++;
+                if (punchHeld == 1) TrueOneAboveMod.PACKET_HANDLER.sendToServer(new Packets.FlarialPunch(false));
+                else if (punchHeld >= 6 && punchHeld % 2 == 0) TrueOneAboveMod.PACKET_HANDLER.sendToServer(new Packets.FlarialPunch(true));
+            } else punchHeld = 0;
             // JayRSky glows so the black boss shows in the dark void (client-side tag only)
             if (mc.level.getGameTime() % 20 == 0 && illusionerLoaded())
                 for (net.minecraft.world.entity.Entity e : mc.level.entitiesForRendering())
