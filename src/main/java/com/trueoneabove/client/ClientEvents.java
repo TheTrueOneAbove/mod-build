@@ -211,7 +211,7 @@ public class ClientEvents {
             while (GATE_KEY.consumeClick()) GateClient.onAlt(mc);
             while (JAYRSKY_KEY.consumeClick()) {
                 if (!illusionerLoaded()) continue;
-                if (flarialOf(mc.player) != null) { mc.setScreen(new FlarialWheelScreen(JAYRSKY_KEY)); break; }
+                if (flarialOf(mc.player) != null || standMode()) { mc.setScreen(new FlarialWheelScreen(JAYRSKY_KEY)); break; }
                 if (TOAConfig.JAYRSKY_BOSS.get()) TrueOneAboveMod.PACKET_HANDLER.sendToServer(new Packets.JayRSkyBoss());
             }
             while (PUNCH_KEY.consumeClick()) {

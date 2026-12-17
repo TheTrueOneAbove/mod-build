@@ -49,6 +49,12 @@ public class FlarialWheelScreen extends Screen {
 
     private static boolean hard; // remembered between openings
 
+    /** Inside his domain the same wedge closes it (the server toggles). */
+    private static boolean inDomain() {
+        var p = net.minecraft.client.Minecraft.getInstance().player;
+        return p != null && p.level().dimension().location().toString().equals("illusioner:corrupted_void");
+    }
+
     private final KeyMapping key;
     private final long opened = Util.getMillis();
     private int hover = -1;
@@ -126,7 +132,7 @@ public class FlarialWheelScreen extends Screen {
             g.pose().pushPose();
             g.pose().translate((float) Math.sin(mid) * rr, (float) -Math.cos(mid) * rr, 0);
             g.pose().mulPose(Axis.ZP.rotationDegrees((float) Math.toDegrees(mid) - 90 + (mid > Math.PI ? 180 : 0)));
-            String l = SLICES[i][2];
+            String l = i == 0 && inDomain() ? "Close" : SLICES[i][2];
             float ls = Math.min(0.75F, (r1 - r0 - 10) / Math.max(1, font.width(l)));
             g.pose().scale(ls, ls, 1);
             g.drawString(font, l, -font.width(l) / 2, -4, col(i == hover ? 0xFFFFFF : C_TEXT, e), false);
@@ -134,7 +140,7 @@ public class FlarialWheelScreen extends Screen {
         }
 
         // middle: what you point at, its family, and the HARD pill
-        String name = hover < 0 ? "Flarial" : SLICES[hover][1];
+        String name = hover < 0 ? "Flarial" : hover == 0 && inDomain() ? "Close Domain" : SLICES[hover][1];
         String sub = hover < 0 ? "Tap an attack" : hard && !HAS_HARD.contains(SLICES[hover][0]) ? "No hard version"
                 : FAMILY[Integer.parseInt(SLICES[hover][3])];
         centred(g, name, -18, (r0 - 8) * 2, col(hover < 0 ? C_ACCENT : C_TEXT, e));
