@@ -51,6 +51,10 @@ public final class FlarialForm {
         UUID pull; // a non-player prey to bring in once the fight begins
         boolean stand; // JoJo-style: you stay visible and he floats behind you
         boolean adopted; // puppet is the encounter's own boss, not ours
+        Entity dummy; // stand-in prey so a move plays out with nothing to aim at
+        long dummyAt, lastCast, lastPunch;
+        int punch, combo; // stand M1: lunge ticks left, hits in a row
+        LivingEntity punchAt;
     }
 
     private static final Map<UUID, Form> FORMS = new HashMap<>();
@@ -90,12 +94,16 @@ public final class FlarialForm {
     /** Attack wheel: fire one of his attacks at what you look at (else your last prey, else the nearest mob). */
     public static void cast(ServerPlayer p, String id, boolean hard) {
         Form f = FORMS.get(p.getUUID());
-        if (f == null || f.puppet == null || !CASTS.contains(id)) return;
-        if (id.equals("domain")) { domain(p, f); return; }
+        if (f == null || !CASTS.contains(id)) return;
+        if (id.equals("domain")) { domain(p, f); return; } // also closes it, even while he is hidden in the intro
+        if (f.puppet == null) return;
+        f.lastCast = p.server.getTickCount();
+        clearDummy(f);
         LivingEntity t = aimed(p, f);
         if (t == null) t = target(f, p.serverLevel());
         if (t == null) t = nearest(p, f);
-        if (t == null) { p.displayClientMessage(Component.literal("No target"), true); return; }
+        if (t == null) t = dummy(p, f);
+        if (t == null) return;
         f.target = t.getUUID();
         try {
             aiOrigin().set(f.brain, p.blockPosition()); // his attacks play out around you, in the domain too
@@ -103,6 +111,28 @@ public final class FlarialForm {
         } catch (ReflectiveOperationException | LinkageError e) {
             LogUtils.getLogger().warn("Flarial cast {} failed", id, e);
         }
+    }
+
+    /** Nothing to aim at: an invisible stand-in where you look, so the move still plays out. */
+    private static LivingEntity dummy(ServerPlayer p, Form f) {
+        Vec3 eye = p.getEyePosition();
+        HitResult block = p.level().clip(new ClipContext(eye, eye.add(p.getLookAngle().scale(RANGE)),
+                ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, p));
+        Vec3 at = block.getType() != HitResult.Type.MISS ? block.getLocation() : eye.add(p.getLookAngle().scale(12.0D));
+        var d = new net.minecraft.world.entity.decoration.ArmorStand(p.serverLevel(), at.x, at.y, at.z);
+        d.setInvisible(true);
+        d.setInvulnerable(true);
+        d.setSilent(true);
+        d.setNoGravity(true);
+        if (!p.serverLevel().addFreshEntity(d)) return null;
+        f.dummy = d;
+        f.dummyAt = p.server.getTickCount();
+        return d;
+    }
+
+    private static void clearDummy(Form f) {
+        if (f.dummy != null) f.dummy.discard();
+        f.dummy = null;
     }
 
     /** Open his real domain (his full entrance, mirror floor, voice and music; your prey comes too) or, inside it, leave. */
@@ -168,6 +198,7 @@ public final class FlarialForm {
         LivingEntity t = target(f, p.serverLevel());
         Object enc = f.enc;
         f.enc = null;
+        clearDummy(f);
         if (!f.adopted && f.puppet != null) f.puppet.discard(); // an adopted body is the encounter's to clear up
         f.puppet = null;
         f.brain = null;
@@ -190,7 +221,24 @@ public final class FlarialForm {
         f.target = l.getUUID();
         l.addEffect(new net.minecraft.world.effect.MobEffectInstance(MobEffects.GLOWING, 200, 0, false, false));
         p.displayClientMessage(Component.literal("Target: ").append(l.getDisplayName()), true);
-        if (f.puppet != null) f.puppet.swing(net.minecraft.world.InteractionHand.MAIN_HAND);
+        if (f.puppet == null) return;
+        // M1: he lunges in and lands a blow of his own; every 4th in a row is a heavy one
+        long now = p.server.getTickCount();
+        f.combo = now - f.lastPunch > 30 ? 1 : f.combo + 1;
+        f.lastPunch = now;
+        boolean heavy = f.combo % 4 == 0;
+        f.punch = 6;
+        f.punchAt = l;
+        f.puppet.swing(net.minecraft.world.InteractionHand.MAIN_HAND);
+        l.invulnerableTime = 0; // lands even mid i-frames; your bare-hand hit that follows is absorbed by his
+        if (l.hurt(p.damageSources().mobAttack(f.puppet), heavy ? 9.0F : 5.0F) && heavy)
+            l.knockback(1.2D, p.getX() - l.getX(), p.getZ() - l.getZ());
+    }
+
+    /** Stand mode: right after a cast, a launch or drop never costs you fall damage. */
+    public static boolean shielded(Player p) {
+        Form f = FORMS.get(p.getUUID());
+        return f != null && f.stand && p.getServer() != null && p.getServer().getTickCount() - f.lastCast < 60;
     }
 
     /** The puppet's attack targets (for the IllusionerAi mixin): null for a real boss, else his locked prey or none. */
@@ -209,8 +257,8 @@ public final class FlarialForm {
     public static boolean ownPuppet(Player owner, Entity attacker) {
         Form f = FORMS.get(owner.getUUID());
         if (f == null || attacker == null) return false;
-        // shortcut: any Illusioner ghost counts as his own while you are him, a real boss's ghosts included
-        return attacker == f.puppet || (attacker.getClass().getName().startsWith(ILL) && !attacker.getClass().getName().equals(ILL + "boss.illusioner.IllusionerEntity"));
+        // shortcut: anything of The Illusioner's (his body, ghosts, prisms) counts as his own while he is yours
+        return attacker == f.puppet || attacker.getClass().getName().startsWith(ILL);
     }
 
     /** A hit on his body lands on you instead (unless it is your own). True when it was his body. */
@@ -288,6 +336,15 @@ public final class FlarialForm {
                     adopt(p, f); // until it works, our own body stays with you
                 }
             }
+            if (f.dummy != null && server.getTickCount() - f.dummyAt > 200) clearDummy(f);
+            if (f.stand && f.enc != null && !f.adopted && INTRO.contains(String.valueOf(phase(p, f)))) {
+                // his entrance plays without him at your side; he returns as the fight's own boss
+                if (f.puppet != null) f.puppet.discard();
+                f.puppet = null;
+                f.brain = null;
+                p.setInvisible(p.hasEffect(MobEffects.INVISIBILITY));
+                continue;
+            }
             if (!f.adopted && (f.puppet == null || f.puppet.isRemoved() || f.puppet.level() != p.level() || !armed(f))) {
                 if (f.puppet != null) f.puppet.discard();
                 if (!spawn(p, f, p.blockPosition())) { end(p, f); it.remove(); continue; }
@@ -310,6 +367,17 @@ public final class FlarialForm {
     /** His body is yours: it stands where you stand and looks where you look; mid-attack you ride his dashes and flights. */
     private static void follow(ServerPlayer p, Form f) {
         Mob m = f.puppet;
+        if (f.stand && f.punch > 0 && f.punchAt != null && f.punchAt.isAlive()) { // M1 lunge: between you and it, facing it
+            f.punch--;
+            Vec3 to = f.punchAt.position(), d = p.position().subtract(to);
+            Vec3 at = d.lengthSqr() > 1.0E-4D ? to.add(d.normalize()) : to;
+            float yaw = (float) Math.toDegrees(Math.atan2(-(to.x - at.x), to.z - at.z));
+            m.moveTo(at.x, at.y, at.z, yaw, 0.0F);
+            m.setYHeadRot(yaw);
+            m.setYBodyRot(yaw);
+            m.setDeltaMovement(Vec3.ZERO);
+            return;
+        }
         if (!attacking(f)) {
             if (f.stand) { // behind your right shoulder, a little up
                 double yaw = Math.toRadians(p.getYRot()), sin = Math.sin(yaw), cos = Math.cos(yaw);
@@ -361,7 +429,7 @@ public final class FlarialForm {
     private static LivingEntity nearest(ServerPlayer p, Form f) {
         return p.serverLevel().getNearestEntity(LivingEntity.class,
                 net.minecraft.world.entity.ai.targeting.TargetingConditions.forCombat().range(32.0D)
-                        .selector(e -> e != f.puppet && !(e instanceof Player) && !e.getClass().getName().startsWith(ILL)),
+                        .selector(e -> e != f.puppet && e != f.dummy && !(e instanceof Player) && !e.getClass().getName().startsWith(ILL)),
                 p, p.getX(), p.getY(), p.getZ(), p.getBoundingBox().inflate(32.0D));
     }
 
@@ -374,6 +442,7 @@ public final class FlarialForm {
     }
 
     private static void drop(Form f) {
+        clearDummy(f);
         if (f.puppet != null && !f.adopted) f.puppet.discard(); // an encounter's body is theirs to clear up
         f.puppet = null;
         f.brain = null;
@@ -416,7 +485,7 @@ public final class FlarialForm {
         HitResult block = p.level().clip(new ClipContext(eye, end, ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, p));
         if (block.getType() != HitResult.Type.MISS) end = block.getLocation();
         EntityHitResult hit = ProjectileUtil.getEntityHitResult(p.level(), p, eye, end, new AABB(eye, end).inflate(1.0D),
-                e -> e instanceof LivingEntity && e.isAlive() && e != f.puppet && !e.isSpectator(), 0.3F);
+                e -> e instanceof LivingEntity && e.isAlive() && e != f.puppet && e != f.dummy && !e.isSpectator(), 0.3F);
         return hit == null ? null : (LivingEntity) hit.getEntity();
     }
 }

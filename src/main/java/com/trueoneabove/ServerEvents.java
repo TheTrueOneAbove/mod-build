@@ -194,7 +194,9 @@ public class ServerEvents {
             event.setCanceled(true);
         }
         // Flarial (the player's own body boss) and his summons never hurt the one wearing him
-        if (event.getEntity() instanceof Player p && FlarialForm.ownPuppet(p, event.getSource().getEntity())) {
+        if (event.getEntity() instanceof Player p && (FlarialForm.ownPuppet(p, event.getSource().getEntity())
+                || FlarialForm.ownPuppet(p, event.getSource().getDirectEntity())
+                || (event.getSource().is(net.minecraft.tags.DamageTypeTags.IS_FALL) && FlarialForm.shielded(p)))) {
             event.setCanceled(true);
         }
         // a hit on his body lands on the player wearing him
