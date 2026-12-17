@@ -82,8 +82,8 @@ public class ModMenuScreen extends Screen {
     private int cQual;
     private boolean cSky;
     private float skyAnim;
-    private boolean cBoss, cAltBoss;
-    private float bossAnim;
+    private boolean cBoss, cAltBoss, cJojo;
+    private float bossAnim, jojoAnim;
     /** Top of the tab content; the header shrinks to one line on short screens (phones). */
     private int top;
     private boolean compact;
@@ -116,6 +116,8 @@ public class ModMenuScreen extends Screen {
         cBoss = TOAConfig.JAYRSKY_BOSS.get();
         cAltBoss = TOAConfig.ALT_BOSS.get();
         bossAnim = cBoss ? 1f : 0f;
+        cJojo = TOAConfig.JOJO_SKIN.get();
+        jojoAnim = cJojo ? 1f : 0f;
         dims.add("");
         var conn = Minecraft.getInstance().getConnection();
         if (conn != null) {
@@ -243,6 +245,7 @@ public class ModMenuScreen extends Screen {
         float tabTarget = tabsX() + 2 + tab.ordinal() * TAB_W;
         skyAnim = approach(skyAnim, cSky ? 1f : 0f, dt, 16f);
         bossAnim = approach(bossAnim, cBoss ? 1f : 0f, dt, 16f);
+        jojoAnim = approach(jojoAnim, cJojo ? 1f : 0f, dt, 16f);
         tabX = tabX < 0 ? tabTarget : approach(tabX, tabTarget, dt, 18f);
 
         hoverIdx = -1;
@@ -464,8 +467,8 @@ public class ModMenuScreen extends Screen {
     private int cfgW() { return pw - 36; }
     // Rows keep their ids (0..8) for the click code; SLOT orders them on screen into two sections:
     // Visuals = quality, particles, shake, camera, halo, flash; JayRSky = rift destination, boss, Alt.
-    private static final int CFG_ROWS = 10;
-    private static final int[] SLOT = {3, 4, 5, 2, 1, 0, 6, 7, 8, 9};
+    private static final int CFG_ROWS = 11;
+    private static final int[] SLOT = {3, 4, 5, 2, 1, 0, 6, 7, 9, 10, 8};
     private static final int SECTION2 = 6;
     /** Offset of a slot from the top of the list: a heading above each section, a wider gap before the second. */
     private static int slotOff(int s) { return 20 + s * (CFG_H + 4) + (s >= SECTION2 ? 28 : 0); }
@@ -481,7 +484,7 @@ public class ModMenuScreen extends Screen {
     /** Left edge of the Flarial row's chip c: 0 = "Become him" / "Leave form" (84 wide), 1 = "Stand" (64 wide). */
     private int flarialChip(int c) { return cfgX() + cfgW() - 14 - 84 - (c == 0 ? 0 : 70); }
 
-    private boolean rowEnabled(int i) { return (i != 7 && i != 9) || ClientEvents.illusionerLoaded(); }
+    private boolean rowEnabled(int i) { return (i != 7 && i != 9 && i != 10) || ClientEvents.illusionerLoaded(); }
     private int sliderX() { return cfgX() + cfgW() - 14 - 150; }
 
     private static int lerpColor(int a, int b, float t) {
@@ -505,8 +508,8 @@ public class ModMenuScreen extends Screen {
             float re = rowEnabled(i) ? e : 0.4f * e;
             boolean hov = rowEnabled(i) && my >= cfgTop() && my < cfgBottom() && mx >= cfgX() && mx < cfgX() + cfgW() && my >= y && my < y + CFG_H;
             rr(g, cfgX(), y, cfgW(), CFG_H, col(0xFFFFFF, ((hov || draggingSlider == i) ? 0.12f : 0.06f) * re));
-            if (i < 3 || i == 7) {
-                toggle(g, cfgX() + cfgW() - 14 - 34, y + (CFG_H - 16) / 2, i == 7 ? bossAnim : toggleAnim[i], hov, re);
+            if (i < 3 || i == 7 || i == 10) {
+                toggle(g, cfgX() + cfgW() - 14 - 34, y + (CFG_H - 16) / 2, i == 7 ? bossAnim : i == 10 ? jojoAnim : toggleAnim[i], hov, re);
             } else if (i == 9 && !flarialOn()) { // two choices: wear him, or call him as your Stand
                 int by = y + (CFG_H - 18) / 2;
                 for (int c = 0; c < 2; c++) {
@@ -553,6 +556,12 @@ public class ModMenuScreen extends Screen {
                         + ": Flarial opens his rift on them." : "Needs The Illusioner mod in your mods folder.";
                 g.drawString(font, "Flarial boss", cfgX() + 14, y + 8, col(C_TEXT, re), false);
                 g.drawString(font, font.plainSubstrByWidth(sub, cfgW() - 80), cfgX() + 14, y + 21, col(C_SUB, re), false);
+                continue;
+            }
+            if (i == 10) {
+                float re = ClientEvents.illusionerLoaded() ? e : 0.4f * e;
+                g.drawString(font, "JoJo bean skin", cfgX() + 14, y + 8, col(C_TEXT, re), false);
+                g.drawString(font, font.plainSubstrByWidth("The boss looks like JoJo bean instead of Flarial.", cfgW() - 80), cfgX() + 14, y + 21, col(C_SUB, re), false);
                 continue;
             }
             if (i == 9) {
@@ -700,6 +709,11 @@ public class ModMenuScreen extends Screen {
                     if (mx >= cfgX() && mx < cfgX() + cfgW() && my >= y && my < y + CFG_H) {
                         if (!rowEnabled(i)) return true;
                         if (i == 7) { cBoss = !cBoss; save(TOAConfig.JAYRSKY_BOSS, cBoss); flush(); }
+                        else if (i == 10) {
+                            cJojo = !cJojo; save(TOAConfig.JOJO_SKIN, cJojo); flush();
+                            minecraft.getResourcePackRepository().reload(); // re-runs our finder, which adds the pack only while on
+                            minecraft.reloadResourcePacks();
+                        }
                         else if (i == 8) { cAltBoss = !cAltBoss; save(TOAConfig.ALT_BOSS, cAltBoss); flush(); }
                         else if (i == 9) {
                             boolean on = flarialOn(), him = on || mx >= flarialChip(0);

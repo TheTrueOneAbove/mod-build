@@ -16,6 +16,7 @@ public final class TOAConfig {
     public static final ForgeConfigSpec.BooleanValue RIFT_TO_JAYRSKY;
     public static final ForgeConfigSpec.BooleanValue JAYRSKY_BOSS;
     public static final ForgeConfigSpec.BooleanValue ALT_BOSS;
+    public static final ForgeConfigSpec.BooleanValue JOJO_SKIN;
     public static final ForgeConfigSpec.IntValue WONDERLAND_RENDER_DISTANCE;
     public static final ForgeConfigSpec.BooleanValue DH_TUNING;
     public static final ForgeConfigSpec.IntValue DH_PHONE_THREADS;
@@ -58,6 +59,8 @@ public final class TOAConfig {
                 .define("jayrskyBoss", false);
         ALT_BOSS = b.comment("Holding Alt starts the Flarial boss on the player you point at, instead of opening the Gate.")
                 .define("altStartsBoss", false);
+        JOJO_SKIN = b.comment("The boss looks like JoJo bean instead of Flarial.")
+                .define("jojoBeanSkin", false);
         WONDERLAND_RENDER_DISTANCE = b.comment("Wonderland (wonderland.jar) mobs farther than this many blocks aren't drawn.",
                         "0 = off. Defaults to 48 on phones, 96 elsewhere.")
                 .defineInRange("wonderlandRenderDistance", isMobile() ? 48 : 96, 0, 512);
