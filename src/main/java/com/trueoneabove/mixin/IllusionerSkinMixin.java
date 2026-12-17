@@ -12,6 +12,7 @@ import org.spongepowered.asm.mixin.injection.Coerce;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.resources.ResourceManager;
 
@@ -44,8 +45,14 @@ public abstract class IllusionerSkinMixin {
         for (int i = 0; i < 6; i++) {
             pose.last().pose().set(at.pose());
             pose.last().normal().set(at.normal());
-            JayRSkyBody.place(pose, mats, i);
-            JayRSkyBody.part(i).render(pose, out, light, overlay, r, g, b, a);
+            float k = JayRSkyBody.punch(i);
+            ModelPart part = JayRSkyBody.part(i);
+            // a jabbing arm hangs off the torso like a vanilla player's and thrusts forward, over whatever their clip does
+            JayRSkyBody.place(pose, mats, k > 0 ? 1 : i);
+            part.xRot = -1.55f * k;
+            part.yRot = (i == 2 ? 0.3f : -0.3f) * k;
+            part.render(pose, out, light, overlay, r, g, b, a);
+            part.xRot = part.yRot = 0;
         }
         ci.cancel();
     }

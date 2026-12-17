@@ -17,6 +17,7 @@ public abstract class FlarialViewMixin {
     @Inject(method = "m_114384_", at = @At("HEAD"), cancellable = true, remap = false) // render
     private void trueoneabove$hideOwnBody(Entity e, double x, double y, double z, float yaw, float partial, PoseStack pose,
                                           MultiBufferSource buffers, int light, CallbackInfo ci) {
+        com.trueoneabove.client.JayRSkyBody.track(e, partial);
         if (!e.getClass().getName().endsWith("IllusionerEntity") || ClientEvents.standMode()) return;
         Minecraft mc = Minecraft.getInstance();
         if (mc.player != null && mc.options.getCameraType().isFirstPerson() && ClientEvents.flarialOf(mc.player) == e) ci.cancel();
