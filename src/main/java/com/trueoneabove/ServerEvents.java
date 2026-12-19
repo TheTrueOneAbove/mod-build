@@ -482,6 +482,7 @@ public class ServerEvents {
         t = System.nanoTime(); Monolith.tick(server); perf.add(Perf.S_MONOLITH, t);
         smokeTick(server);
         FlarialForm.tick(server);
+        GodForm.tick(server);
         t = System.nanoTime(); Domain.tick(); perf.add(Perf.S_DOMAIN, t);
         t = System.nanoTime(); freeze(server); perf.add(Perf.S_FREEZE, t);
         // everything the mod did this tick (player and mob handlers ran earlier in the same tick)
