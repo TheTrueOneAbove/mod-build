@@ -1206,6 +1206,7 @@ public final class GateClient {
         }
         // the menu can hand Alt to the JayRSky boss instead of the Gate
         boolean boss = com.trueoneabove.TOAConfig.ALT_BOSS.get();
+        if (boss && !altFired && GodBody.active(mc.player)) { altFired = true; mc.setScreen(new GodWheelScreen()); return; }
         if (boss && !altFired && ClientEvents.flarialOf(mc.player) != null) { // as Flarial, Alt opens his attack wheel at once
             altFired = true;
             mc.setScreen(new FlarialWheelScreen(ClientEvents.GATE_KEY));
