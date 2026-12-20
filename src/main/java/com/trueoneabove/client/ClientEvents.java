@@ -210,7 +210,6 @@ public class ClientEvents {
             // Alt: hold it to open the Gate of Babylon (see GateClient.holdAlt); a tap releases a waiting Gate
             while (GATE_KEY.consumeClick()) GateClient.onAlt(mc);
             while (JAYRSKY_KEY.consumeClick()) {
-                if (GodBody.active(mc.player)) { mc.setScreen(new GodWheelScreen()); break; }
                 if (!illusionerLoaded()) continue;
                 if (flarialOf(mc.player) != null || standMode()) { mc.setScreen(new FlarialWheelScreen(JAYRSKY_KEY)); break; }
                 if (TOAConfig.JAYRSKY_BOSS.get()) TrueOneAboveMod.PACKET_HANDLER.sendToServer(new Packets.JayRSkyBoss());
@@ -823,7 +822,6 @@ public class ClientEvents {
         @SubscribeEvent
         public static void onRenderPlayer(RenderPlayerEvent.Pre event) {
             AbstractClientPlayer player = (AbstractClientPlayer) event.getEntity();
-            if (GodBody.render(event)) { event.setCanceled(true); return; }
             // the Gate of Babylon: TheTrueOneAbove commands it, one arm raised to the sky
             float gatePose = GateClient.pose(player, event.getPartialTick());
             if (gatePose > 0.01f && TrueOneAboveMod.isTheOne(player)) {

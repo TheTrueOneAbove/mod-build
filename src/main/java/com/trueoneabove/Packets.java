@@ -41,12 +41,6 @@ public final class Packets {
                 Optional.of(NetworkDirection.PLAY_TO_SERVER));
         ch.registerMessage(29, FlarialPunch.class, (m, b) -> b.writeBoolean(m.ora), b -> new FlarialPunch(b.readBoolean()), FlarialPunch::handle,
                 Optional.of(NetworkDirection.PLAY_TO_SERVER));
-        ch.registerMessage(30, GodForm.class, (m, b) -> {}, b -> new GodForm(), GodForm::handle,
-                Optional.of(NetworkDirection.PLAY_TO_SERVER));
-        ch.registerMessage(31, GodCast.class, (m, b) -> b.writeUtf(m.id, 64), b -> new GodCast(b.readUtf(64)), GodCast::handle,
-                Optional.of(NetworkDirection.PLAY_TO_SERVER));
-        ch.registerMessage(32, GodState.class, (m, b) -> { b.writeUUID(m.id); b.writeBoolean(m.on); }, b -> new GodState(b.readUUID(), b.readBoolean()),
-                GodState::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT));
         ch.registerMessage(8, WillCast.class, (m, b) -> {}, b -> new WillCast(), WillCast::handle,
                 Optional.of(NetworkDirection.PLAY_TO_SERVER));
         ch.registerMessage(9, WillMenu.class, WillMenu::encode, WillMenu::decode, WillMenu::handle,
@@ -385,35 +379,6 @@ public final class Packets {
         static FlarialCast decode(FriendlyByteBuf b) { return new FlarialCast(b.readUtf(64), b.readBoolean()); }
         public static void handle(FlarialCast m, Supplier<NetworkEvent.Context> ctx) {
             ctx.get().enqueueWork(() -> { ServerPlayer p = ctx.get().getSender(); if (p != null) com.trueoneabove.FlarialForm.cast(p, m.id, m.hard); });
-            ctx.get().setPacketHandled(true);
-        }
-    }
-
-    /** Client -> server: become God, or leave the form. */
-    public static class GodForm {
-        public static void handle(GodForm m, Supplier<NetworkEvent.Context> ctx) {
-            ctx.get().enqueueWork(() -> { ServerPlayer p = ctx.get().getSender(); if (p != null) com.trueoneabove.GodForm.toggle(p); });
-            ctx.get().setPacketHandled(true);
-        }
-    }
-
-    /** Client -> server: an act picked on the God wheel (the server checks the id). */
-    public static class GodCast {
-        final String id;
-        public GodCast(String id) { this.id = id; }
-        public static void handle(GodCast m, Supplier<NetworkEvent.Context> ctx) {
-            ctx.get().enqueueWork(() -> { ServerPlayer p = ctx.get().getSender(); if (p != null) com.trueoneabove.GodForm.cast(p, m.id); });
-            ctx.get().setPacketHandled(true);
-        }
-    }
-
-    /** Server -> client: who wears God's body. */
-    public static class GodState {
-        final UUID id;
-        final boolean on;
-        public GodState(UUID id, boolean on) { this.id = id; this.on = on; }
-        public static void handle(GodState m, Supplier<NetworkEvent.Context> ctx) {
-            ctx.get().enqueueWork(() -> DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> com.trueoneabove.client.GodBody.set(m.id, m.on)));
             ctx.get().setPacketHandled(true);
         }
     }

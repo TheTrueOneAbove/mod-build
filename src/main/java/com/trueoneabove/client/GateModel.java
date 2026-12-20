@@ -5,27 +5,22 @@ import net.minecraft.util.Mth;
 import org.joml.Matrix4f;
 
 /**
- * The Gate's holy sword as a real 3D model: a long blade with a raised spine near the tip and a fuller between two
- * rails below its shoulder, a crossguard of two tiers (prongs hanging from the upper bar, two long bars with knobs
- * around a diamond), a ridged grip and a round pommel. Light gold, white-hot towards the tip. The same model is
- * every sword the Gate throws (a lighter version for the many, the full one up close) and, a hundred blocks long,
- * the last sword; far away the swords are its sprite, painted from this model.
+ * The Gate's chess pieces as real 3D models: a pawn, a bishop, a queen and a king, ivory or (for odd variants) black,
+ * thrown base first (a lighter version for the many, the full one up close); a hundred blocks tall, the last one is a
+ * rook. Far away the pieces are a sprite, painted from the pawn.
  *
  * Shading is done here: a sun, the camera's own light, a rim and a glint, plus how much each part glows by itself.
- * The many swords are flat-shaded; the giant has its own, finer and rounder mesh ({@link GateGiantData}) with a normal
+ * The many pieces are flat-shaded; the giant rook has its own, finer and rounder mesh ({@link GateGiantData}) with a normal
  * at every corner, shaded smoothly.
  */
 final class GateModel {
     private GateModel() {}
 
     static final int MOLTEN = 0xFFF6DC;
+    /** The black pieces' colour. */
+    static final int BLACK = 0x1E1E22;
     /** The sun, normalised. */
     private static final float SX = 0.375f, SY = 0.85f, SZ = 0.375f;
-
-    /** Where (as a fraction of the length from the tip) the blade ends, the lower guard's middle, the pommel's. */
-    static final float BLADE_END = 0.662f, GUARD_MID = 0.77f, POMMEL_MID = 0.975f;  // the small swords' (the giant's: GateGiantData)
-    /** Half the guard's thickness, as a fraction of the length. */
-    static final float GUARD_TH = 0.026f;
 
     private static final float[] FQ, FR, FE, LQ, LR, LE, HW;
     private static final int[] FC, LC;
@@ -96,36 +91,41 @@ final class GateModel {
         }
     }
 
-    /** Quads in one sword of the full / the lighter model. */
-    static int quads(boolean full) { return full ? GateModelData.FULL_N : GateModelData.LOW_N; }
+    /** Quads in one piece (on average) of the full / the lighter model. */
+    static int quads(boolean full) { return (full ? GateModelData.FULL_N : GateModelData.LOW_N) / 4; }
+
+    /** A variant's piece (pawn, bishop, queen, king) and whether it is black. */
+    static boolean black(int variant) { return (variant & 1) == 1; }
 
     /** Loads the meshes (called once at start-up, so the first Gate doesn't stutter parsing them). */
     static void warm() {}
 
-    /** The giant's half width at s (a fraction of its length from the tip). */
+    /** The giant rook's radius at s (a fraction of its height from the base). */
     static float giantHalfWidth(float s) { return GHW[Mth.clamp(Math.round(s * (GHW.length - 1)), 0, GHW.length - 1)]; }
 
-    /** Half the width at s (a fraction of the length from the tip). */
+    /** Half the width at s (a fraction of the length from the base, the widest piece). */
     static float halfWidth(float s) { return HW[Mth.clamp(Math.round(s * (HW.length - 1)), 0, HW.length - 1)]; }
 
     private static final float[] A = new float[12], V = new float[12];
 
     /**
-     * Draws the sword: its tip at (tx, ty, tz), d running from the tip to the pommel, w across the blade, k through
-     * it (all unit vectors), len long. Only what lies within {@code top} of the tip (a fraction, 1 = all of it); the
-     * cut edge glows molten.
+     * Draws the variant's piece: its base at (tx, ty, tz), d running from the base to the top, w and k across it (all
+     * unit vectors), len long. Only what lies within {@code top} of the base (a fraction, 1 = all of it); the cut edge
+     * glows molten.
      */
-    static void draw(VertexConsumer vc, Matrix4f m, boolean full, float tx, float ty, float tz,
+    static void draw(VertexConsumer vc, Matrix4f m, boolean full, int variant, float tx, float ty, float tz,
                      float dx, float dy, float dz, float wx, float wy, float wz, float kx, float ky, float kz,
                      float len, float top) {
         float[] q = full ? FQ : LQ, r = full ? FR : LR, e = full ? FE : LE, lo = full ? FMIN : LMIN, hi = full ? FMAX : LMAX;
         int[] col = full ? FC : LC;
-        int n = lo.length;
+        int[] start = full ? GateModelData.FULL_START : GateModelData.LOW_START;
+        int p = (variant >> 1) & 3;
+        boolean dark = black(variant);
         boolean cut = top < 0.9999f;
         float molten = 0.012f;
         float ux = dx * len, uy = dy * len, uz = dz * len, vx = wx * len, vy = wy * len, vz = wz * len;
         float px = kx * len, py = ky * len, pz = kz * len;
-        for (int i = 0; i < n; i++) {
+        for (int i = start[p]; i < start[p + 1]; i++) {
             if (cut && lo[i] > top) continue;
             int b = i * 12;
             System.arraycopy(q, b, V, 0, 12);
@@ -139,7 +139,7 @@ final class GateModel {
             float rs = r[i * 3], rw = r[i * 3 + 1];
             float cx = tx + ux * rs + vx * rw, cy = ty + uy * rs + vy * rw, cz = tz + uz * rs + vz * rw;
             boolean hot = cut && hi[i] > top - molten;
-            face(vc, m, A, cx, cy, cz, hot ? MOLTEN : col[i], e[i]);
+            face(vc, m, A, cx, cy, cz, hot ? MOLTEN : dark ? BLACK : col[i], dark ? 0f : e[i]);
         }
     }
 
@@ -147,9 +147,10 @@ final class GateModel {
     private static final float[] RGB = new float[3];
 
     /**
-     * Draws the giant (as {@link #draw}, its own fine mesh), smoothly shaded: each corner lit by its own normal.
+     * Draws the giant rook (as {@link #draw}, its own fine mesh; ivory or black), smoothly shaded: each corner lit by
+     * its own normal.
      */
-    static void drawGiant(VertexConsumer vc, Matrix4f m, boolean fine, float tx, float ty, float tz,
+    static void drawGiant(VertexConsumer vc, Matrix4f m, boolean fine, boolean dark, float tx, float ty, float tz,
                           float dx, float dy, float dz, float wx, float wy, float wz, float kx, float ky, float kz,
                           float len, float top) {
         Giant mesh = fine ? FINE : LITE;
@@ -165,7 +166,7 @@ final class GateModel {
             System.arraycopy(GQ, i * 24, G, 0, 24);
             if (cut && GMAX[i] > top) clipGiant(top);
             boolean hot = cut && GMAX[i] > top - molten;
-            int rgb = hot ? MOLTEN : GC[i];
+            int rgb = hot ? MOLTEN : dark ? BLACK : GC[i];
             for (int c = 0; c < 4; c++) {
                 int o = c * 6;
                 float s = G[o], w = G[o + 1], k = G[o + 2];
@@ -176,7 +177,7 @@ final class GateModel {
                 }
                 float ns = G[o + 3], nw = G[o + 4], nk = G[o + 5];
                 float nx = dx * ns + wx * nw + kx * nk, ny = dy * ns + wy * nw + ky * nk, nz = dz * ns + wz * nw + kz * nk;
-                light(nx, ny, nz, x, y, z, rgb, GE[i]);
+                light(nx, ny, nz, x, y, z, rgb, dark ? 0f : GE[i]);
                 vc.vertex(m, x, y, z).color(RGB[0], RGB[1], RGB[2], 1f).endVertex();
             }
         }

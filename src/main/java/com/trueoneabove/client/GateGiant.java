@@ -7,7 +7,7 @@ import org.joml.Matrix4f;
 
 
 /**
- * The King's last sword: the Gate's holy sword (GateModel) made enormous, 96 blocks from tip to pommel.
+ * The King's last piece: a rook (GateModel, GateGiantData) 96 blocks tall; its flanking two are a black and a white rook.
  *
  * Its life: thousands of swords swirl into it and it forms from the tip up (a ghost of its edges shows the shape
  * still to fill); it hangs over the opponent under two rings of runes, turning to face the caster; a beam marks
@@ -73,11 +73,11 @@ final class GateGiant {
     }
 
     static void draw(GateClient.G g, float t, float pt, Vec3 cam, Matrix4f m, VertexConsumer solid, VertexConsumer add) {
-        draw(g, t, pt, cam, m, solid, add, true);
+        draw(g, t, pt, cam, m, solid, add, true, false);
     }
 
     /** {@code main}: the Gate's own sword (a phone gives only it the fine mesh; the flanking two get the lighter one of the same design). */
-    static void draw(GateClient.G g, float t, float pt, Vec3 cam, Matrix4f m, VertexConsumer solid, VertexConsumer add, boolean main) {
+    static void draw(GateClient.G g, float t, float pt, Vec3 cam, Matrix4f m, VertexConsumer solid, VertexConsumer add, boolean main, boolean black) {
         if (!g.finaleSet || t < GateClient.SWIRL_FROM) return;
         double ax = Mth.lerp(pt, g.pax, g.ax), ay = Mth.lerp(pt, g.pay, g.ay), az = Mth.lerp(pt, g.paz, g.az);
         double tip = tipY(g, t);
@@ -94,7 +94,7 @@ final class GateGiant {
             // up close its fine, smoothly shaded mesh; far off, and on a phone for the flanking two, the lighter one (same design)
             float far = (Device.phone() ? (main ? 1.3f : 0f) : 4f) * L;
             boolean fine = tx * tx + (ty + L * 0.5f) * (ty + L * 0.5f) + tz * tz < far * far;
-            GateModel.drawGiant(solid, m, fine, tx, ty, tz, 0f, 1f, 0f, wx, 0f, wz, kx, 0f, kz, L, Math.min(1f, top / L));
+            GateModel.drawGiant(solid, m, fine, black, tx, ty, tz, 0f, 1f, 0f, wx, 0f, wz, kx, 0f, kz, L, Math.min(1f, top / L));
         }
 
         // 2. its light: edges, a glow along it, flares at the guard and the pommel

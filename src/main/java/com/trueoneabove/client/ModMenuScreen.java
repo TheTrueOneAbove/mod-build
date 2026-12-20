@@ -467,8 +467,8 @@ public class ModMenuScreen extends Screen {
     private int cfgW() { return pw - 36; }
     // Rows keep their ids (0..8) for the click code; SLOT orders them on screen into two sections:
     // Visuals = quality, particles, shake, camera, halo, flash; JayRSky = rift destination, boss, Alt.
-    private static final int CFG_ROWS = 12;
-    private static final int[] SLOT = {3, 4, 5, 2, 1, 0, 6, 7, 11, 8, 10, 9};
+    private static final int CFG_ROWS = 11;
+    private static final int[] SLOT = {3, 4, 5, 2, 1, 0, 6, 7, 9, 10, 8};
     private static final int SECTION2 = 6;
     /** Offset of a slot from the top of the list: a heading above each section, a wider gap before the second. */
     private static int slotOff(int s) { return 20 + s * (CFG_H + 4) + (s >= SECTION2 ? 28 : 0); }
@@ -484,9 +484,7 @@ public class ModMenuScreen extends Screen {
     /** Left edge of the Flarial row's chip c: 0 = "Become him" / "Leave form" (84 wide), 1 = "Stand" (64 wide). */
     private int flarialChip(int c) { return cfgX() + cfgW() - 14 - 84 - (c == 0 ? 0 : 70); }
 
-    private boolean rowEnabled(int i) {
-        return i == 11 ? net.minecraftforge.fml.ModList.get().isLoaded("god") : (i != 7 && i != 9 && i != 10) || ClientEvents.illusionerLoaded();
-    }
+    private boolean rowEnabled(int i) { return (i != 7 && i != 9 && i != 10) || ClientEvents.illusionerLoaded(); }
     private int sliderX() { return cfgX() + cfgW() - 14 - 150; }
 
     private static int lerpColor(int a, int b, float t) {
@@ -558,18 +556,6 @@ public class ModMenuScreen extends Screen {
                         + ": Flarial opens his rift on them." : "Needs The Illusioner mod in your mods folder.";
                 g.drawString(font, "Flarial boss", cfgX() + 14, y + 8, col(C_TEXT, re), false);
                 g.drawString(font, font.plainSubstrByWidth(sub, cfgW() - 80), cfgX() + 14, y + 21, col(C_SUB, re), false);
-                continue;
-            }
-            if (i == 11) {
-                boolean on = minecraft.player != null && GodBody.active(minecraft.player);
-                float re = rowEnabled(11) ? e : 0.4f * e;
-                String sub = !rowEnabled(11) ? "Needs The God Legacy mod in your mods folder."
-                        : "His body and his acts. Tap " + ClientEvents.JAYRSKY_KEY.getTranslatedKeyMessage().getString() + " for the acts of God.";
-                g.drawString(font, "Become God", cfgX() + 14, y + 8, col(C_TEXT, re), false);
-                g.drawString(font, font.plainSubstrByWidth(sub, cfgW() - 120), cfgX() + 14, y + 21, col(C_SUB, re), false);
-                String an = on ? "Leave form" : "Become God";
-                int bx = cfgX() + cfgW() - 14 - 84, by = y + (CFG_H - 18) / 2;
-                g.drawString(font, an, bx + (84 - font.width(an)) / 2, by + 5, col(0xFFFFFF, re), false);
                 continue;
             }
             if (i == 10) {
@@ -728,7 +714,6 @@ public class ModMenuScreen extends Screen {
                             minecraft.getResourcePackRepository().reload(); // re-runs our finder, which adds the pack only while on
                             minecraft.reloadResourcePacks();
                         }
-                        else if (i == 11) TrueOneAboveMod.PACKET_HANDLER.sendToServer(new Packets.GodForm());
                         else if (i == 8) { cAltBoss = !cAltBoss; save(TOAConfig.ALT_BOSS, cAltBoss); flush(); }
                         else if (i == 9) {
                             boolean on = flarialOn(), him = on || mx >= flarialChip(0);
