@@ -16,7 +16,7 @@ import org.joml.Matrix4f;
 final class GateModel {
     private GateModel() {}
 
-    static final int MOLTEN = 0xFFF6DC;
+    static final int MOLTEN = 0xFFFFFF;
     /** The black pieces' colour. */
     static final int BLACK = 0x1E1E22;
     /** The sun, normalised. */
@@ -172,7 +172,7 @@ final class GateModel {
                 float s = G[o], w = G[o + 1], k = G[o + 2];
                 float x = tx + ux * s + vx * w + px * k, y = ty + uy * s + vy * w + py * k, z = tz + uz * s + vz * w + pz * k;
                 if (hot) {
-                    vc.vertex(m, x, y, z).color(0xFF, 0xF6, 0xDC, 0xFF).endVertex();
+                    vc.vertex(m, x, y, z).color(0xFF, 0xFF, 0xFF, 0xFF).endVertex();
                     continue;
                 }
                 float ns = G[o + 3], nw = G[o + 4], nk = G[o + 5];
@@ -217,8 +217,8 @@ final class GateModel {
         float sp16 = sp8 * sp8, sp32 = sp16 * sp16;
         spec += sp32 * sp32 * 0.5f;
         RGB[0] = Math.min(1f, br * lit + rim + spec);
-        RGB[1] = Math.min(1f, bg * lit + rim * 0.95f + spec);
-        RGB[2] = Math.min(1f, bb * lit + rim * 0.8f + spec * 0.9f);
+        RGB[1] = Math.min(1f, bg * lit + rim + spec);
+        RGB[2] = Math.min(1f, bb * lit + rim + spec);
     }
 
     /** Pulls the corners past s = top back along the quad's edges to s = top. */
@@ -265,8 +265,8 @@ final class GateModel {
             float sp = Math.max(0f, (nx * hx + ny * hy + nz * hz) / hl), sp2 = sp * sp, sp4 = sp2 * sp2, sp8 = sp4 * sp4;
             float spec = sp8 * sp8 * sp2 * 0.45f; // ^18
             r = Math.min(1f, br * lit + rim + spec);
-            g = Math.min(1f, bg * lit + rim * 0.95f + spec);
-            b = Math.min(1f, bb * lit + rim * 0.8f + spec * 0.9f);
+            g = Math.min(1f, bg * lit + rim + spec);
+            b = Math.min(1f, bb * lit + rim + spec);
         }
         vc.vertex(m, x0, y0, z0).color(r, g, b, 1f).endVertex();
         vc.vertex(m, x1, y1, z1).color(r, g, b, 1f).endVertex();

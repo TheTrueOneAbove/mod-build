@@ -118,7 +118,7 @@ public final class Gate {
      * main strike the first lands, the ticks between them, and how far to each side they land.
      */
     public static final int RING = 2, FLANK_FIRST = 25, FLANK_STEP = 25;
-    public static final double FLANK_SIDE = 46.0D;
+    public static final double FLANK_SIDE = 90.0D;
     /** Ticks after the main strike that flanking sword k (0: left, 1: right) lands. */
     public static int flankDelay(int k) { return FLANK_FIRST + k * FLANK_STEP; }
     public static final int FLANK_LAST = FLANK_FIRST + (RING - 1) * FLANK_STEP;
