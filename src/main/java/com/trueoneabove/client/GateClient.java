@@ -56,7 +56,7 @@ import java.util.UUID;
 /**
  * The Gate of Babylon, everything you see and hear.
  *
- * Thirty seconds, directed like a film for the one who opens it: the world tints gold and the frame goes wide; they
+ * Thirty seconds, directed like a film for the one who opens it: the world drains to black and white and the frame goes wide; they
  * rise into the sky on a pillar of light; the first gate ripples open behind their head, then hundreds more, wave
  * after wave across the sky; weapons slide out of them and pour onto the opponent in an endless barrage, every
  * hit a flash, a ring, sparks and dust, the ground slowly bristling with blades; then every gate fires at once,
@@ -1229,6 +1229,7 @@ public final class GateClient {
     static void quad(VertexConsumer vc, Matrix4f m, float cx, float cy, float cz,
                              float ax, float ay, float az, float bx, float by, float bz,
                              float u0, float v0, float u1, float v1, float r, float g, float b, float a) {
+        r = g = b = Math.max(r, Math.max(g, b)); // the Gate's light is black and white: every glow drawn here goes neutral
         vc.vertex(m, cx - ax - bx, cy - ay - by, cz - az - bz).color(r, g, b, a).uv(u0, v1).endVertex();
         vc.vertex(m, cx + ax - bx, cy + ay - by, cz + az - bz).color(r, g, b, a).uv(u1, v1).endVertex();
         vc.vertex(m, cx + ax + bx, cy + ay + by, cz + az + bz).color(r, g, b, a).uv(u1, v0).endVertex();

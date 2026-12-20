@@ -12,7 +12,7 @@ from holy_sword import Mesh, raster, shade, hexc  # noqa: E402
 ROOT = os.path.join(os.path.dirname(__file__), '..')
 JAVA = os.path.join(ROOT, 'src/main/java/com/trueoneabove/client')
 PNG = os.path.join(ROOT, 'src/main/resources/assets/trueoneabove/textures/fx/gate.png')
-IVORY, IVORY_LO, EMIT = 0xF0E7D0, 0xD6C9AB, 0.12
+IVORY, IVORY_LO, EMIT = 0xF4F4F4, 0xCDCDD1, 0.12
 
 
 def arc(sc, rs, rr, a0, a1, n):
@@ -68,11 +68,24 @@ def piece(name, full):
 
 
 # ------------------------------------------------------------------ the giant rook
-ROOK = [(0, 0), (0, 0.24), (0.03, 0.24), (0.042, 0.225), (0.055, 0.225), (0.07, 0.2), (0.08, 0.185), (0.10, 0.175),
-        (0.36, 0.158), (0.62, 0.145), (0.635, 0.165), (0.655, 0.175), (0.67, 0.175), (0.685, 0.19), (0.71, 0.205)]
-CROWN_FLOOR, NOTCH, R_IN, R_OUT = 0.87, 0.91, 0.15, 0.205
-BODY_TOP, COLLAR, CROWN = 0.62, 0.67, 0.95
-ROOK_IVORY, ROOK_LO, ROOK_EMIT = 0xF4EEDC, 0xDCCFB2, 0.14
+def bead(sc, r0, rs, rr, n):
+    """A rounded ring on the profile: half an ellipse (radii rs along, rr out) bulging out from radius r0 at s=sc."""
+    return [(sc - rs * math.cos(math.pi * i / n), r0 + rr * math.sin(math.pi * i / n)) for i in range(n + 1)]
+
+
+def _body(n=9):
+    """The tower: a slow concave taper from the base up to under the collar."""
+    return [(0.13 + 0.47 * i / (n - 1), 0.142 + 0.032 * (1 - i / (n - 1)) ** 2) for i in range(n)]
+
+
+# Staunton style: a plinth with two rounded rings, a cove, a tapering tower, a double collar, a flared corbel, the crown
+ROOK = ([(0, 0), (0, 0.232)] + bead(0.03, 0.232, 0.03, 0.022, 8) + [(0.064, 0.214)] + bead(0.082, 0.204, 0.018, 0.013, 6)
+        + [(0.105, 0.19), (0.118, 0.178)] + _body()
+        + bead(0.624, 0.146, 0.018, 0.017, 6) + bead(0.662, 0.152, 0.016, 0.014, 6)
+        + [(0.684, 0.162), (0.70, 0.178), (0.715, 0.196), (0.728, 0.208), (0.74, 0.215), (0.745, 0.215)])
+CROWN_FLOOR, NOTCH, R_IN, R_OUT, MERLONS = 0.85, 0.905, 0.162, 0.215, 6
+BODY_TOP, COLLAR, CROWN = 0.60, 0.645, 0.92
+ROOK_IVORY, ROOK_LO, ROOK_EMIT = 0xF7F7F7, 0xCDCDD1, 0.14
 
 
 def rook(n):
@@ -83,6 +96,8 @@ def rook(n):
     ang = [2 * math.pi * j / n for j in range(n + 1)]
     for i in range(len(ROOK) - 1):
         (s0, r0), (s1, r1) = ROOK[i], ROOK[i + 1]
+        assert s1 >= s0, (s0, s1)
+        if abs(s1 - s0) + abs(r1 - r0) < 1e-9: continue
         ns, nr = -(r1 - r0), (s1 - s0); l = math.hypot(ns, nr); ns, nr = ns / l, nr / l
         for j in range(n):
             a, b = ang[j], ang[j + 1]
@@ -90,9 +105,10 @@ def rook(n):
                  (s1, r1 * math.cos(b), r1 * math.sin(b)), (s1, r1 * math.cos(a), r1 * math.sin(a))]
             N = [(ns, nr * math.cos(t), nr * math.sin(t)) for t in (a, b, b, a)]
             add(P, N, ROOK_LO if s1 <= 0.035 else ROOK_IVORY)
-    # the crown: a wall with four notches, a floor inside it
-    per = n // 4
-    h = [NOTCH if (j % per) < per // 3 else 1.0 for j in range(n)]
+    # the crown: a wall with six notches, a floor inside it
+    per = n // MERLONS
+    assert per * MERLONS == n
+    h = [NOTCH if (j % per) < max(1, per * 3 // 8) else 1.0 for j in range(n)]
     s_wall = ROOK[-1][0]
     for j in range(n):
         a, b = ang[j], ang[j + 1]
@@ -264,10 +280,12 @@ def sprite():
     g = Image.new('L', (256, 256)); g.paste(sil, (40, 40))
     g = np.asarray(g.filter(ImageFilter.GaussianBlur(9))).astype(np.float32)
     g = np.clip(g / max(1.0, g.max()) * 255 * 0.9, 0, 255).astype(np.uint8)
-    glow = np.zeros((256, 256, 4), np.uint8); glow[..., 0], glow[..., 1], glow[..., 2] = 255, 244, 214; glow[..., 3] = g
+    glow = np.zeros((256, 256, 4), np.uint8); glow[..., :3] = 255; glow[..., 3] = g
     tex = np.asarray(Image.open(PNG).convert('RGBA')).copy()
     tex[512:768, 0:256] = a
     tex[512:768, 256:512] = glow
+    # black and white: every cell of the sheet (gates, rings, flares) goes neutral, its brightness kept
+    tex[..., :3] = tex[..., :3].max(axis=2, keepdims=True)
     Image.fromarray(tex, 'RGBA').save(PNG)
     cover = on.mean()
     assert 0.03 < cover < 0.4, cover
