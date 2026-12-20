@@ -75,7 +75,7 @@ public final class GateClient {
     /** The rise: gathering on the ground, lifting off at RISE_FROM, the launch at LAUNCH, the top at PEAK, settled by RISE_TO. */
     static final int RISE_FROM = 24, LAUNCH = 34, PEAK = 70, RISE_TO = 80;
     static final int OPEN_FROM = 68, OPEN_TO = 200;
-    static final int FIRE_START = Gate.FIRE_START, ALL_AT_ONCE = Gate.ALL_AT_ONCE;
+    static final int FIRE_START = Gate.FIRE_START, ALL_AT_ONCE = Gate.ALL_AT_ONCE, SURGE = Gate.SURGE, SURGE_WAVE = Gate.SURGE_WAVE;
     static final int FINALE = Gate.FINALE, FINALE_HIT = Gate.FINALE_HIT;
     /**
      * The last sword, counted back from the strike: it falls for 18 ticks; a moment's stillness before that; it forms
@@ -99,7 +99,7 @@ public final class GateClient {
     /** The shots of the swirl: under it, wide round it, riding round with it, under the sword as it forms. */
     static final int CAM_WIDE = SWIRL_FROM + 34, CAM_RIDE = SWIRL_FROM + 74, CAM_FORM = FORGE_FROM + 8;
     /** Camera cuts (a quick flash of light on each). */
-    private static final int[] CUTS = {150, 225, 300, 350, 410, CAM_COIL, CAM_WIDE, CAM_RIDE, CAM_FORM, FINALE_HIT + 8};
+    private static final int[] CUTS = {150, 225, 300, 350, 410, 470, 560, 640, CAM_COIL, CAM_WIDE, CAM_RIDE, CAM_FORM, FINALE_HIT + 8};
 
     // ---------------------------------------------------------------- the sprite sheet (1024 px)
 
@@ -694,8 +694,12 @@ public final class GateClient {
 
         // the barrage
         if (open && age >= FIRE_START && age < FINALE) {
-            float rate = age >= ALL_AT_ONCE ? 0.45f : 0.05f + 0.10f * Fx.smooth((age - FIRE_START) / 140f);
+            boolean wave = age >= SURGE && age < ALL_AT_ONCE && (age - SURGE) % SURGE_WAVE < 20;
+            float rate = age >= ALL_AT_ONCE ? 0.45f : wave ? 0.32f : age >= SURGE ? 0.16f
+                    : 0.05f + 0.10f * Fx.smooth((age - FIRE_START) / 140f);
             if (age == ALL_AT_ONCE) for (Portal p : g.portals) p.acc += 1f;
+            // each wave of the surge: half the gates fire together
+            if (wave && (age - SURGE) % SURGE_WAVE == 0) for (Portal p : g.portals) p.acc += 0.5f;
             int cap = capFlying(), throwsHeard = 0;
             // the others round the opponent: where each one is now, and whether it stands on the ground
             int nv = 0;
@@ -2138,10 +2142,28 @@ public final class GateClient {
                 camRoll = (float) (12.0D - 24.0D * s);
             }),
             // the king: circling them, the Gate blazing behind
-            new Cut(410, CAM_COIL - 12, 0.72, (r, u, t) -> {
+            new Cut(410, SURGE, 0.72, (r, u, t) -> {
                 double s = ease(u), ang = -0.95D + 1.9D * s, ca = Math.cos(ang), sa = Math.sin(ang);
                 double dx = r.fx * ca + r.rx * sa, dz = r.fz * ca + r.rz * sa;
                 look(r.ex + dx * 7.5D, r.ey + 0.2D + 0.6D * s, r.ez + dz * 7.5D, r.ex - r.fx * 1.5D, r.ey + 0.3D, r.ez - r.fz * 1.5D);
+            }),
+            // the surge: high over the caster's shoulder, down the river of swords onto the opponent, pushing in
+            new Cut(SURGE, 560, 0.9, (r, u, t) -> {
+                double s = ease(u), back = 14.0D - 8.0D * s;
+                look(r.ex - r.fx * back + r.rx * 4.0D, r.ey + 9.0D - 3.0D * s, r.ez - r.fz * back + r.rz * 4.0D, r.tx, r.ty, r.tz);
+            }),
+            // the waves landing: a slow ring round the opponent, the sky pouring down on them
+            new Cut(560, 640, 0.85, (r, u, t) -> {
+                double ang = -1.4D + 2.8D * ease(u), ca = Math.cos(ang), sa = Math.sin(ang), rad = 16.0D;
+                double dx = -r.fx * ca + r.rx * sa, dz = -r.fz * ca + r.rz * sa;
+                look(r.tx + dx * rad, above(r.ty + 3.0D, 1.5D), r.tz + dz * rad, r.ax, r.ay, r.az);
+            }),
+            // far out to the side again, the whole Gate in frame as the waves roll out of it
+            new Cut(640, CAM_COIL - 12, 1.0, (r, u, t) -> {
+                double side = Mth.clamp(r.dist * 1.6D + 40.0D, 60.0D, 110.0D), along = 10.0D * u - 5.0D;
+                double mx = r.ax + (r.tx - r.ax) * 0.5D, mz = r.az + (r.tz - r.az) * 0.5D;
+                look(mx + r.fx * along + r.rx * side, r.ay + 18.0D, mz + r.fz * along + r.rz * side,
+                        r.ax + (r.tx - r.ax) * 0.4D, r.ay + 6.0D, r.az + (r.tz - r.az) * 0.4D);
             }),
             // everything at once, wide
             new Cut(CAM_COIL - 12, CAM_COIL, 1.06, (r, u, t) -> {
@@ -2384,6 +2406,7 @@ public final class GateClient {
         if (age == TUMBLE) { trauma(g, 0.9f); g.flash = Math.max(g.flash, 0.8f); }
         for (int i = 0; i < STABS.length; i++) if (age == STABS[i]) { trauma(g, 0.25f); ink(g, (i & 1) == 1); }
         if (age == ALL_AT_ONCE) trauma(g, 0.45f);
+        if (age >= SURGE && age < ALL_AT_ONCE && (age - SURGE) % SURGE_WAVE == 0) trauma(g, 0.3f);
         if (age >= SWIRL_FROM && age < FORGE_FROM && (age - SWIRL_FROM) % 20 == 0) trauma(g, 0.06f + 0.1f * (age - SWIRL_FROM) / VORTEX);
         if (age == FORGE_FROM) { trauma(g, 0.4f); g.flash = Math.max(g.flash, 0.25f); }
         if (age >= DROP_FROM && age < FINALE_HIT && (age & 1) == 0) {
