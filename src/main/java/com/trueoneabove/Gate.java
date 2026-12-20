@@ -40,7 +40,7 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * The Gate of Babylon (Alt three times in Atlas armor). Thirty seconds: the caster rises into the sky, a wall of
+ * The Gate of Babylon (Alt three times in Atlas armor). Fifty seconds: the caster rises into the sky, a wall of
  * golden gates opens behind them, and an endless barrage of weapons pours out of it onto their opponent, ending
  * with one colossal sword. The server owns everything that matters (hovering, invulnerability, who gets hit and
  * how hard); clients get the start, the target and the end, and draw the rest themselves.
@@ -50,16 +50,17 @@ public final class Gate {
 
     /**
      * Timeline, in ticks from the cast. The client's visuals follow the same marks. After the barrage the swords
-     * swirl for five seconds round where the last sword will hang before it forms, so the strike is at 650.
+     * swirl for five seconds round where the last sword will hang before it forms, so the strike is at 906.
+     * From SURGE to ALL_AT_ONCE the barrage comes in waves, one every SURGE_WAVE ticks, each with a bell.
      */
-    public static final int FIRE_START = 150, ALL_AT_ONCE = 470, FINALE = 520, FINALE_HIT = 650;
-    /** Thirty-seven seconds (and however long it waits for its caster's word): the strike, the ring, a slow way home. */
+    public static final int FIRE_START = 150, SURGE = 470, SURGE_WAVE = 64, ALL_AT_ONCE = 726, FINALE = 776, FINALE_HIT = 906;
+    /** Fifty seconds (and however long it waits for its caster's word): the strike, the ring, a slow way home. */
     public static final int DURATION = FINALE_HIT + 96;
     /**
      * When the spot the last sword will strike is fixed (and sent to everyone): the swords start to gather there.
      * Before the camera goes under the swirl, so every shot of it is framed on the real spot.
      */
-    public static final int FINALE_POINT = 460;
+    public static final int FINALE_POINT = 716;
     /**
      * The Gate holds here, every gate open and every blade loaded, until its caster right-clicks (or presses Alt)
      * to unleash it, or gateWaitTicks run out. The story clock stands still meanwhile.
@@ -356,7 +357,8 @@ public final class Gate {
      */
     private static void rain(Active a, ServerPlayer sp) {
         if (a.victims.isEmpty()) return;
-        int every = a.age >= ALL_AT_ONCE ? 3 : a.age < FIRE_START + 70 ? 12 : 7;
+        int every = a.age >= ALL_AT_ONCE ? 3 : a.age >= SURGE ? ((a.age - SURGE) % SURGE_WAVE < 20 ? 3 : 6)
+                : a.age < FIRE_START + 70 ? 12 : 7;
         for (LivingEntity e : a.victims) {
             if (e == a.target || !valid(e, sp)) continue;
             if ((a.age + e.getId()) % every != 0) continue;
@@ -521,6 +523,8 @@ public final class Gate {
             if (a.age >= FIRE_START + 10 && a.age < FINALE && a.age % (Platform.ANDROID ? 5 : 3) == 0) rainPit(a, sp);
             if (a.age == FINALE_POINT) fixFinale(a, sp);
             if (a.age == FINALE_HIT) finale(a, sp);
+            if (a.age >= SURGE && a.age < ALL_AT_ONCE && (a.age - SURGE) % SURGE_WAVE == 0)
+                sound(a.level, sp.position(), SoundEvents.BELL_RESONATE, 2.0F, 0.7F);
             if (a.age == ALL_AT_ONCE) sound(a.level, sp.position(), SoundEvents.BELL_RESONATE, 3.0F, 0.5F);
         }
     }
