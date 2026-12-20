@@ -1206,7 +1206,6 @@ public final class GateClient {
         }
         // the menu can hand Alt to the JayRSky boss instead of the Gate
         boolean boss = com.trueoneabove.TOAConfig.ALT_BOSS.get();
-        if (boss && !altFired && GodBody.active(mc.player)) { altFired = true; mc.setScreen(new GodWheelScreen()); return; }
         if (boss && !altFired && ClientEvents.flarialOf(mc.player) != null) { // as Flarial, Alt opens his attack wheel at once
             altFired = true;
             mc.setScreen(new FlarialWheelScreen(ClientEvents.GATE_KEY));
@@ -1242,8 +1241,8 @@ public final class GateClient {
     }
 
     private static void bladeVertex(VertexConsumer vc, Matrix4f m, Matrix3f nm, float x, float y, float z,
-                                    float u, float v, float nx, float ny, float nz) {
-        vc.vertex(m, x, y, z).color(1f, 1f, 1f, 1f).uv(u, v).overlayCoords(OverlayTexture.NO_OVERLAY)
+                                    float u, float v, float nx, float ny, float nz, float c) {
+        vc.vertex(m, x, y, z).color(c, c, c, 1f).uv(u, v).overlayCoords(OverlayTexture.NO_OVERLAY)
                 .uv2(Fx.FULL_BRIGHT).normal(nm, nx, ny, nz).endVertex();
     }
 
@@ -1309,10 +1308,10 @@ public final class GateClient {
             float hl = len * 0.5f;
             boolean full = d2 < len * len * (Device.phone() ? 4f : 9f);
             solidQuads += GateModel.quads(full);
-            // tip at c + d len/2; the model runs from the tip back along -d
-            GateModel.draw(coreBuf, m, full, cx + dx * hl, cy + dy * hl, cz + dz * hl, -dx, -dy, -dz, sx, sy, sz, nx, ny, nz, len, 1f);
+            // base at c + d len/2 (it leads); the model runs from the base back along -d
+            GateModel.draw(coreBuf, m, full, variant, cx + dx * hl, cy + dy * hl, cz + dz * hl, -dx, -dy, -dz, sx, sy, sz, nx, ny, nz, len, 1f);
         } else {
-            spriteFace(blade, m, nm, cx, cy, cz, ax, ay, az, bx, by, bz, nx, ny, nz);
+            spriteFace(blade, m, nm, cx, cy, cz, ax, ay, az, bx, by, bz, nx, ny, nz, GateModel.black(variant) ? 0.18f : 1f);
         }
         if (glow > 0.01f) {
             float gk = 16f / 11f;
@@ -1336,11 +1335,11 @@ public final class GateClient {
 
     /** The whole sprite on one face, centred on (cx, cy, cz): a = half its width (to the right), b = half its height. */
     private static void spriteFace(VertexConsumer vc, Matrix4f m, Matrix3f nm, float cx, float cy, float cz,
-                                   float ax, float ay, float az, float bx, float by, float bz, float nx, float ny, float nz) {
-        bladeVertex(vc, m, nm, cx - ax - bx, cy - ay - by, cz - az - bz, SWORD_U0, SWORD_V1, nx, ny, nz);
-        bladeVertex(vc, m, nm, cx + ax - bx, cy + ay - by, cz + az - bz, SWORD_U1, SWORD_V1, nx, ny, nz);
-        bladeVertex(vc, m, nm, cx + ax + bx, cy + ay + by, cz + az + bz, SWORD_U1, SWORD_V0, nx, ny, nz);
-        bladeVertex(vc, m, nm, cx - ax + bx, cy - ay + by, cz - az + bz, SWORD_U0, SWORD_V0, nx, ny, nz);
+                                   float ax, float ay, float az, float bx, float by, float bz, float nx, float ny, float nz, float c) {
+        bladeVertex(vc, m, nm, cx - ax - bx, cy - ay - by, cz - az - bz, SWORD_U0, SWORD_V1, nx, ny, nz, c);
+        bladeVertex(vc, m, nm, cx + ax - bx, cy + ay - by, cz + az - bz, SWORD_U1, SWORD_V1, nx, ny, nz, c);
+        bladeVertex(vc, m, nm, cx + ax + bx, cy + ay + by, cz + az + bz, SWORD_U1, SWORD_V0, nx, ny, nz, c);
+        bladeVertex(vc, m, nm, cx - ax + bx, cy - ay + by, cz - az + bz, SWORD_U0, SWORD_V0, nx, ny, nz, c);
     }
 
     public static void render(PoseStack ps, MultiBufferSource.BufferSource buf, Camera cam, float pt) {
@@ -1510,7 +1509,7 @@ public final class GateClient {
             G f = g.flank[k];
             if (f == null) continue;
             float tf = age - Gate.flankDelay(k);
-            if (tf >= DROP_FROM - 6) GateGiant.draw(f, tf, pt, c, m, solid, add, false);
+            if (tf >= DROP_FROM - 6) GateGiant.draw(f, tf, pt, c, m, solid, add, false, k % 2 == 0);
         }
 
         // 8. light, sparks and dust
